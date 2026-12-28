@@ -81,7 +81,17 @@ The "Local AI" engine runs `llama-server` (llama.cpp), a program the user instal
 
 ## Pages of the web in the Browser panel
 
-On Linux the Browser panel can show a page of the web, for example one published on claude.ai. The page runs in a web view of its own, not in the app's: it has no IPC, none of the app's protocols, and its own cookies and cache in `site-view/` of Iko's folder. Cookies of the sites inside a page (third-party cookies) are accepted, as Chrome does by default: pages published on claude.ai do not load without them, and WebKitGTK can only allow them for every site. It loads only after the user opened that address, stops when the panel closes, and is not opened again at the next start. Only `https:` is shown; camera, microphone, position, notifications and downloads are refused, and a new window opens only on a click, with the site's name as its title. Iko reads nothing of the page but its address and whether it loaded.
+On Linux the Browser panel can show a page of the web, for example one published on claude.ai. The page runs in a web view of its own, not in the app's: it has no IPC, none of the app's protocols, and its own cookies and cache in `site-view/` of Iko's folder. Cookies of the sites inside a page (third-party cookies) are accepted, as Chrome does by default: pages published on claude.ai do not load without them, and WebKitGTK can only allow them for every site. It loads only after the user opened that address, or an agent did in a turn the user started (next section), stops when the panel closes, and is not opened again at the next start. Only `https:` is shown; camera, microphone, position, notifications and downloads are refused, and a new window opens only on a click, with the site's name as its title. Iko reads nothing of the page but its address and whether it loaded.
+
+## What an agent can do in Iko's window
+
+Off until the user turns it on, in the question at the first start or in Settings › General › Agents at work; closing the question is a no. While it is off the agents get nothing, and until it is first turned on nothing listens. Only the desktop window can change it, not a remote browser.
+
+When it is on, the agents of Claude Code, CodeBuddy, Codex and OMP get a small MCP server, `iko --app-mcp`, started by their CLI for the project of the conversation and spoken to over stdio. It can open a page in the Browser panel, load it again, open a file, open a panel (not the terminal: that starts a shell) and tell what is open. Nothing else: no clicks, no typing, no picture or content of a page, and addresses are told without what follows the path. A turn with restricted tools does not get it.
+
+The server decides nothing: it asks the running app on a loopback port that changes at every start, with a random secret also made at every start and kept in `app-link.json` of Iko's folder, which only the user can read. A connection that does not begin with the secret is closed without an answer. A file must be in an open project or an allowed folder, links resolved; the agent cannot raise the question for more access. An address follows the same rules as one typed by the user (`https:`, or a site of this computer that is not Iko), and so does the page. Only the project on screen can change.
+
+In Claude Code and CodeBuddy, opening a file or a panel and reading what is open never ask. Opening and reloading a page follow the permission mode of the chat, because an address can carry data out: with "ask" the user sees it first. In the other engines all of them follow the engine's own rules.
 
 ## Pre-release self-check
 

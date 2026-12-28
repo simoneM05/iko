@@ -129,6 +129,7 @@ pub struct OmpDaemonSpec {
     pub(crate) proxy_env: BTreeMap<String, String>,
     pub(crate) config_stamps: Vec<Option<FileStamp>>,
     pub(crate) omp_on_demand_servers: Vec<String>,
+    pub(crate) app_control: bool,
 }
 
 impl OmpDaemonSpec {
@@ -172,8 +173,13 @@ impl OmpDaemonSpec {
             proxy_env: current_proxy_env(),
             config_stamps: omp_config_stamps(),
             omp_on_demand_servers: omp_user_on_demand_names(),
+            app_control: app_control_on(),
         })
     }
+}
+
+fn app_control_on() -> bool {
+    crate::settings::read_settings().is_ok_and(|settings| settings.app_control == Some(true))
 }
 
 fn omp_user_on_demand_names() -> Vec<String> {
@@ -1029,7 +1035,7 @@ impl OmpDaemonClient {
 
     async fn create_session(&self, workspace: &Path) -> Result<(String, LoadedSessionMeta), String> {
         let cwd = workspace.to_string_lossy().to_string();
-        let mcp_servers = load_user_omp_mcp_servers();
+        let mcp_servers = session_mcp_servers(workspace);
         let result = self
             .rpc_call(
                 "session/new",
@@ -1126,7 +1132,7 @@ impl OmpDaemonClient {
 
     async fn resume_rpc(&self, session_id: &str, workspace: &Path) -> Result<Value, String> {
         let cwd = workspace.to_string_lossy().to_string();
-        let mcp_servers = load_user_omp_mcp_servers();
+        let mcp_servers = session_mcp_servers(workspace);
         self.rpc_call(
             "session/resume",
             json!({ "sessionId": session_id, "cwd": cwd, "mcpServers": mcp_servers }),
@@ -1892,6 +1898,19 @@ fn load_user_omp_mcp_servers() -> Vec<Value> {
     let on_demand: std::collections::HashSet<String> =
         omp_user_on_demand_names().into_iter().collect();
     parse_omp_mcp_servers_with_lazy(&root, &on_demand, crate::mcp::lazy::wrap)
+}
+
+/// The user's servers and, if turned on, the one for Iko's window.
+fn session_mcp_servers(workspace: &Path) -> Vec<Value> {
+    let mut servers = load_user_omp_mcp_servers();
+    if !app_control_on() {
+        return servers;
+    }
+    match thock_engine_api::app_mcp::server(workspace) {
+        Ok(app) => servers.push(json!({ "name": app.name, "command": app.command, "args": app.args, "env": [] })),
+        Err(error) => eprintln!("[app-mcp] omp: {error}"),
+    }
+    servers
 }
 
 /// Convert an OMP `mcp.json` document into ACP `mcpServers` JSON entries
@@ -3198,6 +3217,7 @@ rl.on("close", () => {
             proxy_env: BTreeMap::new(),
             config_stamps: Vec::new(),
             omp_on_demand_servers: Vec::new(),
+            app_control: false,
         }
     }
 

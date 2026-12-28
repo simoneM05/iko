@@ -14,6 +14,7 @@ pub mod events;
 pub mod images;
 pub mod memory_mcp;
 pub mod models;
+pub mod app_mcp;
 pub mod on_demand;
 pub mod permission;
 pub mod pi_family;

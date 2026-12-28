@@ -220,10 +220,7 @@ impl Engine for CodeBuddyEngine {
         servers: &[thock_engine_api::on_demand::OnDemandServer],
         _workspace: &std::path::Path,
     ) -> Result<(), String> {
-        let path = thock_engine_api::on_demand::stage_claude_config(servers, "codebuddy-staging")?;
-        built.cleanup_files.push(path.clone());
-        built.command.arg("--mcp-config").arg(path);
-        Ok(())
+        thock_engine_api::app_mcp::mount_for_claude(built, servers, "codebuddy-staging")
     }
 
     fn supported_permissions(&self) -> &'static [&'static str] {

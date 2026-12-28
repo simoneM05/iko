@@ -102,6 +102,11 @@ pub struct AppSettings {
     /// client, keeps the stored copy.
     #[serde(default)]
     pub claude_browser: bool,
+    /// Give the agents the tools for Iko's window (thock-agents `app_control`).
+    /// None: the user was not asked yet, so no. Written only by
+    /// `app_control_set`, like `claude_browser`.
+    #[serde(default)]
+    pub app_control: Option<bool>,
     /// Codex config/session home (`CODEX_HOME`). None keeps ~/.codex, or a
     /// CODEX_HOME already present in the process environment at launch.
     #[serde(default)]
@@ -634,6 +639,7 @@ impl Default for AppSettings {
             codex_service_tier: None,
             claude_ai_connectors: true,
             claude_browser: false,
+            app_control: None,
             codex_home: None,
             sidebar_thread_limit: default_sidebar_thread_limit(),
             font_family: String::new(),
@@ -1006,6 +1012,7 @@ pub fn update_app_settings_merged<R: tauri::Runtime>(
             settings.workspace_default_engines = current.workspace_default_engines.clone();
             settings.companion = current.companion.clone();
             settings.claude_browser = current.claude_browser;
+            settings.app_control = current.app_control;
             settings.mcp_access_levels = current.mcp_access_levels.clone();
         }
         let result = match persist_settings_committed(&mut settings) {

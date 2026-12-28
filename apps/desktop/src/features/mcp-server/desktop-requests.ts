@@ -2,6 +2,7 @@ import { useChatStore } from "@thock/chat/features/chat/store";
 import { ipc, worktreeMetaOf, type Workspace } from "@thock/ipc";
 import { listen } from "@thock/ipc/transport";
 import { subscribeTauriEvent } from "@thock/ipc/hooks/use-tauri-event";
+import { controlApp } from "./app-control";
 import { startMcpChatRun } from "./session-run-bridge";
 import { createMcpWorktree } from "./worktree-bridge";
 import {
@@ -17,6 +18,7 @@ import {
  * (worktree-bridge / session-run-bridge), and the answer goes back through `mcp_server_reply`.
  * So a worktree created via MCP gets a creation progress row, and the session it opens lands in the sidebar where it can be watched and stopped,
  * exactly like one the user started themselves.
+ * The same channel brings what the agents of Iko's own chats ask of the window (app-control.ts).
  */
 
 /** Owner id the host bridges use when recording these turns and worktrees. */
@@ -65,6 +67,8 @@ export async function handle(request: McpRequest): Promise<unknown> {
       return openPrWorktree(text(args.repoPath), text(args.pr));
     case "run":
       return startRun(args);
+    case "app_control":
+      return controlApp(args);
     default:
       throw new Error(`unknown request ${request.kind}`);
   }

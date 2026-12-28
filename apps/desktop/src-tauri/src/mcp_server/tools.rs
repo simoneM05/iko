@@ -213,6 +213,10 @@ async fn start_run(app: &tauri::AppHandle, request: Value) -> Result<Value, Stri
 /// Hands a request to the desktop window and waits for its `mcp_server_reply`.
 /// Sent to the main window only: LAN web clients never see these requests.
 async fn ask_desktop(app: &tauri::AppHandle, kind: &str, args: Value) -> Result<Value, String> {
+    ask_window(app, kind, args, DESKTOP_TIMEOUT).await
+}
+
+pub(crate) async fn ask_window(app: &tauri::AppHandle, kind: &str, args: Value, wait: Duration) -> Result<Value, String> {
     if app.get_webview_window(MAIN_WINDOW).is_none() {
         return Err("Iko's window is not open".into());
     }
@@ -225,7 +229,7 @@ async fn ask_desktop(app: &tauri::AppHandle, kind: &str, args: Value) -> Result<
         json!({ "requestId": pending.request_id, "kind": kind, "args": args }),
     )
     .map_err(|error| format!("could not reach Iko's window: {error}"))?;
-    match tokio::time::timeout(DESKTOP_TIMEOUT, answer).await {
+    match tokio::time::timeout(wait, answer).await {
         Ok(Ok(result)) => result,
         Ok(Err(_)) => Err("Iko dropped the request".into()),
         Err(_) => Err("Iko did not answer in time".into()),

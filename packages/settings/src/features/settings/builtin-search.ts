@@ -245,6 +245,15 @@ const generalEntries: SettingsSearchEntry[] = [
     sectionKey: "prefs.work.during",
     keywords: ["coda", "queue", "interrompi", "interrupt"],
   },
+  ...only(!isWeb, [
+    {
+      page: "work",
+      anchor: "appControl",
+      labelKey: "prefs.work.app.name",
+      sectionKey: "prefs.work.during",
+      keywords: ["mcp", "browser", "pagina", "page", "file", "pannelli", "panels", "strumenti", "tools", "finestra", "window"],
+    },
+  ]),
   ...only(!isWeb && (IS_LINUX || IS_WINDOWS), [
     {
       page: "work",

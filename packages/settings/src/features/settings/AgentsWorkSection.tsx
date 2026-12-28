@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Ban from "@thock/ui/icons/ban";
 import Brain from "@thock/ui/icons/brain";
@@ -7,6 +8,8 @@ import Pencil from "@thock/ui/icons/pencil";
 import Zap from "@thock/ui/icons/zap";
 import { INK } from "@thock/ui/components/application/settings/page-kit";
 import { cn } from "@thock/ui/shadcn/utils";
+import { ipc } from "@thock/ipc";
+import { errorText } from "@thock/ipc/errors";
 import { IS_LINUX, IS_WINDOWS, isWeb } from "@thock/ipc/platform";
 import { setUiPref, useUiPrefs, type UiPrefs } from "@thock/ui/kit/ui-prefs";
 import type { ComposerPermission } from "@thock/chat/components/application/ai-chat/permission-menu";
@@ -98,6 +101,7 @@ export function AgentsWorkSection() {
             ]}
             onChange={(id) => setUiPref("chatSpendCap", Number(id) as UiPrefs["chatSpendCap"])}
           />
+          {!isWeb && <AppControlRow />}
           {!isWeb && (IS_LINUX || IS_WINDOWS) && (
             <SwitchRow
               anchor="keepAwake"
@@ -133,5 +137,36 @@ export function AgentsWorkSection() {
         </PrefCard>
       </PrefGroup>
     </PrefPage>
+  );
+}
+
+/** The tools of the agents for Iko's window: the same choice as the question at
+ *  the first start (AppControlOffer.tsx). Desktop only. */
+function AppControlRow() {
+  const { t } = useTranslation();
+  const [on, setOn] = useState<boolean | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    void ipc.getAppSettings().then((settings) => setOn(settings?.appControl === true), (e) => setError(errorText(e)));
+  }, []);
+  const change = async (next: boolean) => {
+    setError(null);
+    setOn(next);
+    try {
+      await ipc.setAppControl(next);
+    } catch (e) {
+      setOn(!next);
+      setError(errorText(e));
+    }
+  };
+  return (
+    <SwitchRow
+      anchor="appControl"
+      label={t("prefs.work.app.name")}
+      description={error ?? t("prefs.work.app.desc")}
+      isSelected={on === true}
+      isDisabled={on === null}
+      onChange={(next) => void change(next)}
+    />
   );
 }

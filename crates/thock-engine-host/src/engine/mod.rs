@@ -266,7 +266,7 @@ fn ensure_plan_approval(
 fn claude_context(db: &crate::db::Db, workspace: &Path) -> Option<[u8; 32]> {
     let settings = crate::settings::read_settings().ok()?;
     let roots = serde_json::to_vec(&db.granted_roots().ok()?).ok()?;
-    let switches = vec![u8::from(settings.claude_ai_connectors), u8::from(settings.claude_browser)];
+    let switches = vec![u8::from(settings.claude_ai_connectors), u8::from(settings.claude_browser), u8::from(settings.app_control == Some(true))];
     let access = serde_json::to_vec(&crate::mcp::access::rules(workspace, false)).ok()?;
     thock_engine_claude::claude_reuse::context_signature(workspace, &[roots, switches, access])
 }
@@ -417,7 +417,16 @@ fn prepare_launch(
         && !codex_read_only::requested(&req)
         && !omp_daemon::should_use_daemon(engine, &req)
     {
-        let servers = crate::mcp::launch::on_demand_servers(engine, &req.workspace);
+        let mut servers = crate::mcp::launch::on_demand_servers(engine, &req.workspace);
+        // What lets the agent show a page or a file in Iko's window, if the
+        // user turned it on. Not to omp here: outside its daemon it would mean
+        // writing in the project.
+        if settings.app_control == Some(true) && engine != "omp" {
+            match thock_engine_api::app_mcp::server(&req.workspace) {
+                Ok(server) => servers.push(server),
+                Err(error) => eprintln!("[app-mcp] {engine}: {error}"),
+            }
+        }
         if !servers.is_empty() {
             if let Err(error) = engine_impl.mount_on_demand(&mut built, &servers, &req.workspace) {
                 eprintln!("[mcp-lazy] {engine}: on-demand mount skipped: {error}");
