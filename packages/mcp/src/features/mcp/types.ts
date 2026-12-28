@@ -243,9 +243,9 @@ export interface McpProbeResult {
   elapsedMs: number;
 }
 
-/** How a sign-in started from the app ended. */
+/** How a sign-in, or a sign-out, started from the app ended. */
 export interface McpLoginResult {
-  status: "connected" | "cancelled" | "failed";
+  status: "connected" | "signedOut" | "cancelled" | "failed";
   message: string | null;
 }
 

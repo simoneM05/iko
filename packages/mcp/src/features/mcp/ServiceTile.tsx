@@ -33,6 +33,11 @@ export interface BlockActions {
   toggle: (block: ServerBlock, enabled: boolean) => void;
   signIn: (block: ServerBlock) => void;
   cancelSignIn: (block: ServerBlock) => void;
+  signOut: (block: ServerBlock) => void;
+  /** null: the sign-in has no address (yet). */
+  signInLink: (block: ServerBlock) => Promise<string | null>;
+  /** Rejects when it is not the address of this sign-in. */
+  returnAddress: (block: ServerBlock, address: string) => Promise<void>;
   check: (block: ServerBlock) => void;
 }
 

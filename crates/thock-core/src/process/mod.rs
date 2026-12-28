@@ -5,6 +5,7 @@
 //! Windows (job), console nascosta e kill del gruppo di processi.
 #[cfg(windows)]
 pub mod job;
+pub mod appimage;
 pub mod leftover;
 pub mod io;
 pub mod login_path;

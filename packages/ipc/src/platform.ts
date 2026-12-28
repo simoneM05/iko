@@ -28,7 +28,8 @@ export function openExternal(url: string) {
     return;
   }
   void tauriInvoke("plugin:opener|open_url", { url }).catch((error) => {
-    console.error("[openExternal] failed to open", url, error);
+    // Without the query: a sign-in link holds its state there.
+    console.error("[openExternal] failed to open", url.split(/[?#]/)[0], error);
   });
 }
 

@@ -5,14 +5,14 @@ import { ipc, type Message, type SiteViewState } from "@thock/ipc";
 import "@thock/i18n";
 import { localSite, siteInText } from "@thock/workbench/features/site/local-site";
 import { openLink } from "@thock/workbench/features/site/open-link";
-import { useSites } from "@thock/workbench/features/site/store";
+import { activeTab, tabsOf, useSites } from "@thock/workbench/features/site/store";
 import { isClaudeArtifact, webPage } from "@thock/workbench/features/site/web-page";
 import { siteInChat } from "@thock/chat/features/chat/site-in-chat";
 import tauri from "../../../src-tauri/tauri.conf.json";
 import { SitePanel } from "./SitePanel";
 import { inFrontOf } from "./use-site-place";
 
-const host = vi.hoisted(() => ({ linux: false, external: [] as string[], news: null as ((state: unknown) => void) | null }));
+const host = vi.hoisted(() => ({ linux: false, external: [] as string[], news: new Set<(state: unknown) => void>(), tabs: new Set<(tab: unknown) => void>() }));
 vi.mock("@thock/ipc/platform", async (original) => ({
   ...(await original<object>()),
   get IS_LINUX() {
@@ -24,10 +24,12 @@ vi.mock("@thock/ipc/platform", async (original) => ({
 vi.mock("@thock/ipc/events", async (original) => ({
   ...(await original<object>()),
   listenSiteView: async (cb: (state: unknown) => void) => {
-    host.news = cb;
-    return () => {
-      host.news = null;
-    };
+    host.news.add(cb);
+    return () => void host.news.delete(cb);
+  },
+  listenSiteNewTab: async (cb: (tab: unknown) => void) => {
+    host.tabs.add(cb);
+    return () => void host.tabs.delete(cb);
   },
 }));
 
@@ -112,6 +114,12 @@ describe("the Browser panel", () => {
   let container: HTMLDivElement;
   const render = (visible = true) => act(async () => root.render(<SitePanel workspacePath="/ws" visible={visible} onClose={() => {}} />));
   const frame = () => container.querySelector("iframe");
+  const button = (label: RegExp) => [...container.querySelectorAll("button")].find((b) => label.test(b.getAttribute("aria-label") ?? b.textContent ?? ""));
+  const press = (target: Element | null | undefined) => act(async () => (target as HTMLElement).click());
+  const add = () => container.querySelector<HTMLButtonElement>('button[aria-label="New tab"]');
+  const strip = () => [...container.querySelectorAll('[role="tab"]')];
+  const shownTab = () => container.querySelector('[role="tab"][aria-selected="true"]')?.textContent;
+  const siteOf = () => activeTab(tabsOf(useSites.getState(), "/ws"))?.url;
   beforeEach(() => {
     host.linux = false;
     host.external = [];
@@ -172,24 +180,75 @@ describe("the Browser panel", () => {
     expect(container.querySelector('[role="status"]')).toBeNull();
   });
 
+  it("keeps a site for each tab: another one leaves the first as it was", async () => {
+    await render();
+    expect(strip()).toHaveLength(0);
+    await go("5173");
+    const first = frame()!;
+    await press(add());
+    expect(strip()).toHaveLength(2);
+    expect(container.querySelector("input")!.value).toBe("");
+    // An empty tab is enough.
+    expect(add()!.disabled).toBe(true);
+    await go("4321");
+    expect([...container.querySelectorAll("iframe")].map((one) => one.src)).toEqual(["http://localhost:5173/", "http://localhost:4321/"]);
+    await press(strip()[0]);
+    expect(container.querySelector("input")!.value).toBe("localhost:5173");
+    expect(frame()).toBe(first);
+    expect(first.closest(".invisible")).toBeNull();
+    // Asked for again from the chat: the tab that has it, not one more.
+    await act(async () => void useSites.getState().open("localhost:4321", "/ws"));
+    expect(strip()).toHaveLength(2);
+    expect(shownTab()).toBe("localhost:4321");
+  });
+
+  it("closing a tab shows its neighbour, and the last one leaves the panel empty", async () => {
+    for (const port of ["1111", "2222", "3333"]) useSites.getState().open(port, "/ws");
+    await render();
+    // Only what was looked at is loaded.
+    expect(container.querySelectorAll("iframe")).toHaveLength(1);
+    await press(strip()[1]);
+    await press(button(/(close|chiudi) localhost:2222/i));
+    expect(shownTab()).toBe("localhost:3333");
+    await press(button(/(close|chiudi) localhost:1111/i));
+    expect(shownTab()).toBe("localhost:3333");
+    await press(button(/(close|chiudi) localhost:3333/i));
+    expect(strip()).toHaveLength(0);
+    expect(frame()).toBeNull();
+  });
+
+  it("the tabs of a project are its own", () => {
+    useSites.getState().open("1111", "/ws");
+    useSites.getState().open("2222", "/other");
+    expect(tabsOf(useSites.getState(), "/ws").list.map((tab) => tab.url)).toEqual(["http://localhost:1111/"]);
+  });
+
   describe("with a page of the web (Linux)", () => {
     const page = "https://claude.ai/artifact/abc";
     const calls: string[] = [];
+    const places: [number, boolean][] = [];
+    const closed: number[] = [];
     const place = () => container.querySelector<HTMLElement>("[data-web-page]");
-    const button = (label: RegExp) => [...container.querySelectorAll("button")].find((b) => label.test(b.getAttribute("aria-label") ?? b.textContent ?? ""));
     let id = 0;
     const news = (state: Partial<SiteViewState>) =>
-      act(async () => host.news?.({ view: id, url: page, loading: false, ready: true, failed: false, canGoBack: false, ...state }));
+      act(async () => host.news.forEach((tell) => tell({ view: id, url: page, title: "", loading: false, ready: true, failed: false, canGoBack: false, ...state })));
+    const asksForTab = (url: string, front: boolean, view = id) => act(async () => host.tabs.forEach((tell) => tell({ view, url, front })));
     beforeEach(() => {
       host.linux = true;
-      calls.length = 0;
+      calls.length = places.length = closed.length = 0;
       vi.spyOn(ipc, "siteViewOpen").mockImplementation(async (view, url) => {
         id = view;
         calls.push(`open ${url}`);
       });
-      vi.spyOn(ipc, "siteViewPlace").mockImplementation(async (area, inFront) => void calls.push(area ? `place ${area.width}x${area.height} ${inFront.length}` : "hide"));
-      vi.spyOn(ipc, "siteViewGo").mockImplementation(async (step) => void calls.push(step));
-      vi.spyOn(ipc, "siteViewClose").mockImplementation(async () => void calls.push("close"));
+      vi.spyOn(ipc, "siteViewPlace").mockImplementation(async (view, area, inFront) => {
+        places.push([view, area !== null]);
+        calls.push(area ? `place ${area.width}x${area.height} ${inFront.length}` : "hide");
+      });
+      vi.spyOn(ipc, "siteViewGo").mockImplementation(async (_, step) => void calls.push(step));
+      vi.spyOn(ipc, "siteViewClose").mockImplementation(async (view) => {
+        closed.push(view);
+        calls.push("close");
+      });
       vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(700, 80, 600, 500));
       document.elementFromPoint ??= () => null;
       vi.spyOn(document, "elementFromPoint").mockImplementation(() => place());
@@ -217,7 +276,7 @@ describe("the Browser panel", () => {
       await render();
       await news({});
       calls.length = 0;
-      await act(async () => useSites.getState().open("https://claude.ai/artifact/def", "/ws"));
+      await go("claude.ai/artifact/def");
       expect(calls.filter((call) => /open|close/.test(call))).toEqual(["close", "open https://claude.ai/artifact/def"]);
       await render(false);
       expect(calls.at(-1)).toMatch(/close|hide/);
@@ -228,7 +287,7 @@ describe("the Browser panel", () => {
       useSites.getState().open(page, "/ws");
       await render();
       await news({ view: id - 1, url: "https://claude.ai/old" });
-      expect(useSites.getState().byWorkspace["/ws"]).toBe(page);
+      expect(siteOf()).toBe(page);
       expect(calls).toEqual([`open ${page}`]);
     });
 
@@ -267,8 +326,65 @@ describe("the Browser panel", () => {
       await vi.waitFor(() => expect(calls.at(-1)).toBe("place 600x500 0"));
     });
 
+    it("another tab keeps the page open behind, without a place", async () => {
+      useSites.getState().open(page, "/ws");
+      await render();
+      await news({ title: "Report" });
+      const first = id;
+      expect(shownTab()).toBe("Report");
+      await act(async () => void useSites.getState().open("https://claude.ai/artifact/def", "/ws"));
+      expect(id).not.toBe(first);
+      expect(closed).toEqual([]);
+      expect(places.at(-1)).toEqual([first, false]);
+      await news({ url: "https://claude.ai/artifact/def" });
+      expect(places.at(-1)).toEqual([id, true]);
+      // News of the page behind changes its own tab only.
+      await news({ view: first, title: "Report 2" });
+      expect(strip().map((tab) => tab.textContent)).toEqual(["Report 2", "claude.ai/artifact/def"]);
+      expect(container.querySelector("input")!.value).toBe("claude.ai/artifact/def");
+      const second = id;
+      await press(strip()[0]);
+      expect(places.slice(-2)).toEqual([[second, false], [first, true]]);
+      expect(calls.filter((call) => call.startsWith("open"))).toHaveLength(2);
+      await press(button(/(close|chiudi) report 2/i));
+      expect(closed).toEqual([first]);
+      expect(places.at(-1)).toEqual([second, true]);
+    });
+
+    it("a link to a new tab opens one beside its page; one behind waits to be looked at", async () => {
+      useSites.getState().open(page, "/ws");
+      await render();
+      await news({});
+      const first = id;
+      await asksForTab("https://example.com/behind", false);
+      expect(strip()).toHaveLength(2);
+      expect(siteOf()).toBe(page);
+      expect(calls.filter((call) => call.startsWith("open"))).toHaveLength(1);
+      await asksForTab("https://example.com/front", true);
+      expect(siteOf()).toBe("https://example.com/front");
+      expect(strip()[1].textContent).toBe("example.com/front");
+      expect(calls.filter((call) => call.startsWith("open"))).toHaveLength(2);
+      // Neither an address the panel refuses nor a page that is gone.
+      await asksForTab("https://user:pass@example.com/", true, first);
+      await asksForTab("https://example.com/late", true, 9999);
+      expect(strip()).toHaveLength(3);
+    });
+
+    it("hiding the panel closes every page, and only the one in front comes back", async () => {
+      useSites.getState().open(page, "/ws");
+      await render();
+      const first = id;
+      await act(async () => void useSites.getState().open("https://claude.ai/artifact/def", "/ws"));
+      const second = id;
+      await render(false);
+      expect([...closed].sort()).toEqual([first, second].sort());
+      calls.length = 0;
+      await render();
+      expect(strip()).toHaveLength(2);
+      expect(calls.filter((call) => call.startsWith("open"))).toEqual(["open https://claude.ai/artifact/def"]);
+    });
+
     it("opens a link to what Claude published, and leaves the others to the browser", () => {
-      useSites.setState({ byWorkspace: { "/ws": page } });
       const open = vi.spyOn(useSites.getState(), "open").mockImplementation((address) => address === page);
       expect(openLink(page)).toBe(true);
       expect(openLink("https://example.com/a")).toBe(false);

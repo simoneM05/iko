@@ -9,7 +9,11 @@ fn remote() -> serde_json::Value {
 }
 
 fn a_plan(key: &str, home: &TestHome) -> Plan {
-    Plan { key: key.into(), name: "-rem".into(), cwd: home.dir.clone() }
+    Plan { action: Action::Login, key: key.into(), name: "-rem".into(), cwd: home.dir.clone() }
+}
+
+fn asks(entry_id: &str, workspace: Option<&str>) -> McpLoginRequest {
+    McpLoginRequest { entry_id: entry_id.into(), workspace: workspace.map(str::to_string), plan_fingerprint: None }
 }
 
 fn wait_for(path: &std::path::Path) {
@@ -46,6 +50,7 @@ fn only_the_users_own_remote_claude_servers_sign_in() {
     );
     home.project(json!({ "repo": remote(), "same": remote() }));
     let ws = home.workspace();
+    let plan = |id: &str, workspace: Option<&str>| super::plan(Action::Login, &asks(id, workspace), workspace);
     let code = |id: &str| plan(id, Some(&ws)).unwrap_err();
 
     let user = plan("claude_user:rem", Some(&ws)).unwrap();
@@ -56,8 +61,23 @@ fn only_the_users_own_remote_claude_servers_sign_in() {
     let mine = plan("claude_local:mine", Some(&ws)).unwrap();
     assert_eq!(mine.cwd, PathBuf::from(&ws));
 
-    assert_eq!(code("claude_project:repo").message, "sign-in unavailable: workspace_file");
-    assert_eq!(code("claude_project:repo").code, "unsupported");
+    // One that came with the project only as the user confirmed it.
+    assert_eq!(code("claude_project:repo").code, "conflict");
+    let confirmed = |id: &str, fingerprint: &str| {
+        let request = McpLoginRequest { plan_fingerprint: Some(fingerprint.into()), ..asks(id, Some(&ws)) };
+        super::plan(Action::Login, &request, Some(&ws))
+    };
+    assert_eq!(confirmed("claude_project:repo", "0000").unwrap_err().code, "conflict");
+    let seen = |id: &str| {
+        let request = serde_json::from_value(json!({ "entryId": id, "workspace": ws })).unwrap();
+        crate::probe::probe_plan(&home.db(), &request).unwrap().fingerprint
+    };
+    let repo = seen("claude_project:repo");
+    assert_eq!(confirmed("claude_project:repo", &repo).unwrap().cwd, PathBuf::from(&ws));
+    // Two servers of one name: the CLI could pick the one not shown.
+    assert_eq!(confirmed("claude_project:same", &seen("claude_project:same")).unwrap_err().message, "sign-in unavailable: shadowed");
+    home.project(json!({ "repo": { "type": "http", "url": "https://elsewhere.example/mcp" } }));
+    assert_eq!(confirmed("claude_project:repo", &repo).unwrap_err().code, "conflict", "the file changed since");
     assert_eq!(code("claude_user:local").message, "sign-in unavailable: transport");
     assert_eq!(code("claude_user:a&b").message, "sign-in unavailable: name");
     assert_eq!(code("claude_user:nope").code, "not_found");
@@ -72,7 +92,7 @@ fn only_the_users_own_remote_claude_servers_sign_in() {
 fn other_engines_are_refused() {
     let home = TestHome::new();
     std::fs::write(home.dir.join("config.toml"), "[mcp_servers.fig]\nurl = \"https://x.example/mcp\"\n").unwrap();
-    assert_eq!(plan("codex_user:fig", None).unwrap_err().message, "sign-in unavailable: engine");
+    assert_eq!(plan(Action::Login, &asks("codex_user:fig", None), None).unwrap_err().message, "sign-in unavailable: engine");
 }
 
 #[test]
@@ -81,7 +101,7 @@ fn cancel_ends_the_cli_and_a_second_sign_in_waits_its_turn() {
     home.claude(json!({ "rem": remote() }), json!({}));
     let db = home.db();
     let bin = home.script("claude", r#"echo $$ > pid.tmp; mv pid.tmp pid; exec sleep 60"#);
-    let request = McpLoginRequest { entry_id: "claude_user:rem".into(), workspace: Some(home.workspace()) };
+    let request = asks("claude_user:rem", Some(&home.workspace()));
     // Nothing under way: not an error.
     cancel(&db, &request).unwrap();
 
@@ -151,6 +171,81 @@ fn output_is_cleaned_and_kept_short() {
     assert_eq!(clean(&"word ".repeat(200)).unwrap().chars().count(), MAX_MESSAGE);
 }
 
+const LINK: &str = "https://a.example/authorize?client_id=c&redirect_uri=http%3A%2F%2Flocalhost%3A4545%2Fcallback&state=S1";
+
+#[test]
+fn without_a_browser_the_link_is_given_and_the_return_address_reaches_the_cli() {
+    let home = TestHome::new();
+    home.claude(json!({ "rem": remote() }), json!({}));
+    let db = home.db();
+    let request = asks("claude_user:rem", None);
+    assert_eq!(link(&db, &request).unwrap(), None, "nothing under way");
+    assert_eq!(answer(&db, &request, "http://localhost:4545/callback?code=c&state=S1").unwrap_err().code, "not_found");
+    let bin = home.script(
+        "claude",
+        &format!(
+            r#"echo $$ > pid.tmp; mv pid.tmp pid
+printf 'If the browser didn'"'"'t open, visit:\r\n  \033]8;;%s\007%s\033]8;;\007\r\n' '{LINK}' '{LINK}'
+printf 'Or paste the redirect URL here: '; read address; printf '%s' "$address" > pasted"#
+        ),
+    );
+    std::thread::scope(|scope| {
+        let running = scope.spawn(|| login(&db, &request, &bin).unwrap());
+        wait_for(&crate::paths::app_home().join("pid"));
+        assert_eq!(link(&db, &request).unwrap().as_deref(), Some(LINK));
+        let error = answer(&db, &request, "http://localhost:4545/callback?code=SECRET&state=other").unwrap_err();
+        assert_eq!(error.code, "invalid_input");
+        assert!(!format!("{error:?}").contains("SECRET"));
+        answer(&db, &request, " http://localhost:4545/callback?code=c1&state=S1\n").unwrap();
+        assert_eq!(running.join().unwrap().status, "connected");
+    });
+    let pasted = std::fs::read_to_string(crate::paths::app_home().join("pasted")).unwrap();
+    assert_eq!(pasted, "http://localhost:4545/callback?code=c1&state=S1");
+}
+
+#[test]
+fn only_the_return_address_of_this_sign_in_is_typed() {
+    let link = Url::parse(LINK).unwrap();
+    assert!(return_address(&link, "http://localhost:4545/callback?code=c&state=S1").is_some());
+    for other in [
+        "", "hello", "\u{3}", LINK,
+        "http://localhost:4545/callback?state=S1",
+        "http://localhost:4545/callback?code=&state=S1",
+        "http://localhost:4545/callback?code=c",
+        "http://localhost:4545/callback?code=c&state=S2",
+        "http://localhost:4546/callback?code=c&state=S1",
+        "http://localhost:4545/other?code=c&state=S1",
+        "https://localhost:4545/callback?code=c&state=S1",
+        "http://evil.example/callback?code=c&state=S1",
+        "http://localhost:4545/callback?error=access_denied&state=S1",
+    ] {
+        assert_eq!(return_address(&link, other), None, "{other}");
+    }
+    let typed = return_address(&link, "http://localhost:4545/callback?code=a\u{3}\rb&state=S1");
+    assert!(typed.is_none_or(|address| !address.contains(char::is_control)));
+}
+
+#[test]
+fn a_link_still_being_printed_is_not_given() {
+    assert!(printed_link(&LINK[..LINK.len() - 4]).is_none());
+    assert!(printed_link("visit https://a.example/help\n").is_none());
+    assert_eq!(printed_link(&format!("visit:\r\n  {LINK}\r\nOr paste: http://localhost:4545/callback?code=x\r\n")).unwrap().as_str(), LINK);
+}
+
+#[test]
+fn signing_out_asks_the_cli_and_forgets_what_the_session_said() {
+    let home = TestHome::new();
+    home.claude(json!({ "gone-rem": remote() }), json!({}));
+    let ws = home.workspace();
+    crate::runtime::register_run("run-logout", &ws);
+    crate::runtime::record_from_run("run-logout", None, vec![("gone-rem".into(), Some("connected".into()))], vec![]);
+    let bin = home.script("claude", r#"printf '%s ' "$@" > args"#);
+    let result = logout(&home.db(), &asks("claude_user:gone-rem", Some(&ws)), &bin).unwrap();
+    assert_eq!(result, McpLoginResult { status: "signedOut", message: None });
+    assert_eq!(std::fs::read_to_string(crate::paths::app_home().join("args")).unwrap(), "mcp logout -- gone-rem ");
+    assert_eq!(crate::runtime::claude_section(Some(&ws)).entries[0].status.as_deref(), Some("needs-auth"));
+}
+
 /// The installed CLI against a local OAuth server started by hand, with a
 /// config folder and an opener that belong to the test.
 #[test]
@@ -160,7 +255,31 @@ fn live_sign_in_with_the_installed_cli() {
     let url = std::env::var("THOCK_TEST_OAUTH_URL").unwrap();
     let home = TestHome::new();
     home.claude(json!({ "rem": { "type": "http", "url": url } }), json!({}));
-    let request = McpLoginRequest { entry_id: "claude_user:rem".into(), workspace: None };
+    let request = asks("claude_user:rem", None);
     let db = home.db();
     assert_eq!(login(&db, &request, &bin).unwrap(), McpLoginResult { status: "connected", message: None });
+}
+
+/// The same, with a browser that never opens: the link goes out, the address
+/// comes back pasted; then out again.
+#[test]
+#[ignore = "needs THOCK_TEST_CLAUDE_BIN, a fake OAuth server (THOCK_TEST_OAUTH_URL) and BROWSER=true"]
+fn live_sign_in_by_hand_and_sign_out() {
+    let bin = std::env::var("THOCK_TEST_CLAUDE_BIN").unwrap();
+    let url = std::env::var("THOCK_TEST_OAUTH_URL").unwrap();
+    let home = TestHome::new();
+    home.claude(json!({ "rem": { "type": "http", "url": url } }), json!({}));
+    let (db, request) = (home.db(), asks("claude_user:rem", None));
+    std::thread::scope(|scope| {
+        let running = scope.spawn(|| login(&db, &request, &bin).unwrap());
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while JOBS.lock().is_empty() && Instant::now() < deadline {
+            std::thread::sleep(POLL);
+        }
+        let link = link(&db, &request).unwrap().unwrap();
+        let back = std::process::Command::new("curl").args(["-s", "-o", "/dev/null", "-w", "%{redirect_url}", &link]).output().unwrap();
+        answer(&db, &request, &String::from_utf8(back.stdout).unwrap()).unwrap();
+        assert_eq!(running.join().unwrap().status, "connected");
+    });
+    assert_eq!(logout(&db, &request, &bin).unwrap().status, "signedOut");
 }
