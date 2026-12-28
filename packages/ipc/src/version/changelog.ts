@@ -32,6 +32,28 @@ export function changelogEntryFor(version: string): ChangelogEntry | undefined {
 
 export const CHANGELOG_DATA: ChangelogEntry[] = [
   {
+    version: "0.7.8",
+    date: "2026-12-28",
+    content: {
+      en: `# Chats in order, by last message
+
+The project you wrote in last is at the top, and a chat goes up as soon as you send a message, so the one you were in is easy to find again.
+
+## You see when, and where
+
+Each chat says how long ago its last message was, and the subfolder it runs in when it is not the project's own. Chats that are open, pinned, at work, unread or waiting for you are always listed.
+
+## You choose how many
+
+In Settings › General: how many chats each project shows, up to all of them, and whether only those of the last 7, 30 or 90 days. The others stay under "Show more". You can also keep the projects in a fixed order.
+
+## Fixes
+
+- **Browser:** pages stay open when you hide the panel or change project, silent and at the same point, instead of loading again. The last three projects keep theirs.
+`,
+    },
+  },
+  {
     version: "0.7.7",
     date: "2026-12-28",
     content: {

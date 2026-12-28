@@ -1,6 +1,6 @@
 [package]
 name = "thock"
-version = "0.7.7"
+version = "0.7.8"
 description = "Iko - multi-CLI AI chat desktop"
 edition = "2021"
 rust-version = "1.90"
