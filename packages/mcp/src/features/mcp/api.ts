@@ -117,9 +117,33 @@ export const mcpApi = {
     }
   },
   /** Sign in to a remote server: Claude Code opens the browser and keeps the token; answers when it is over. */
-  login: async (entry: McpConfigEntry, workspace: string | null): Promise<McpLoginResult> => {
+  login: async (entry: McpConfigEntry, workspace: string | null, planFingerprint?: string): Promise<McpLoginResult> => {
     try {
-      return await invoke<McpLoginResult>("mcp_login", { request: { entryId: entry.id, workspace } });
+      return await invoke<McpLoginResult>("mcp_login", { request: { entryId: entry.id, workspace, planFingerprint } });
+    } catch (error) {
+      throw normalize(error);
+    }
+  },
+  /** Claude Code forgets the token it kept for this server. */
+  logout: async (entry: McpConfigEntry, workspace: string | null, planFingerprint?: string): Promise<McpLoginResult> => {
+    try {
+      return await invoke<McpLoginResult>("mcp_logout", { request: { entryId: entry.id, workspace, planFingerprint } });
+    } catch (error) {
+      throw normalize(error);
+    }
+  },
+  /** The address of the sign-in under way, for when no browser opened; null: there is none (yet). */
+  loginLink: async (entry: McpConfigEntry, workspace: string | null): Promise<string | null> => {
+    try {
+      return await invoke<string | null>("mcp_login_link", { request: { entryId: entry.id, workspace } });
+    } catch (error) {
+      throw normalize(error);
+    }
+  },
+  /** The address the browser ended on. It holds the access code: only to the CLI, never kept. */
+  loginAnswer: async (entry: McpConfigEntry, workspace: string | null, address: string): Promise<void> => {
+    try {
+      await invoke<void>("mcp_login_answer", { request: { entryId: entry.id, workspace }, address });
     } catch (error) {
       throw normalize(error);
     }

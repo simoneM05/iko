@@ -1311,15 +1311,25 @@ export interface SiteViewArea {
   pageWidth: number;
 }
 
-/** What the page of the web in the Browser panel is doing. */
+/** What a page of the web in the Browser panel is doing. */
 export interface SiteViewState {
   view: number;
   url: string;
+  /** What the page calls itself; empty when it does not say. */
+  title: string;
   loading: boolean;
   /** It started to draw. */
   ready: boolean;
   failed: boolean;
   canGoBack: boolean;
+}
+
+/** A link of a page of the web that belongs in a tab of its own. */
+export interface SiteViewNewTab {
+  view: number;
+  url: string;
+  /** false: it waits behind the page on screen. */
+  front: boolean;
 }
 
 /** Settings → MCP server (`mcp_server_status`): desktop only. */
@@ -1695,14 +1705,14 @@ export const ipc = {
   /** The small window the icon opens. */
   tasksWindowHide: () => invoke<void>("tasks_window_hide"),
   mainWindowShow: () => invoke<void>("main_window_show"),
-  // A page of the web in the Browser panel (site_view.rs): Linux only. It is
-  // drawn by the system above this page, which only says where. Use
+  // The pages of the web in the Browser panel, by number (site_view.rs): Linux
+  // only. They are drawn by the system above this page, which only says where. Use
   // features/site of workbench, which keeps these in order.
   siteViewOpen: (view: number, url: string) => invoke<void>("site_view_open", { view, url }),
   /** null hides it; `inFront` is what of Iko's must stay above it. */
-  siteViewPlace: (area: SiteViewArea | null, inFront: SiteViewArea[]) => invoke<void>("site_view_place", { area, inFront }),
-  siteViewGo: (step: "back" | "reload") => invoke<void>("site_view_go", { step }),
-  siteViewClose: () => invoke<void>("site_view_close"),
+  siteViewPlace: (view: number, area: SiteViewArea | null, inFront: SiteViewArea[]) => invoke<void>("site_view_place", { view, area, inFront }),
+  siteViewGo: (view: number, step: "back" | "reload") => invoke<void>("site_view_go", { view, step }),
+  siteViewClose: (view: number) => invoke<void>("site_view_close", { view }),
   // engine
   sendMessage: (args: {
     /** Route events before the send invocation resolves (older callers may omit). */

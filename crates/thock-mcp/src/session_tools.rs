@@ -1,11 +1,13 @@
-//! What a live Claude session says about its servers' tools. The CLI answers
-//! an `mcp_status` control request on the pipe it already has: no process is
-//! started and no turn is paid.
+//! What a live Claude session says about its servers' tools, and how it takes up
+//! a sign-in done meanwhile. The CLI answers `mcp_status` and `mcp_reconnect`
+//! control requests on the pipe it already has: no process is started and no
+//! turn is paid.
 
 use super::McpToolDetail;
 use serde_json::{json, Value};
 
 const REQUEST_ID: &str = "iko-mcp-status";
+const RECONNECT_ID: &str = "iko-mcp-reconnect";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ServerTools {
@@ -25,6 +27,24 @@ pub fn request_line() -> String {
         "request": { "subtype": "mcp_status" },
     })
     .to_string()
+}
+
+/// Asks the session to connect to one server again: it reads the sign-in the
+/// CLI keeps only when it connects. A name it does not have is only refused.
+pub fn reconnect_line(name: &str) -> String {
+    json!({
+        "type": "control_request",
+        "request_id": RECONNECT_ID,
+        "request": { "subtype": "mcp_reconnect", "serverName": name },
+    })
+    .to_string()
+}
+
+/// The answer to [`reconnect_line`], whichever it is: time to ask for the tools.
+pub fn answers_reconnect(line: &str) -> bool {
+    line.contains(RECONNECT_ID)
+        && serde_json::from_str::<Value>(line)
+            .is_ok_and(|value| value["type"] == "control_response" && value["response"]["request_id"] == RECONNECT_ID)
 }
 
 /// Whether this output line is the `init` of a session that has MCP servers.
@@ -86,6 +106,20 @@ mod tests {
         );
         assert_eq!((servers[1].status.as_str(), &servers[1].tools), ("needs-auth", &None));
         assert!(!format!("{servers:?}").contains("secret"));
+    }
+
+    /// Both answers recorded from Claude Code 2.1.358.
+    #[test]
+    fn an_answered_reconnect_is_recognised() {
+        assert!(answers_reconnect(r#"{"type":"control_response","response":{"subtype":"success","request_id":"iko-mcp-reconnect"}}"#));
+        assert!(answers_reconnect(
+            r#"{"type":"control_response","response":{"subtype":"error","request_id":"iko-mcp-reconnect","error":"Server status: needs-auth","error_code":"mcp_server_needs_auth"}}"#
+        ));
+        assert!(!answers_reconnect(&reconnect_line("a")));
+        assert!(!answers_reconnect(r#"{"type":"assistant","text":"iko-mcp-reconnect"}"#));
+        let line: Value = serde_json::from_str(&reconnect_line("a \"b\"\n")).unwrap();
+        assert_eq!(line["request"], json!({ "subtype": "mcp_reconnect", "serverName": "a \"b\"\n" }));
+        assert!(!reconnect_line("a\nb").contains('\n'), "one line on the pipe");
     }
 
     #[test]

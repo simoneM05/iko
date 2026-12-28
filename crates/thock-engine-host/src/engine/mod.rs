@@ -49,7 +49,7 @@ use thock_engine_pi::pi_family_env;
 pub mod plan_review;
 pub use thock_engine_qoder::qoder;
 pub(crate) use thock_acp::qoder_session;
-mod mcp_tools;
+pub mod mcp_tools;
 mod reader;
 pub(crate) use thock_engine_api::registry;
 pub use thock_core::process::resolve;
@@ -3406,6 +3406,30 @@ mod retry_lifecycle_tests {
         read.expect("process echoed its stdin before the timeout")
             .unwrap();
         assert_eq!(echoed.trim(), "{\"type\":\"user\"}");
+    }
+
+    /// Signed in to an MCP server while chats are open: a running Claude one is
+    /// told on its own pipe, one that never named a server is left alone, and a
+    /// process parked between turns ends so the next message reads the new state.
+    #[tokio::test]
+    async fn a_sign_in_reaches_the_open_chats() {
+        use tokio::io::{AsyncBufReadExt, BufReader};
+        let registry = Arc::new(ProcessRegistry::default());
+        let mut running = idle_followup_child(&registry, "mcp-running", "s-1").await;
+        let mut other = idle_followup_child(&registry, "mcp-other", "s-2").await;
+        mcp_tools::note_run(&registry, "mcp-running");
+
+        mcp_tools::refresh(&registry, "exa").await;
+
+        let line = |child: &mut tokio::process::Child| BufReader::new(child.stdout.take().unwrap()).lines();
+        let told = tokio::time::timeout(std::time::Duration::from_secs(20), line(&mut running).next_line()).await;
+        registry.get("mcp-other").and_then(|entry| entry.stdin).unwrap().lock().await.take();
+        let silent = tokio::time::timeout(std::time::Duration::from_secs(20), line(&mut other).next_line()).await;
+        let _ = running.kill().await;
+        let _ = other.kill().await;
+        let told = told.unwrap().unwrap().unwrap();
+        assert!(told.contains("mcp_reconnect") && told.contains("exa"), "{told}");
+        assert_eq!(silent.unwrap().unwrap(), None);
     }
 
     /// No idle process, or one that can no longer take input, falls back to
