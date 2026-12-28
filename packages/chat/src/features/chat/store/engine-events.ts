@@ -27,6 +27,7 @@ import { planRevisionStatus, turnAwaitsUser, turnReplyText } from "./turn-notice
 import { moveComposerState } from "./attachments";
 import { migrateAutoCompactSettings } from "../auto-compact-context";
 import { migrateContextOff } from "../context-off";
+import { migrateSingleUse } from "../single-use";
 import { withArrival } from "../arrivals";
 import {
   EMPTY_SESSION,
@@ -882,6 +883,7 @@ function onSession(
     newKey,
   );
   migrateContextOff(sessionKey(event.engine, null, workspacePath), newKey);
+  migrateSingleUse(sessionKey(event.engine, null, workspacePath), newKey);
   // Sidebar row + tab title pick the new session up immediately instead of
   // waiting for the post-turn rescan.
   const firstUser = (deps.get().bySession[newKey]?.messages ?? []).find(

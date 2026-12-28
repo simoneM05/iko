@@ -2,6 +2,7 @@ import { ipc, type Message } from "@thock/ipc";
 import { filterEngineOptions } from "../components/engine-options";
 import { writeStored } from "@thock/ipc/storage";
 import { readUiPrefs } from "@thock/ui/kit/ui-prefs";
+import { migrateSingleUse } from "../single-use";
 import {
   ENGINE_PREF_KEY,
   UNBOUND_DRAFT_KEY,
@@ -565,7 +566,11 @@ export function createTabActions(
           retryingByKey: moveSessionFlag(s.retryingByKey, oldKey, newKey),
         };
       });
-      if (retargets) {
+      if (retargets && beforeActive) {
+        migrateSingleUse(
+          sessionKey(beforeActive.engine, null, beforeActive.workspacePath),
+          sessionKey(engine, null, beforeActive.workspacePath),
+        );
         const nextActive = get().active;
         if (nextActive) prewarmOmpSession(nextActive);
       }
