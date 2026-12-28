@@ -1,5 +1,7 @@
 import { Icon } from "@thock/ui/kit/primitives";
+import { CHAT_COLORS, chatColor, setChatColor } from "../../../features/chat/chat-color";
 import { isSingleUse } from "../../../features/chat/single-use";
+import { useChatStore } from "../../../features/chat/store";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import Archive from "@thock/ui/icons/archive";
@@ -10,7 +12,10 @@ import FilePenLine from "@thock/ui/icons/file-pen-line";
 import FolderOpen from "@thock/ui/icons/folder-open";
 import Link from "@thock/ui/icons/link";
 import RefreshCw from "@thock/ui/icons/refresh-cw";
+import Palette from "@thock/ui/icons/palette";
 import Pencil from "@thock/ui/icons/pencil";
+import Pin from "@thock/ui/icons/pin";
+import PinOff from "@thock/ui/icons/pin-off";
 import Rows2 from "@thock/ui/icons/rows-2";
 import SquarePlus from "@thock/ui/icons/square-plus";
 import SquareTerminal from "@thock/ui/icons/square-terminal";
@@ -53,12 +58,14 @@ function parseThreadTarget(threadId: string): { engine: string; sessionId: strin
 function buildHostSections({
   threadId,
   isDraft,
+  pinned,
   t,
   onThreadAction,
   onCopyId,
 }: {
   threadId: string;
   isDraft: boolean;
+  pinned: boolean;
   t: TFunction;
   onThreadAction?: (id: string, action: ThreadAction) => void;
   onCopyId?: (id: string) => void;
@@ -72,6 +79,41 @@ function buildHostSections({
       icon: <Pencil className="size-4" aria-hidden />,
       onSelect: () => onThreadAction(threadId, "rename"),
     });
+  }
+  if (onThreadAction && !isDraft) {
+    const color = chatColor(threadId);
+    actions.push(
+      {
+        id: "toggle-pin",
+        label: t(pinned ? "chat.unpinWorkspace" : "chat.pinWorkspace"),
+        icon: pinned ? <PinOff className="size-4" aria-hidden /> : <Pin className="size-4" aria-hidden />,
+        onSelect: () => onThreadAction(threadId, "pin"),
+      },
+      {
+        id: "color",
+        label: t("chat.color.title"),
+        icon: <Palette className="size-4" aria-hidden />,
+        submenu: {
+          as: "icons",
+          items: [
+            {
+              id: "none",
+              label: t("chat.color.none"),
+              icon: <span aria-hidden className="size-4 rounded-full border border-current opacity-60" />,
+              checked: color === null,
+              onSelect: () => setChatColor(threadId, null),
+            },
+            ...CHAT_COLORS.map((name) => ({
+              id: name,
+              label: t(`chat.color.${name}`),
+              icon: <span aria-hidden data-chat-color={name} className="size-4 rounded-full bg-(--k-chat-color)" />,
+              checked: name === color,
+              onSelect: () => setChatColor(threadId, name),
+            })),
+          ],
+        },
+      },
+    );
   }
   if (onThreadAction && !isDraft) {
     actions.push({
@@ -227,10 +269,12 @@ export function ThreadContextMenu({
 }) {
   const { t } = useTranslation();
   const isDraft = menu.threadId.startsWith("new:");
+  const pinned = useChatStore((s) => s.sessions.some((row) => row.pinned && `${row.engine}/${row.sessionId}` === menu.threadId));
 
   const hostSections = buildHostSections({
     threadId: menu.threadId,
     isDraft,
+    pinned,
     t,
     onThreadAction,
     onCopyId,

@@ -519,3 +519,17 @@
   --font-ui: var(--k-font-ui);
   --font-inter: var(--k-font-ui);
 }
+
+/* The color the user gave a chat (features/chat/chat-color.ts): close in lightness
+   and chroma, so none shouts, and a wash of it on the row. */
+[data-chat-color="red"] { --k-chat-color: oklch(0.68 0.16 25); }
+[data-chat-color="orange"] { --k-chat-color: oklch(0.72 0.17 52); }
+[data-chat-color="yellow"] { --k-chat-color: oklch(0.82 0.165 92); }
+[data-chat-color="green"] { --k-chat-color: oklch(0.68 0.16 145); }
+[data-chat-color="teal"] { --k-chat-color: oklch(0.68 0.16 190); }
+[data-chat-color="blue"] { --k-chat-color: oklch(0.68 0.16 250); }
+[data-chat-color="violet"] { --k-chat-color: oklch(0.68 0.16 295); }
+[data-chat-color="pink"] { --k-chat-color: oklch(0.68 0.16 350); }
+.k-chat-tint { background-color: color-mix(in oklab, var(--k-chat-color) 14%, transparent); }
+.k-chat-tint:hover { background-color: color-mix(in oklab, var(--k-chat-color) 24%, transparent); }
+.k-chat-tint[aria-current="true"] { background-color: color-mix(in oklab, var(--k-chat-color) 38%, transparent); }

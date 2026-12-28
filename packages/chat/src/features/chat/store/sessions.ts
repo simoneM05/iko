@@ -34,6 +34,7 @@ import {
 import { applyStreamParts, drainPending, EMPTY_SESSION, patchSession, sameToolValue } from "./stream";
 import { handleEngineEvents, upsertSessionMetaInto } from "./engine-events";
 import { setSingleUse } from "../single-use";
+import { setChatColor } from "../chat-color";
 import {
   mergePlanReviewHistory,
   planReviewsIn,
@@ -1521,6 +1522,7 @@ export function createSessionActions(
       set({ actionError: null });
       const key = sessionKey(engine, sessionId, "");
       setSingleUse(key, false);
+      setChatColor(key, null);
       const tab = get().openTabs.find(
         (t) => t.engine === engine && t.sessionId === sessionId,
       );
