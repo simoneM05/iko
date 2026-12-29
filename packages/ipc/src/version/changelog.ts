@@ -50,7 +50,7 @@ It is off until you turn on "Let agents read pages" in Settings › General › 
 ## Improvements
 
 - **Which agents:** Claude Code, CodeBuddy, Codex and OMP, on Linux. The others do not have Iko's tools yet.
-- **What it leaves out:** the text has no passwords and nothing you wrote in a field. A picture shows whatever is on screen.
+- **What it leaves out:** the text has no passwords and nothing you wrote in a field or in an editor of the page. A picture shows whatever is on screen.
 - **Frames of other sites:** the text of what Claude published is one of them, so there the agent uses the picture.
 - **Only reading:** clicking and typing in the page are not there yet.
 

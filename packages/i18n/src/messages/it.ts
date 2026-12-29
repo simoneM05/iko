@@ -375,7 +375,7 @@ export const it: Messages = {
     readsOff: "Gli agenti non possono leggere {{site}}. Premi per permetterlo.",
     readAsk: "Un agente vuole leggere {{site}}.",
     readNote: "Vede quello che vedi tu, con il tuo accesso, finché non chiudi Iko.",
-    readNo: "Non ora",
+    readNo: "Non consentire",
     readYes: "Consenti",
     noAnswer: "{{site}} non risponde. È avviato?",
     noPage: "{{site}} non si apre. Controlla la connessione.",

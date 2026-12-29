@@ -11,6 +11,8 @@ interface ReadersStore {
    *  time. A no stays a no, or an agent could insist. */
   ask: (project: string, origin: string) => ReadConsent;
   answer: (project: string, origin: string, allowed: boolean) => void;
+  /** Agents no longer read pages at all: no question is left to answer. */
+  forget: () => void;
 }
 
 export const consentOf = (state: Pick<ReadersStore, "byProject">, project: string, origin: string): ReadConsent | null =>
@@ -27,6 +29,7 @@ export const useReaders = create<ReadersStore>((set, get) => {
       return said ?? "asked";
     },
     answer: (project, origin, allowed) => keep(project, origin, allowed ? "allowed" : "denied"),
+    forget: () => set({ byProject: {} }),
   };
 });
 

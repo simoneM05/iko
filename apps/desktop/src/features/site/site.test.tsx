@@ -301,8 +301,9 @@ describe("the Browser panel", () => {
       expect(viewOfTab(tabsOf(useSites.getState(), "/ws").active!)).toBe(id);
       await act(async () => void useReaders.getState().ask("/ws", "https://claude.ai"));
       expect(question()).not.toBeNull();
-      await press(button(/^not now$/i));
+      await press(button(/^don't allow$/i));
       expect([said(), question()]).toEqual(["denied", null]);
+      expect(document.activeElement).toBe(button(/agents cannot read claude\.ai/i));
       await press(button(/agents cannot read claude\.ai/i));
       expect(said()).toBe("allowed");
       expect(button(/agents can read claude\.ai/i)!.getAttribute("aria-pressed")).toBe("true");

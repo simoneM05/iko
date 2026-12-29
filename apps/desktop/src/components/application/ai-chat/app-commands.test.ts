@@ -270,6 +270,19 @@ describe("compaction progress", () => {
     expect(useChatStore.getState().bySession[key]).toMatchObject({ streaming: true, queue: [{ refused: "chat.compactEmpty" }] });
   });
 
+  it("with messages that interrupt, it waits for the answer that opens the chat", async () => {
+    const tab = { ...chat(), sessionId: null };
+    const key = sessionKey("omp", null, WS);
+    useChatStore.setState({ active: tab, openTabs: [tab] });
+    waiting(key, [], true);
+    setUiPref("whileRunning", "interrupt");
+    useChatStore.getState().queueMessage("/compact", [], tab);
+    setUiPref("whileRunning", "queue");
+    expect(ipc.interruptSession).not.toHaveBeenCalled();
+    const [item] = useChatStore.getState().bySession[key].queue;
+    expect([item.text, item.refused]).toEqual(["/compact", undefined]);
+  });
+
   it("refused by hand in a chat at rest, it does not hold those behind", async () => {
     chat();
     useChatStore.setState({ engines: [engine("omp", { supportsCompact: false })] });

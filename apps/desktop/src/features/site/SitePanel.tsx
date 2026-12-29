@@ -67,6 +67,14 @@ function ProjectSites({ project, visible }: { project: string; visible: boolean 
   const origin = web ? new URL(url).origin : null;
   const consent = useReaders((s) => (origin ? consentOf(s, project, origin) : null));
   const { answer } = useReaders.getState();
+  // The question goes away with its answer: the focus goes where that is changed.
+  const readsButton = useRef<HTMLButtonElement>(null);
+  const answered = useRef(false);
+  useEffect(() => {
+    if (!answered.current) return;
+    answered.current = false;
+    readsButton.current?.focus();
+  }, [consent]);
   const again = (id: number) => {
     const view = views.current.get(id);
     if (view) view.go("reload");
@@ -120,6 +128,7 @@ function ProjectSites({ project, visible }: { project: string; visible: boolean 
         </form>
         {origin && consent && consent !== "asked" && (
           <IconButton
+            ref={readsButton}
             icon="agent"
             label={t(consent === "allowed" ? "site.readsOn" : "site.readsOff", { site: siteName(origin) })}
             aria-pressed={consent === "allowed"}
@@ -146,8 +155,16 @@ function ProjectSites({ project, visible }: { project: string; visible: boolean 
       ) : !url ? (
         <p className="px-4 py-3 text-muted-foreground">{t(webPagesOpenHere() ? "site.emptyWeb" : "site.empty")}</p>
       ) : null}
-      {origin && consent === "asked" && !refused && (
-        <ReadRequest key={origin} site={siteName(origin)} onAnswer={(allowed) => answer(project, origin, allowed)} />
+      {origin && (
+        <ReadRequest
+          key={origin}
+          site={siteName(origin)}
+          asked={consent === "asked" && !refused}
+          onAnswer={(allowed) => {
+            answered.current = true;
+            answer(project, origin, allowed);
+          }}
+        />
       )}
       <div className={kx("relative min-h-0 flex-1", (refused || !url) && "hidden")}>
         {tabs.list.map((item) => {
@@ -195,12 +212,23 @@ function ProjectSites({ project, visible }: { project: string; visible: boolean 
 
 /** An agent wants to read the site on screen (app-control.ts). It waits here
  *  without covering the page; nothing is read before a yes. */
-function ReadRequest({ site, onAnswer }: { site: string; onAnswer: (allowed: boolean) => void }) {
+function ReadRequest({ site, asked, onAnswer }: { site: string; asked: boolean; onAnswer: (allowed: boolean) => void }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {/* There before its text, or a screen reader does not say it. */}
+      <p aria-live="polite" className="sr-only">{asked && `${t("site.readAsk", { site })} ${t("site.readNote")}`}</p>
+      {asked && <ReadQuestion site={site} onAnswer={onAnswer} />}
+    </>
+  );
+}
+
+function ReadQuestion({ site, onAnswer }: { site: string; onAnswer: (allowed: boolean) => void }) {
   const { t } = useTranslation();
   return (
     <div role="group" aria-label={t("site.readAsk", { site })} className="k-enter mx-2 mb-2 flex shrink-0 flex-wrap items-center gap-2 rounded-[14px] bg-(--k-glass-hover) py-2 pr-2 pl-3">
       <Icon name="agent" size="inline" />
-      <p role="status" className="min-w-40 flex-1">
+      <p className="min-w-40 flex-1">
         {t("site.readAsk", { site })} <span className="text-muted-foreground">{t("site.readNote")}</span>
       </p>
       <Button size="sm" variant="ghost" onClick={() => onAnswer(false)}>{t("site.readNo")}</Button>

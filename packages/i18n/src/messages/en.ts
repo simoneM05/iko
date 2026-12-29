@@ -374,7 +374,7 @@ export const en = {
     readsOff: "Agents cannot read {{site}}. Click to let them.",
     readAsk: "An agent wants to read {{site}}.",
     readNote: "It sees what you see, signed in as you, until you close Iko.",
-    readNo: "Not now",
+    readNo: "Don't allow",
     readYes: "Allow",
     noAnswer: "{{site}} does not answer. Is it running?",
     noPage: "{{site}} does not open. Check the connection.",

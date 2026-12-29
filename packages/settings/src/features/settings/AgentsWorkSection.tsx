@@ -16,6 +16,7 @@ import type { ComposerPermission } from "@thock/chat/components/application/ai-c
 import { COMPOSER_PERMISSIONS } from "@thock/chat/components/application/ai-chat/composer-permissions";
 import { useChatStore } from "@thock/chat/features/chat/store";
 import { ChoiceCards, ChoiceText, PrefCard, PrefGroup, PrefPage, SegmentRow, SelectRow, SwitchRow } from "./pref-rows";
+import { useReaders } from "@thock/workbench/features/site/readers";
 
 /** How each permission mode is drawn, from the most careful to the freest. */
 const LOOKS: Record<ComposerPermission, { icon: typeof Hand; color: string }> = {
@@ -169,6 +170,7 @@ function AppControlRows() {
     put(next);
     try {
       await (of === "app" ? ipc.setAppControl(next) : ipc.setAppReadPages(next));
+      if (!next) useReaders.getState().forget();
     } catch (e) {
       put(!next);
       setError({ of, text: errorText(e) });
