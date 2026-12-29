@@ -157,6 +157,12 @@ impl Engine for ClaudeEngine {
     fn supports_effort(&self) -> bool {
         true
     }
+    fn supports_compact(&self) -> bool {
+        true
+    }
+    fn supports_compact_instructions(&self) -> bool {
+        true
+    }
     fn supported_permissions(&self) -> &'static [&'static str] {
         &["auto", "manual", "acceptEdits", "plan", "dontAsk", "bypass"]
     }

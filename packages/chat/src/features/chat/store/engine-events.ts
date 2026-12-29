@@ -25,7 +25,6 @@ import {
 } from "../notifications";
 import { planRevisionStatus, turnAwaitsUser, turnReplyText } from "./turn-notice";
 import { moveComposerState } from "./attachments";
-import { useSites } from "@thock/workbench/features/site/store";
 import { migrateAutoCompactSettings } from "../auto-compact-context";
 import { migrateContextOff } from "../context-off";
 import { migrateSingleUse } from "../single-use";
@@ -788,7 +787,6 @@ function onSession(
   // Unflushed stream chunks sit under the pre-migration key; move them too.
   migratePendingStream(fromKey, newKey);
   useArtifacts.getState().moveKey(fromKey, newKey);
-  useSites.getState().moveChat(fromKey, newKey);
   moveFollowedTurn(fromKey, newKey);
   // Migrate pending key -> native key. The tab and `active` move in the same
   // update: a subscriber that saw `active` on a session no tab holds yet (the

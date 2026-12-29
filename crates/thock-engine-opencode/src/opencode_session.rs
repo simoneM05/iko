@@ -31,6 +31,13 @@ use super::{EngineEvent, SendRequest, TurnCore, TurnState};
 /// The killed-flag poll cadence inside the select loop.
 const KILL_POLL: Duration = Duration::from_millis(150);
 
+/// A summary is one long answer of the model: v1 replies to the request only
+/// when it is written.
+const COMPACT_TIMEOUT: Duration = Duration::from_secs(15 * 60);
+
+/// How long to look for a late error frame once v1 has answered.
+const COMPACT_SETTLE: Duration = Duration::from_millis(500);
+
 /// Per-turn projection state for the SSE stream.
 #[derive(Default)]
 struct TurnView {
@@ -144,6 +151,10 @@ async fn turn_inner(
     killed: &Arc<AtomicBool>,
     probe_port: u16,
 ) -> Result<(), String> {
+    // Asked before anything starts: a new session would only be left empty.
+    if req.is_compaction() && req.session_id.is_none() {
+        return Err("This conversation has nothing to sum up yet".to_string());
+    }
     let server = opencode_server::ensure_server(server, bin, probe_port).await?;
     let directory = req.workspace.to_string_lossy().to_string();
 
@@ -178,6 +189,9 @@ async fn turn_inner(
             EngineEvent::Warn("Event stream is not ready; question requests in this turn may not be shown".to_string()),
         );
     }
+    if req.is_compaction() {
+        return compact(req, &server, &directory, &session_id, &mut events, killed, COMPACT_TIMEOUT).await;
+    }
     prompt(&server, &directory, &session_id, req).await?;
 
     let mut kill_poll = tokio::time::interval(KILL_POLL);
@@ -210,6 +224,160 @@ async fn turn_inner(
             }
         }
     }
+}
+
+/// Sum the session up (`/compact`). The summary streams like an answer, so
+/// nothing of it is projected: its text is not a reply to the user, and its
+/// token count is the whole old context, not what is left of it. OpenCode
+/// takes no instructions about what to keep.
+async fn compact(
+    req: &SendRequest,
+    server: &ServerHandle,
+    directory: &str,
+    session_id: &str,
+    events: &mut mpsc::Receiver<Value>,
+    killed: &AtomicBool,
+    limit: Duration,
+) -> Result<(), String> {
+    let (path, body) = match server.api {
+        ApiFlavor::V1 => {
+            let (provider, model) = compact_model(req, server, directory, session_id).await?;
+            (
+                format!("/session/{session_id}/summarize"),
+                json!({ "providerID": provider, "modelID": model }),
+            )
+        }
+        ApiFlavor::V2 => (format!("/api/session/{session_id}/compact"), json!({})),
+    };
+    // What the stream said before the request is about the turn before: its
+    // idle must not pass for the end of this one.
+    while events.try_recv().is_ok() {}
+    let deadline = tokio::time::Instant::now() + limit;
+    // The deadline below settles first, and also stops the server.
+    let request = server.post_within(&path, directory, Some(body), limit + COMPACT_SETTLE);
+    tokio::pin!(request);
+    let mut kill_poll = tokio::time::interval(KILL_POLL);
+    kill_poll.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let mut answered = false;
+    let mut listening = true;
+    // v1: the session went quiet, so no error frame can follow.
+    let mut idle = false;
+    let mut settle_by = None;
+    loop {
+        tokio::select! {
+            result = &mut request, if !answered => {
+                result?;
+                answered = true;
+                if server.api == ApiFlavor::V1 {
+                    settle_by = Some(tokio::time::Instant::now() + COMPACT_SETTLE);
+                }
+            }
+            frame = events.recv(), if listening => match frame {
+                Some(value) => match compact_step(&value) {
+                    CompactStep::Failed(message) => return Err(message),
+                    CompactStep::Done => return Ok(()),
+                    CompactStep::Idle => idle = true,
+                    CompactStep::Going => {}
+                },
+                None => listening = false,
+            },
+            _ = tokio::time::sleep_until(deadline) => {
+                let _ = interrupt_session(server, directory, session_id).await;
+                return Err(format!(
+                    "opencode did not sum the conversation up within {} minutes",
+                    limit.as_secs() / 60
+                ));
+            }
+            _ = kill_poll.tick() => {
+                if killed.load(Ordering::SeqCst) {
+                    let _ = interrupt_session(server, directory, session_id).await;
+                    return Ok(());
+                }
+            }
+        }
+        if !answered {
+            continue;
+        }
+        match server.api {
+            // v1 answers when the summary is written.
+            ApiFlavor::V1 => {
+                if idle || !listening || settle_by.is_some_and(|by| tokio::time::Instant::now() >= by) {
+                    return Ok(());
+                }
+            }
+            // v2 only takes the request in: the stream alone says how it ends.
+            ApiFlavor::V2 => {
+                if !listening {
+                    return Err("opencode event stream disconnected; compaction result unknown".to_string());
+                }
+                if idle {
+                    return Err("opencode stopped without summing the conversation up".to_string());
+                }
+            }
+        }
+    }
+}
+
+/// What one frame of the stream says about a running compaction.
+enum CompactStep {
+    Going,
+    Done,
+    /// The session stopped working.
+    Idle,
+    Failed(String),
+}
+
+fn compact_step(value: &Value) -> CompactStep {
+    let payload = value.get("data").or_else(|| value.get("properties")).unwrap_or(&Value::Null);
+    match value.get("type").and_then(Value::as_str).unwrap_or("") {
+        "session.error" | "session.execution.failed" | "session.compaction.failed" => {
+            CompactStep::Failed(
+                extract_error_message(payload)
+                    .unwrap_or_else(|| "opencode could not sum the conversation up".to_string()),
+            )
+        }
+        "session.compaction.ended" => CompactStep::Done,
+        "session.idle" | "session.execution.succeeded" | "session.execution.interrupted" => {
+            CompactStep::Idle
+        }
+        "session.status" if payload.pointer("/status/type").and_then(Value::as_str) == Some("idle") => {
+            CompactStep::Idle
+        }
+        _ => CompactStep::Going,
+    }
+}
+
+/// v1 wants to be told which model writes the summary: the one of this
+/// conversation, or the one that answered last in it.
+async fn compact_model(
+    req: &SendRequest,
+    server: &ServerHandle,
+    directory: &str,
+    session_id: &str,
+) -> Result<(String, String), String> {
+    if let Some((provider, model)) = req.model.as_deref().and_then(|m| m.split_once('/')) {
+        if !provider.is_empty() && !model.is_empty() {
+            return Ok((provider.to_string(), model.to_string()));
+        }
+    }
+    let messages = server
+        .get_json(
+            &format!("/session/{session_id}/message"),
+            &[("directory", directory)],
+            Duration::from_secs(30),
+        )
+        .await?;
+    messages
+        .as_array()
+        .into_iter()
+        .flatten()
+        .rev()
+        .filter_map(|message| message.get("info"))
+        .find_map(|info| {
+            let field = |name| info.get(name).and_then(Value::as_str).filter(|s| !s.is_empty());
+            Some((field("providerID")?.to_string(), field("modelID")?.to_string()))
+        })
+        .ok_or_else(|| "This conversation has nothing to sum up yet".to_string())
 }
 
 async fn interrupt_session(
@@ -363,6 +531,23 @@ async fn handle_v2_event(
                 },
             );
         }
+        // OpenCode making room by itself in the middle of a turn.
+        "session.compaction.started" => core.dispatch_event(
+            state,
+            EngineEvent::Compaction {
+                active: true,
+                reason: data.get("reason").and_then(Value::as_str).map(str::to_string),
+                failed: false,
+            },
+        ),
+        "session.compaction.ended" | "session.compaction.failed" => core.dispatch_event(
+            state,
+            EngineEvent::Compaction {
+                active: false,
+                reason: None,
+                failed: kind == "session.compaction.failed",
+            },
+        ),
         "session.execution.succeeded" | "session.execution.interrupted" => {
             view.turn_ended = true;
         }
@@ -1324,6 +1509,8 @@ fn extract_error_message(value: &Value) -> Option<String> {
         .map(str::to_string)
 }
 
+#[cfg(test)]
+mod compact_tests;
 #[cfg(test)]
 mod stream_tests;
 

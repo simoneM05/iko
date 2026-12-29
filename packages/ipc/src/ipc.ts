@@ -327,6 +327,10 @@ export interface EngineInfo {
    *  session still gets MEMORY/USER injected, but the prompt omits the
    *  memory usage instructions (it would instruct a tool that does not exist). */
   supportsMemory?: boolean;
+  /** Whether the engine can sum up a chat when asked (`nativeCompact`), and
+   *  whether it can be told what to keep. Absent on older backends. */
+  supportsCompact?: boolean;
+  supportsCompactInstructions?: boolean;
   /** Permission modes the engine honors at spawn ("auto" | "manual" |
    * "acceptEdits" | "plan" | "dontAsk" | "bypass"); the composer picker greys
    * out or hides the rest. */

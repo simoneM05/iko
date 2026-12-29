@@ -30,11 +30,13 @@ function useViewport(on: boolean): Size {
  * A panel opened before stays mounted while hidden, and is never moved in the
  * page: a running terminal or a half-written commit message is still there.
  */
-export function PanelHost({ panels, workspacePath, chat, left = null, corner }: {
+export function PanelHost({ panels, workspacePath, chat, browserProject, left = null, corner }: {
   panels: Panels;
   workspacePath: string | null;
-  /** The conversation on screen, for the panels each one has its own of. */
+  /** The conversation on screen, by session key. */
   chat?: string;
+  /** The project of the Browser (`useBrowserOfProject`). */
+  browserProject?: string;
   /** Where the conversation starts; null in a window too narrow to share. */
   left?: number | null;
   /** The buttons of the window, when a panel is in its corner. */
@@ -90,6 +92,7 @@ export function PanelHost({ panels, workspacePath, chat, left = null, corner }: 
             pane={pane}
             workspacePath={workspacePath ?? ""}
             chat={chat}
+            browserProject={browserProject}
             visible={open.includes(pane.id)}
             layer={open.indexOf(pane.id)}
             view={view}
@@ -131,10 +134,11 @@ function follow(start: PointerEvent, onMove: (dx: number, dy: number) => void, o
   window.addEventListener("pointercancel", end);
 }
 
-function FramedPanel({ pane, workspacePath, chat, visible, layer, view, docked, maxDocked, canDock, corner }: {
+function FramedPanel({ pane, workspacePath, chat, browserProject, visible, layer, view, docked, maxDocked, canDock, corner }: {
   pane: Pane;
   workspacePath: string;
   chat?: string;
+  browserProject?: string;
   visible: boolean;
   layer: number;
   view: Size;
@@ -335,7 +339,7 @@ function FramedPanel({ pane, workspacePath, chat, visible, layer, view, docked, 
   }), [side, toRight, onSideEdge, resetSide, onSideKey, rect.w, height, isDocked, canDock, corner, name, id, t, hide, onGrab, onEdge, onEdgeKey, reset, toggleDock]);
 
   const onClose = useCallback(() => hide(id), [hide, id]);
-  const content = useMemo(() => <Panel workspacePath={workspacePath} chat={chat} visible={visible} onClose={onClose} />, [Panel, workspacePath, chat, visible, onClose]);
+  const content = useMemo(() => <Panel workspacePath={workspacePath} chat={chat} browserProject={browserProject} visible={visible} onClose={onClose} />, [Panel, workspacePath, chat, browserProject, visible, onClose]);
 
   return (
     <div

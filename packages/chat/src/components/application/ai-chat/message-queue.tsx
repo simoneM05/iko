@@ -29,6 +29,9 @@ export interface MessageQueueProps {
   /** The agent at work can read a message without stopping: these keys give
    *  it the next one, and `onSendNow` hands over a row. */
   steerKeys?: string;
+  /** A row the agent at work cannot read (`/compact`): with `steerKeys` it has
+   *  no send button, since only a stop would send it. */
+  needsOwnTurn?: (item: QueuedMessage) => boolean;
   /** Move one row a single step; the buttons only render when provided and
    *  more than one message waits. */
   onMove?: (id: string, direction: QueueMoveDirection) => void;
@@ -55,9 +58,12 @@ export function QueueSummary({ count, onClear, onResume }: { count: number; onCl
  * the order they leave, the next one on top. A click on one changes it where
  * it is; until it is done, it and those behind it stay.
  */
-export function MessageQueue({ queue, onRemove, onEdit, onRewrite, onMove, onSendNow, steerKeys }: MessageQueueProps) {
+export function MessageQueue({ queue, onRemove, onEdit, onRewrite, onMove, onSendNow, steerKeys, needsOwnTurn }: MessageQueueProps) {
   const { t } = useTranslation();
   if (queue.length === 0) return null;
+  // What the agent at work cannot read: only its turn, or a stop, sends it.
+  const staysPut = (item: QueuedMessage) => steerKeys !== undefined && needsOwnTurn?.(item) === true;
+  const nextToSteer = queue.findIndex((item) => !staysPut(item));
   return (
     // Above the field's resize handle, which reaches over the last row.
     <section aria-label={t("chat.queueTitle")} className="relative z-20">
@@ -82,8 +88,8 @@ export function MessageQueue({ queue, onRemove, onEdit, onRewrite, onMove, onSen
                         <IconButton size="sm" icon="collapse" label={t("chat.queueMoveDown")} disabled={index === queue.length - 1} onClick={() => onMove(item.id, "down")} />
                       </>
                     )}
-                    {onSendNow && (
-                      <IconButton size="sm" icon="send" label={t(steerKeys ? "chat.queueSteer" : "chat.queueSendNow")} shortcut={index === 0 ? steerKeys : undefined} onClick={() => onSendNow(item.id)} />
+                    {onSendNow && !staysPut(item) && (
+                      <IconButton size="sm" icon="send" label={t(steerKeys ? "chat.queueSteer" : "chat.queueSendNow")} shortcut={index === nextToSteer ? steerKeys : undefined} onClick={() => onSendNow(item.id)} />
                     )}
                     <IconButton size="sm" icon="close" label={t("chat.queueRemove")} onClick={() => onRemove(item.id)} />
                   </>
@@ -109,6 +115,8 @@ function Row({ item, position, actions, onEdit }: {
   const others = sent.texts.filter((pasted) => !pasted.chat).length + sent.files.length;
   const why = item.steerId
     ? t("chat.queueSteering")
+    : item.refused
+      ? t("chat.queueRefused")
     : item.waits
       ? t(item.waits === "slot" ? "chat.waitsTurn" : "chat.waitsSpend")
       : item.sendAt !== undefined
@@ -130,7 +138,7 @@ function Row({ item, position, actions, onEdit }: {
       )}
       <span className="min-w-0 flex-1 truncate">{preview(text)}</span>
       {why && (
-        <span className="shrink-0 text-small text-fg-3" title={item.steerId ? t("chat.queueSteerHint") : item.sendAt !== undefined && !item.waits ? t("chat.sendAtHint") : undefined}>
+        <span className="shrink-0 text-small text-fg-3" title={item.steerId ? t("chat.queueSteerHint") : item.refused ? t(item.refused) : item.sendAt !== undefined && !item.waits ? t("chat.sendAtHint") : undefined}>
           {why}
         </span>
       )}

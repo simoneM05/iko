@@ -1,5 +1,6 @@
 import type { AgentStep, TaskRun } from "./tasks";
 import type { Message, TodosPayload } from "@thock/ipc";
+import type { CompactRefusal } from "../compaction";
 import { isCompactCommandRow } from "../internal-rows";
 import type { ResponseCheckState } from "../response-check";
 
@@ -19,6 +20,9 @@ export interface QueuedMessage {
   /** Held back: "slot", until another agent finishes; "spend", because the
    *  chat reached its spending cap (only "send now" lets it go). */
   waits?: "slot" | "spend";
+  /** Why its turn came and it did not leave. It stays until it is changed,
+   *  sent again by hand or removed; the others go past it. */
+  refused?: CompactRefusal;
   /** Handed to the turn that runs, by this id, and not read yet. */
   steerId?: string;
   /** The user is changing it: what is written so far. Neither this nor what

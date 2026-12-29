@@ -13,18 +13,17 @@ import { useSlashCommandStore } from "@thock/agents/features/skills/slash-comman
  * defined that command for the CLI, and the CLI expands it — the app
  * shortcut is only the fallback when no such command exists.
  */
-export type AppCommand = "new" | "clear" | "compact" | "mcp";
+export type AppCommand = "new" | "clear" | "mcp";
 
 /** Bare input → catalog key. `/clear` starts a new session like `/new`, as in
  *  Claude Code, but in the tab it is typed in (split/store.ts). `/mcp` opens the app's MCP panel instead
  *  of being sent — the CLIs only run their own `/mcp` in interactive TUI
- *  mode, which is exactly what this launch path bypasses. App commands
- *  match the whole input — `/compact focus on the changes` is the CLI's own command with
- *  an argument and must keep travelling to the engine verbatim. */
+ *  mode, which is exactly what this launch path bypasses. These match the
+ *  whole input; `/btw` and `/compact`, which take an argument, have a matcher
+ *  of their own below. */
 const APP_COMMAND_NAMES: Record<string, AppCommand> = {
   "/new": "new",
   "/clear": "clear",
-  "/compact": "compact",
   "/mcp": "mcp",
 };
 
@@ -66,6 +65,15 @@ export function matchSideQuestion(value: string, workspacePath: string | null): 
   return match[1] ?? "";
 }
 
+/** `/compact [what to keep]`, in every chat: what to keep, "" when nothing was
+ *  said, null when the input is something else or the user has a command of
+ *  their own with this name. */
+export function matchCompact(value: string, workspacePath: string | null): string | null {
+  const match = /^\/compact(?:\s+([\s\S]*))?$/.exec(value.trim());
+  if (!match || shadowedByCatalog("compact", workspacePath)) return null;
+  return match[1] ?? "";
+}
+
 /** Whether a catalog name collides with an app-intercepted command. The
  *  picker drops engine-advertised (`kind: "cli"`) rows for these names: the
  *  app handler owns the behavior, so showing both would offer two different
@@ -73,12 +81,12 @@ export function matchSideQuestion(value: string, workspacePath: string | null): 
  *  `matchAppCommands`, as before. */
 export function isAppCommandName(name: string): boolean {
   const normalized = name.trim().replace(/^\//, "").toLowerCase();
-  return normalized === "btw" || Boolean(APP_COMMAND_NAMES[`/${normalized}`]);
+  return normalized === "btw" || normalized === "compact" || Boolean(APP_COMMAND_NAMES[`/${normalized}`]);
 }
 
 /** The `/` picker's built-in group: one row per app-level command. Rows are
  *  frontend-injected (the backend catalog never emits kind "app"). */
-export function appCommandEntries(engine?: string): SlashCommandEntry[] {
+export function appCommandEntries(engine?: string, canCompact = true): SlashCommandEntry[] {
   return [
     {
       name: "new",
@@ -92,12 +100,9 @@ export function appCommandEntries(engine?: string): SlashCommandEntry[] {
       source: "app",
       kind: "app",
     },
-    {
-      name: "compact",
-      description: i18n.t("chat.slashAppCompact"),
-      source: "app",
-      kind: "app",
-    },
+    ...(canCompact
+      ? [{ name: "compact", description: i18n.t("chat.slashAppCompact"), source: "app", kind: "app" } satisfies SlashCommandEntry]
+      : []),
     {
       name: "mcp",
       description: i18n.t("chat.slashAppMcp"),
@@ -117,9 +122,10 @@ export function matchAppCommands(
   entries: SlashCommandEntry[] | undefined,
   query: string,
   engine?: string,
+  canCompact = true,
 ): SlashCommandEntry[] {
   const q = query.trim().toLowerCase();
-  return appCommandEntries(engine).filter((entry) => {
+  return appCommandEntries(engine, canCompact).filter((entry) => {
     if (
       q &&
       !entry.name.toLowerCase().includes(q) &&

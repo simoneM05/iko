@@ -39,6 +39,9 @@ impl Engine for OpenCodeEngine {
     fn supports_effort(&self) -> bool {
         true
     }
+    fn supports_compact(&self) -> bool {
+        true
+    }
 
     fn supported_permissions(&self) -> &'static [&'static str] {
         // serve has no mid-turn approval UI we show (permission.asked is

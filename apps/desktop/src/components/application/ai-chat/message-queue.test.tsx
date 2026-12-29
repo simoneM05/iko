@@ -59,6 +59,19 @@ describe("MessageQueue", () => {
     expect(container.querySelector("button")).toBeNull();
   });
 
+  it("offers no way to hand over what needs a turn of its own", async () => {
+    const props = { onSendNow: () => {}, needsOwnTurn: (item: { id: string }) => item.id === "q-1" };
+    await render({ ...props, steerKeys: "Ctrl X S" });
+    expect(container.querySelectorAll("button[aria-label^='Send without stopping']")).toHaveLength(1);
+    await render(props);
+    expect(container.querySelectorAll("button[aria-label='Send']")).toHaveLength(2);
+  });
+
+  it("says which one did not leave, and why", async () => {
+    await render({ queue: [{ ...QUEUE[0]!, refused: "chat.compactPlainOnly" }] });
+    expect(container.querySelector(`[title="${i18n.t("chat.compactPlainOnly")}"]`)?.textContent).toBe(i18n.t("chat.queueRefused"));
+  });
+
   it("offers send-now per row and reports the row it belongs to", async () => {
     const onSendNow = vi.fn();
     await render({ onSendNow });

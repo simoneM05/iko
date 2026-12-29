@@ -159,6 +159,23 @@ describe("ConversationFooter auto-compact", () => {
     expect(ipc.sendMessage).not.toHaveBeenCalled();
   });
 
+  it("does not start another one on the old figure, after one asked for from the queue", async () => {
+    const compactSpy = vi.fn(async () => {});
+    useChatStore.setState({
+      compactContext: compactSpy as never,
+      bySession: { [KEY_A]: { ...EMPTY_SESSION, streaming: true, compaction: { automatic: false, startedAt: 1, trigger: "manual" } } },
+    });
+    await act(async () => root.render(<ConversationFooter {...footerProps()} streaming />));
+    await act(async () => {
+      useChatStore.setState({ bySession: { [KEY_A]: { ...EMPTY_SESSION } } });
+      root.render(<ConversationFooter {...footerProps()} />);
+    });
+    expect(compactSpy).not.toHaveBeenCalled();
+    // It grew past the level already tried: a new attempt.
+    await act(async () => root.render(<ConversationFooter {...footerProps()} sessionUsage={{ input: 97 }} />));
+    expect(compactSpy).toHaveBeenCalledOnce();
+  });
+
   it("leaves Claude Code to do it while it works", async () => {
     const claude = { ...TAB_A, engine: "claude" };
     const key = sessionKey("claude", TAB_A.sessionId, WS);
@@ -168,6 +185,23 @@ describe("ConversationFooter auto-compact", () => {
     useChatStore.setState({ compactContext: compactSpy as never, openTabs: [claude], active: claude });
     await act(async () => root.render(<ConversationFooter {...footerProps()} active={claude} />));
     expect(compactSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe("ConversationFooter with an agent that cannot sum up", () => {
+  it("does not try past the threshold, and says so on the controls", async () => {
+    const compactSpy = vi.fn(async () => {});
+    useChatStore.setState({
+      compactContext: compactSpy as never,
+      engines: [{ id: "omp", available: true, enabled: true, supportsImages: false, permissions: [], supportsCompact: false }],
+    });
+    try {
+      await act(async () => root.render(<ConversationFooter {...footerProps()} />));
+      expect(compactSpy).not.toHaveBeenCalled();
+      expect(statusBarProps.current).toMatchObject({ compactUnsupported: true, canCompact: true });
+    } finally {
+      useChatStore.setState({ engines: [] });
+    }
   });
 });
 
