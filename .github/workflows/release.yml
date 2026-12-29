@@ -405,7 +405,24 @@ jobs:
       - name: Build application
         env:
           NODE_OPTIONS: "--max-old-space-size=8192"
+          # OpenSSL (git over HTTPS and SSH) goes inside the program: Fedora
+          # and Arch have already moved past libssl.so.3, and without that
+          # file the app does not start. The folders are spelled out because
+          # pkg-config refuses static libraries under /usr.
+          OPENSSL_STATIC: "1"
+          OPENSSL_LIB_DIR: /usr/lib/x86_64-linux-gnu
+          OPENSSL_INCLUDE_DIR: /usr/include
         run: pnpm --filter @thock/desktop exec tauri build --no-bundle
+
+      - name: Check that the program does not ask for the system's OpenSSL
+        run: |
+          set -euo pipefail
+          NEEDED=$(readelf -d target/release/iko | grep NEEDED)
+          echo "$NEEDED"
+          if grep -E 'libssl|libcrypto' <<< "$NEEDED"; then
+            echo "::error::the program needs an OpenSSL that newer systems do not have"
+            exit 1
+          fi
 
       # AppImage and RPM are separate invocations. tauri-bundler restores the
       # unpatched binary after each package type (tauri-bundler/src/bundle.rs),

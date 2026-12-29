@@ -12,7 +12,7 @@ license=(MIT)
 # page that plays a sound.
 depends=(
   cairo dbus gcc-libs gdk-pixbuf2 glib2 glibc gst-plugins-base gst-plugins-good
-  gtk3 hicolor-icon-theme libayatana-appindicator libsoup3 openssl
+  gtk3 hicolor-icon-theme libayatana-appindicator libsoup3
   webkit2gtk-4.1 zlib
 )
 conflicts=(thock)

@@ -55,7 +55,8 @@ Run it again to update. Your settings and conversations stay, and it asks before
 
 ## Fixes
 
-- **openSUSE:** the \`.rpm\` asked for packages that only Fedora has, so it could not be installed.`,
+- **openSUSE:** the \`.rpm\` asked for packages that only Fedora has, so it could not be installed.
+- **Recent Fedora:** the \`.rpm\` did not start where the system has moved to a newer OpenSSL. Iko now brings its own.`,
     },
   },
   {

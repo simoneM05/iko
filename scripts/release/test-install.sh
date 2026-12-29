@@ -49,8 +49,11 @@ prepare() {
     zypper --non-interactive install sudo curl gawk xorg-x11-server-Xvfb dbus-1-daemon procps
   else
     dnf install -y sudo curl gawk xorg-x11-server-Xvfb dbus-daemon procps-ng
-    # An AppImage leaves the graphics and font libraries to the system.
-    if [ "$EXPECTED" = appimage ]; then dnf install -y gtk3 mesa-libEGL mesa-libGL mesa-libgbm; fi
+    # An AppImage leaves the graphics, font and Wayland libraries to the
+    # system: libwayland-server comes with GNOME, KDE and every Wayland desktop.
+    if [ "$EXPECTED" = appimage ]; then
+      dnf install -y gtk3 mesa-libEGL mesa-libGL mesa-libgbm libwayland-server
+    fi
   fi
 }
 prepare || { sleep 20; prepare; }

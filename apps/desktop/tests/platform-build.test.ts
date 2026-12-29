@@ -12,6 +12,17 @@ test("Linux release installs the GBM development library before linking", () => 
   assert.match(linuxJob, /sudo apt-get install[^\n]*\blibgbm-dev\b/);
 });
 
+// Fedora 45 and Arch no longer have libssl.so.3: a program that asks for it
+// does not start there.
+test("the Linux program carries its own OpenSSL, and the build stops if it does not", () => {
+  const linuxJob = read(".github/workflows/release.yml").split("  build_linux:")[1].split("  build_windows:")[0];
+  const compile = linuxJob.split("- name: Build application")[1].split("- name:")[0];
+  assert.match(compile, /OPENSSL_STATIC: "1"/);
+  const guard = linuxJob.indexOf("grep -E 'libssl|libcrypto'");
+  assert.ok(guard > 0 && guard < linuxJob.indexOf("- name: Bundle AppImage"));
+  assert.doesNotMatch(read("../../scripts/release/arch/PKGBUILD"), /\bopenssl\b/);
+});
+
 test("Windows MSVC embeds the manifest for library tests as well as the application", () => {
   const build = read("src-tauri/build.rs");
   assert.match(build, /CARGO_CFG_TARGET_OS/);
