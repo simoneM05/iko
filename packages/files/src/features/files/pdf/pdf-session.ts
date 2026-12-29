@@ -1,5 +1,5 @@
 import type * as Pdfjs from "pdfjs-dist";
-import type { PDFFindController, PDFViewer } from "pdfjs-dist/legacy/web/pdf_viewer.mjs";
+import type { PDFViewer } from "pdfjs-dist/legacy/web/pdf_viewer.mjs";
 import workerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 import { ipc } from "@thock/ipc";
 import { errorText } from "@thock/ipc/errors";
@@ -78,25 +78,24 @@ export function openPdf(path: string, container: HTMLDivElement, events: PdfEven
   let task: Pdfjs.PDFDocumentLoadingTask | null = null;
   let pdf: Pdfjs.PDFDocumentProxy | null = null;
   let viewer: PDFViewer | null = null;
-  let finder: PDFFindController | null = null;
   let bus: InstanceType<Viewer["EventBus"]> | null = null;
   let width: ResizeObserver | null = null;
+  let searching = false;
 
   const close = () => {
     if (closing.signal.aborted) return;
     closing.abort();
     width?.disconnect();
-    finder?.setDocument(null as unknown as Pdfjs.PDFDocumentProxy);
     viewer?.setDocument(null as unknown as Pdfjs.PDFDocumentProxy);
     void task?.destroy();
   };
-  const fail = (error: unknown) => {
+  const fail = (error: unknown, damaged = false) => {
     if (closing.signal.aborted) return;
     close();
     const name = error instanceof Error ? error.name : "";
     events.onProblem(
       error instanceof PdfFileChanged ? { kind: "changed" }
-        : name === "InvalidPDFException" ? { kind: "damaged" }
+        : damaged || name === "InvalidPDFException" ? { kind: "damaged" }
           : { kind: "failed", detail: errorText(error) },
     );
   };
@@ -110,16 +109,18 @@ export function openPdf(path: string, container: HTMLDivElement, events: PdfEven
 
     bus = new view.EventBus();
     const links = new view.PDFLinkService({ eventBus: bus });
-    finder = new view.PDFFindController({ linkService: links, eventBus: bus });
     viewer = new view.PDFViewer({
       container,
       eventBus: bus,
       linkService: links,
-      findController: finder,
+      findController: new view.PDFFindController({ linkService: links, eventBus: bus }),
       // Links work; forms show what they hold but are not filled in here.
       annotationMode: api.AnnotationMode.ENABLE,
+      // Even with no tool chosen, the editor takes images dropped anywhere.
+      annotationEditorMode: api.AnnotationEditorType.DISABLE,
+      // No `abortSignal`: all open PDFs share one set of selection listeners,
+      // which would end with the first one closed. `setDocument(null)` cleans up.
       l10n: NO_STRINGS as never,
-      abortSignal: closing.signal,
     } as ConstructorParameters<Viewer["PDFViewer"]>[0]);
     links.setViewer(viewer);
 
@@ -148,8 +149,10 @@ export function openPdf(path: string, container: HTMLDivElement, events: PdfEven
       preset = event.presetValue ?? "";
       events.onScale(event.scale);
     });
-    const onCount = (event: { matchesCount: { current: number; total: number } }) =>
-      events.onFound(event.matchesCount.current, event.matchesCount.total);
+    const onCount = (event: { matchesCount: { current: number; total: number } }) => {
+      // The count of a search just closed can still arrive.
+      if (searching) events.onFound(event.matchesCount.current, event.matchesCount.total);
+    };
     bus.on("updatefindmatchescount", onCount);
     bus.on("updatefindcontrolstate", onCount);
 
@@ -159,7 +162,7 @@ export function openPdf(path: string, container: HTMLDivElement, events: PdfEven
       transport.requestDataRange = (begin, end) => {
         source.read(begin, end).then((bytes) => {
           if (!closing.signal.aborted) transport.onDataRange(begin, bytes);
-        }, fail);
+        }, (error: unknown) => fail(error));
       };
       range = transport;
     }
@@ -185,12 +188,19 @@ export function openPdf(path: string, container: HTMLDivElement, events: PdfEven
     };
     const opened = await task.promise;
     if (closing.signal.aborted) return;
+    // Without a first page the viewer would only log it, and wait forever.
+    try {
+      await opened.getPage(1);
+    } catch (error) {
+      return fail(error, true);
+    }
+    if (closing.signal.aborted) return;
     pdf = opened;
     links.setDocument(opened);
+    // The viewer gives the document to the search itself, after the first page.
     viewer.setDocument(opened);
-    finder.setDocument(opened);
   };
-  start().catch(fail);
+  start().catch((error: unknown) => fail(error));
 
   return {
     close,
@@ -201,17 +211,23 @@ export function openPdf(path: string, container: HTMLDivElement, events: PdfEven
     fitWidth: () => {
       if (viewer && container.clientWidth > 0) viewer.currentScaleValue = "page-width";
     },
-    find: ({ query, caseSensitive, wholeWord }, again = false, back = false) => bus?.dispatch("find", {
-      source: container,
-      type: again ? "again" : "",
-      query,
-      caseSensitive,
-      entireWord: wholeWord,
-      highlightAll: true,
-      findPrevious: back,
-      matchDiacritics: false,
-    }),
-    endFind: () => bus?.dispatch("findbarclose", { source: container }),
+    find: ({ query, caseSensitive, wholeWord }, again = false, back = false) => {
+      searching = true;
+      bus?.dispatch("find", {
+        source: container,
+        type: again ? "again" : "",
+        query,
+        caseSensitive,
+        entireWord: wholeWord,
+        highlightAll: true,
+        findPrevious: back,
+        matchDiacritics: false,
+      });
+    },
+    endFind: () => {
+      searching = false;
+      bus?.dispatch("findbarclose", { source: container });
+    },
     readText: async () => {
       if (!pdf || !viewer) return null;
       const opened = pdf;

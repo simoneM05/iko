@@ -2584,6 +2584,7 @@ export const it: Messages = {
       readingText: "Leggo il testo…",
       noText: "Questo PDF non ha testo da passare: le pagine sono probabilmente scansioni. Puoi comunque passare il file.",
       partPassed: "Documento lungo: preso solo il testo delle pagine {{from}}–{{to}} di {{pages}}.",
+      cutPassed: "Documento lungo: preso solo l'inizio della pagina {{page}} di {{pages}}.",
       password: "Questo PDF è protetto. Inserisci la password.",
       wrongPassword: "Password errata, riprova.",
       passwordField: "Password",

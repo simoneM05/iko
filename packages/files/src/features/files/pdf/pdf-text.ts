@@ -8,9 +8,11 @@ export interface PdfText {
   from: number;
   to: number;
   pages: number;
+  /** The only page taken was itself too long: this is its beginning. */
+  cut?: boolean;
 }
 
-export const isWhole = (read: PdfText) => read.from === 1 && read.to === read.pages;
+export const isWhole = (read: PdfText) => !read.cut && read.from === 1 && read.to === read.pages;
 
 /** One piece of a page as pdf.js gives it; marks have no `str`. */
 export type PdfTextItem = { str: string; hasEOL: boolean } | { type: string };
@@ -34,6 +36,7 @@ export async function readPdfText(
     let text = "";
     let to = first;
     let found = false;
+    let cut = false;
     for (let page = first; page <= pages; page++) {
       const body = known.get(page) ?? await read(page);
       known.set(page, body);
@@ -44,12 +47,13 @@ export async function readPdfText(
         if (page > first) break;
         text = part.slice(0, max);
         to = page;
+        cut = true;
         break;
       }
       text += part;
       to = page;
     }
-    return found ? { text: text.trimEnd(), from: first, to, pages } : null;
+    return found ? { text: text.trimEnd(), from: first, to, pages, ...(cut && { cut }) } : null;
   };
   const start = await from(1);
   if (current <= 1 || (start && isWhole(start))) return start;
@@ -60,9 +64,11 @@ const pagesOf = (from: number, to: number) => (from === to ? `p. ${from}` : `pp.
 
 /** Text of a PDF as an item: the chip is "report.pdf p. 3", and the text says
  *  which file and pages it comes from. */
-export function pdfItem(reference: string, name: string, read: PdfText): HandoffItem {
+export function pdfItem(reference: string, name: string, read: PdfText, selection = false): HandoffItem {
   const where = pagesOf(read.from, read.to);
-  return isWhole(read) && read.pages > 1
-    ? { kind: "text", name, text: `${reference} (text of the PDF, ${read.pages} pages)\n\n${read.text}` }
-    : { kind: "text", name: `${name} ${where}`, text: `${reference} (text of the PDF, ${where} of ${read.pages})\n\n${read.text}` };
+  const item = (label: string, what: string): HandoffItem =>
+    ({ kind: "text", name: label, text: `${reference} (${what})\n\n${read.text}` });
+  if (selection) return item(`${name} ${where}`, `selected text of the PDF, ${where} of ${read.pages}`);
+  if (isWhole(read)) return item(name, `text of the PDF, ${read.pages} ${read.pages === 1 ? "page" : "pages"}`);
+  return item(`${name} ${where}`, `${read.cut ? "beginning of the text" : "text"} of the PDF, ${where} of ${read.pages}`);
 }

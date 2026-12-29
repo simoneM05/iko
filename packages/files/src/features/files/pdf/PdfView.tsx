@@ -129,7 +129,8 @@ export default function PdfView({ path, reference, name, header, active }: {
       // Closed or reloaded meanwhile.
       if (session.current !== from) return;
       if (!read) return setNotice(t("files.pdf.noText"));
-      if (!isWhole(read)) setNotice(t("files.pdf.partPassed", { from: read.from, to: read.to, pages: read.pages }));
+      if (read.cut) setNotice(t("files.pdf.cutPassed", { page: read.from, pages: read.pages }));
+      else if (!isWhole(read)) setNotice(t("files.pdf.partPassed", { from: read.from, to: read.to, pages: read.pages }));
       passToAgent(pdfItem(reference, name, read), { x: left, y: bottom + 6 });
     } catch (error) {
       if (session.current === from) setNotice(errorText(error));
@@ -168,7 +169,11 @@ export default function PdfView({ path, reference, name, header, active }: {
               onBlur={goToTyped}
               onKeyDown={(event) => {
                 if (event.key === "Enter") goToTyped();
-                else if (event.key === "Escape") setTyped(null);
+                else if (event.key === "Escape" && typed !== null) {
+                  // Not also the Esc that closes the panel.
+                  event.preventDefault();
+                  setTyped(null);
+                }
               }}
               inputMode="numeric"
               aria-label={t("files.pdf.goToPage")}
@@ -244,7 +249,7 @@ export default function PdfView({ path, reference, name, header, active }: {
           aria-label={name}
           onClick={onClick}
           onAuxClick={onClick}
-          className="absolute inset-0 overflow-x-auto overflow-y-scroll outline-none"
+          className="absolute inset-0 overflow-x-auto overflow-y-scroll outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring/60"
         >
           <div className="pdf-pages pdfViewer" />
         </div>
@@ -279,7 +284,7 @@ export default function PdfView({ path, reference, name, header, active }: {
           if (!selected) return null;
           const first = pageAt(selected.range.startContainer) || page;
           const last = Math.max(first, pageAt(selected.range.endContainer) || first);
-          return pdfItem(reference, name, { text: selected.text, from: first, to: last, pages: Math.max(pages, 2) });
+          return pdfItem(reference, name, { text: selected.text, from: first, to: last, pages }, true);
         }}
         onDone={clear}
       />

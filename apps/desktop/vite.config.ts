@@ -42,20 +42,25 @@ function noStoreInDev(): Plugin {
  * What pdf.js fetches by name while it reads a file: the standard fonts a PDF
  * may leave out, the character maps of CJK text, and the JPEG 2000 / JBIG2
  * decoders in plain JavaScript (the CSP allows no WebAssembly). Served under
- * `/pdfjs/`, see packages/files/src/features/files/pdf/pdf-session.ts. The
- * Liberation fonts stay out (GPL with exceptions): the system's own sans-serif
- * is used where a file asks for Helvetica or Arial without holding it.
+ * `/pdfjs/`, see packages/files/src/features/files/pdf/pdf-session.ts.
+ *
+ * Its Liberation Sans is GPL: Arimo (OFL), of the same shapes and widths, is
+ * served under those names instead.
  */
 function pdfAssets(): Plugin {
   const fromFiles = createRequire(path.resolve(__dirname, "../../packages/files/package.json"));
-  const root = path.dirname(fromFiles.resolve("pdfjs-dist/package.json"));
+  const folderOf = (name: string) => path.dirname(fromFiles.resolve(`${name}/package.json`));
+  const root = folderOf("pdfjs-dist");
+  const arimo = folderOf("@expo-google-fonts/arimo");
   const files = new Map(
     ["standard_fonts", "cmaps", "wasm"].flatMap((folder) =>
       readdirSync(path.join(root, folder))
-        .filter((name) => (folder === "wasm" ? name.endsWith("_nowasm_fallback.js") : !/LIBERATION/i.test(name)))
+        .filter((name) => (folder === "wasm" ? name.endsWith("_nowasm_fallback.js") : !/liberation/i.test(name)))
         .map((name) => [`pdfjs/${folder}/${name}`, path.join(root, folder, name)] as const),
     ),
   );
+  for (const [style, cut] of [["Regular", "400Regular"], ["Italic", "400Regular_Italic"], ["Bold", "700Bold"], ["BoldItalic", "700Bold_Italic"]])
+    files.set(`pdfjs/standard_fonts/LiberationSans-${style}.ttf`, path.join(arimo, cut, `Arimo_${cut}.ttf`));
   return {
     name: "thock-pdf-assets",
     configureServer(server) {

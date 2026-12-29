@@ -72,6 +72,21 @@ describe("PdfView", () => {
     expect(field.value).toBe("1");
   });
 
+  it("Esc drops the page typed without closing the panel", async () => {
+    await ready();
+    const field = container.querySelector<HTMLInputElement>("input[inputmode=numeric]")!;
+    const escape = async () => {
+      const event = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+      await act(async () => field.dispatchEvent(event));
+      return event.defaultPrevented;
+    };
+    await type(field, "7");
+    expect(await escape()).toBe(true);
+    expect(field.value).toBe("1");
+    // With nothing typed it is the panel's.
+    expect(await escape()).toBe(false);
+  });
+
   it("asks for the password again when it was wrong", async () => {
     const answer = vi.fn();
     await act(async () => events.onPassword(false, answer));
@@ -89,6 +104,13 @@ describe("PdfView", () => {
     await act(async () => button(i18n.t("files.pdf.passText"))!.click());
     expect(useHandoff.getState().request?.item).toMatchObject({ name: "a.pdf pp. 3-5" });
     expect(container.querySelector("[aria-live]")?.textContent).toBe(i18n.t("files.pdf.partPassed", { from: 3, to: 5, pages: 12 }));
+  });
+
+  it("says when a page too long was cut", async () => {
+    await ready(1);
+    session.readText.mockResolvedValueOnce({ text: "T", from: 1, to: 1, pages: 1, cut: true });
+    await act(async () => button(i18n.t("files.pdf.passText"))!.click());
+    expect(container.querySelector("[aria-live]")?.textContent).toBe(i18n.t("files.pdf.cutPassed", { page: 1, pages: 1 }));
   });
 
   it("says that a scan has no text instead of passing nothing", async () => {

@@ -260,6 +260,9 @@ importers:
       jsdom:
         specifier: 26.1.0
         version: 26.1.0
+      pdfjs-dist:
+        specifier: 6.5.438
+        version: 6.5.438
       tailwindcss:
         specifier: ^4
         version: 4.3.3
@@ -401,6 +404,9 @@ importers:
       '@codemirror/view':
         specifier: ^6.43.10
         version: 6.43.11
+      '@expo-google-fonts/arimo':
+        specifier: 0.4.3
+        version: 0.4.3
       '@lezer/highlight':
         specifier: ^1.2.3
         version: 1.2.3
@@ -1165,6 +1171,9 @@ packages:
   '@eslint/plugin-kit@0.7.3':
     resolution: {integrity: sha512-IkO+/KEUvwbVpiURZg+P7zF74z5Jxe0UgJxVni+RtoHQ6IZieXaO02kmadomap/q+l6bc/jdPGGqTjhuZnuz1Q==}
     engines: {node: ^20.19.0 || ^22.13.0 || >=24}
+
+  '@expo-google-fonts/arimo@0.4.3':
+    resolution: {integrity: sha512-kXMUJ303nJgKjJFr8yuiAY9dgIoAoj9HccKkaSw0J63/T4MSdxFejzfDUVLzUz+ohpQWinifV99QOAUQLcGKDg==}
 
   '@floating-ui/core@1.8.0':
     resolution: {integrity: sha512-0CIZ5itps/8x7BG8dEIhs53BvCUH2PCoogtakwRTut+Arm58sJooJ0AuZhLw2HJYIR5cMLNPBSS728sPho2khQ==}
@@ -5995,6 +6004,8 @@ snapshots:
     dependencies:
       '@eslint/core': 1.2.1
       levn: 0.4.1
+
+  '@expo-google-fonts/arimo@0.4.3': {}
 
   '@floating-ui/core@1.8.0':
     dependencies:

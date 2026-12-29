@@ -1,6 +1,7 @@
 // Open /tests/browser/pdf-view.html with the Vite dev server running: the
 // real PDF view with no backend. ?src=<address> shows that file instead of the
-// one page made here, ?dark and ?lang=it as elsewhere, ?strict mounts twice.
+// one page made here, ?dark and ?lang=it as elsewhere, ?strict mounts twice,
+// ?two shows two side by side (`setFirst(false)` closes the first).
 // In the console: `calls` holds what the view asked of the backend, `passed()`
 // what it last gave to an agent.
 import { StrictMode, useState } from "react";
@@ -68,10 +69,12 @@ const [{ default: PdfView }, { useHandoff }] = await Promise.all([
 Object.assign(window, { passed: () => useHandoff.getState().request?.item });
 function Page() {
   const [shown, setShown] = useState(true);
-  Object.assign(window, { setShown });
+  const [first, setFirst] = useState(q.has("two"));
+  Object.assign(window, { setShown, setFirst });
   return (
     <div style={{ height: "100vh", display: shown ? "flex" : "none" }}>
-      <PdfView path="/fixture/report.pdf" reference="report.pdf" name="report.pdf" active />
+      {first && <PdfView key="first" path="/fixture/first.pdf" reference="first.pdf" name="first.pdf" active={false} />}
+      <PdfView key="report" path="/fixture/report.pdf" reference="report.pdf" name="report.pdf" active />
     </div>
   );
 }

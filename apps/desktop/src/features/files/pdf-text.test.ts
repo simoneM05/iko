@@ -31,6 +31,10 @@ describe("text of a PDF", () => {
     const read = await readPdfText(2, 1, doc("x".repeat(500), "y"), 100);
     expect(read!.text.length).toBeLessThanOrEqual(100);
     expect([read!.from, read!.to]).toEqual([1, 1]);
+    // Also when it is the only page: what was left out must be said.
+    const only = await readPdfText(1, 1, doc("x".repeat(500)), 100);
+    expect(isWhole(only!)).toBe(false);
+    expect(pdfItem("a.pdf", "a.pdf", only!)).toMatchObject({ name: "a.pdf p. 1", text: expect.stringContaining("(beginning of the text of the PDF, p. 1 of 1)") });
   });
 
   it("says when there is no text, as in a scan", async () => {
@@ -42,5 +46,11 @@ describe("text of a PDF", () => {
       .toEqual({ kind: "text", name: "a.pdf", text: "docs/a.pdf (text of the PDF, 3 pages)\n\nT" });
     expect(pdfItem("docs/a.pdf", "a.pdf", { text: "T", from: 2, to: 3, pages: 9 }))
       .toEqual({ kind: "text", name: "a.pdf pp. 2-3", text: "docs/a.pdf (text of the PDF, pp. 2-3 of 9)\n\nT" });
+    expect(pdfItem("docs/a.pdf", "a.pdf", { text: "T", from: 1, to: 1, pages: 1 })).toMatchObject({ name: "a.pdf" });
+  });
+
+  it("never calls a selection the text of the document, even across all its pages", () => {
+    expect(pdfItem("docs/a.pdf", "a.pdf", { text: "T", from: 1, to: 2, pages: 2 }, true))
+      .toEqual({ kind: "text", name: "a.pdf pp. 1-2", text: "docs/a.pdf (selected text of the PDF, pp. 1-2 of 2)\n\nT" });
   });
 });

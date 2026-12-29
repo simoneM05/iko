@@ -2584,6 +2584,7 @@ export const en = {
       readingText: "Reading the text…",
       noText: "This PDF has no text to pass: its pages are probably scans. You can still pass the file.",
       partPassed: "Long document: only the text of pages {{from}}–{{to}} of {{pages}} was taken.",
+      cutPassed: "Long document: only the beginning of page {{page}} of {{pages}} was taken.",
       password: "This PDF is protected. Enter its password.",
       wrongPassword: "Wrong password, try again.",
       passwordField: "Password",
