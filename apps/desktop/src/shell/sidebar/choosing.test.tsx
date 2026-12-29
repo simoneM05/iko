@@ -101,6 +101,23 @@ describe("choosing many conversations in the project list", () => {
     expect(picked()).not.toContain("odex:/p/shop");
   });
 
+  it("one taken out stays out when Shift goes on from it", async () => {
+    await start();
+    await click(allOf("shop", 6));
+    await click(row("a"));
+    await click(row("b"), { shiftKey: true });
+    expect(picked()).toEqual(["c", "d", "e", "f"]);
+  });
+
+  it("a lost connection keeps the group chosen, with the reason", async () => {
+    apply.mockRejectedValue(new Error("offline"));
+    const onDone = vi.fn();
+    await act(async () => useChatSelection.getState().carryOut({ action: "delete", sessions: [meta("a"), meta("b")], name: (s) => s.title, onDone }));
+    expect(onDone).not.toHaveBeenCalled();
+    expect(picked()).toEqual(["a", "b"]);
+    expect(useChatSelection.getState().result?.notDone.map((n) => n.reason)).toEqual(["offline", "offline"]);
+  });
+
   it("a project takes all of its own, unseen ones too, and says how many", async () => {
     await start("x");
     expect(allOf("site", 2).getAttribute("aria-checked")).toBe("mixed");
@@ -122,6 +139,7 @@ describe("choosing many conversations in the project list", () => {
     await click(button(i18n.t("chat.select.delete")));
     expect(document.body.textContent).toContain(i18n.t("chat.select.ask", { count: 8 }));
     expect(apply).not.toHaveBeenCalled();
+    expect(document.activeElement?.tagName).not.toBe("BUTTON");
     await click(button(i18n.t("common.cancel"), document.querySelector('[role="alertdialog"], [role="dialog"]')!));
     expect([apply.mock.calls.length, picked().length]).toEqual([0, 8]);
     await confirm(8);

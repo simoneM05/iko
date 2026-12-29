@@ -129,6 +129,8 @@ function AskDelete({ sessions, projectOf, onConfirm, onCancel }: {
   return (
     <ConfirmDialog
       danger
+      // Many files at once: a second Enter must not answer.
+      initialFocus="none"
       message={t("chat.select.ask", { count: sessions.length })}
       confirmLabel={t("chat.select.askYes", { count: sessions.length })}
       onConfirm={onConfirm}

@@ -24,7 +24,8 @@ export interface Selection {
   result: { action: SessionAction; done: number; notDone: NotDone[]; stopped: boolean } | null;
   start: (id?: string) => void;
   toggle: (id: string) => void;
-  /** Picks everything between the anchor and `id`, in the order on screen. */
+  /** Everything between the anchor and `id`, in the order on screen, becomes
+   *  like the anchor: one just taken out stays out, with those after it. */
   extend: (order: readonly string[], id: string) => void;
   set: (ids: readonly string[], picked: boolean) => void;
   leave: () => void;
@@ -65,7 +66,9 @@ function createSelection(): UseBoundStore<StoreApi<Selection>> {
       const from = order.indexOf(get().anchor ?? id);
       const to = order.indexOf(id);
       if (from < 0 || to < 0) return get().toggle(id);
-      set((s) => ({ picked: new Set([...s.picked, ...order.slice(Math.min(from, to), Math.max(from, to) + 1)]), anchor: id }));
+      const pick = get().anchor === null || get().picked.has(order[from]);
+      get().set(order.slice(Math.min(from, to), Math.max(from, to) + 1), pick);
+      set({ anchor: id });
     },
     set: (ids, on) => {
       if (get().run) return;
@@ -97,20 +100,18 @@ function createSelection(): UseBoundStore<StoreApi<Selection>> {
           else keep(session, reason);
         }
         if (group.length > 0) {
-          try {
-            const outcomes = await ipc.applyToSessions(action, group, false);
-            const byId = new Map(outcomes.map((outcome) => [selectionId(outcome), outcome]));
-            for (const session of group) {
-              const error = byId.get(selectionId(session))?.error;
-              if (error !== undefined) {
-                keep(session, error);
-                continue;
-              }
-              done += 1;
-              onDone(session);
+          const outcomes = await ipc.applyToSessions(action, group, false).catch((error: unknown) =>
+            group.map(({ engine, sessionId }) => ({ engine, sessionId, error: errorText(error) })),
+          );
+          const byId = new Map(outcomes.map((outcome) => [selectionId(outcome), outcome]));
+          for (const session of group) {
+            const error = byId.get(selectionId(session))?.error;
+            if (error !== undefined) {
+              keep(session, error);
+              continue;
             }
-          } catch (error) {
-            for (const session of group) keep(session, error);
+            done += 1;
+            onDone(session);
           }
         }
         set((s) => (s.run ? { run: { ...s.run, done: Math.min(sessions.length, seen + GROUP) } } : s));
@@ -120,7 +121,9 @@ function createSelection(): UseBoundStore<StoreApi<Selection>> {
       const picked = new Set([...notDone.map((item) => item.id), ...sessions.slice(seen).map(selectionId)]);
       set({ run: null, result: { action, done, notDone, stopped }, picked, anchor: null, on: picked.size > 0 });
       // One refresh of the lists for the whole job, whatever its size.
-      await ipc.applyToSessions(action, [], true);
+      await ipc.applyToSessions(action, [], true).catch((error: unknown) => {
+        console.warn("the lists were not read again:", errorText(error));
+      });
     },
   }));
 }

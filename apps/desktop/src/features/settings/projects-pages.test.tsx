@@ -433,6 +433,11 @@ describe("archive", () => {
     await click(button("Ripristina"));
     expect(ipc.applyToSessions.mock.calls[0]).toEqual(["restore", [expect.objectContaining({ sessionId: "b" })], false]);
     await click(button("Seleziona conversazioni"));
+    // Esc ends the choice, and Settings, which closes on Esc, does not see it.
+    const esc = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    await act(async () => void document.body.dispatchEvent(esc));
+    expect([esc.defaultPrevented, document.querySelector('[role="checkbox"]')]).toEqual([true, null]);
+    await click(button("Seleziona conversazioni"));
     await show(null);
     await show(<ArchivedSessionsSection />);
     expect(document.querySelector('[role="checkbox"]')).toBeNull();

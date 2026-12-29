@@ -41,7 +41,7 @@ Choose as many as you like, in one or more projects, and delete or archive them 
 
 ## Choose
 
-"Select" in the menu of a conversation, or "Select conversations" in the menu of a project. Click the rows you want, or Shift+click to take those in between. The box beside a project takes all of its conversations, hidden ones included. Esc leaves everything as it was.
+"Select" in the menu of a conversation, or "Select conversations" in the menu of a project. Click the rows you want, or Shift+click to take those in between. The box beside a project takes all of its conversations, hidden ones included; a worktree has its own box. Esc leaves everything as it was.
 
 ## Delete or archive
 

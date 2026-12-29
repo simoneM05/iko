@@ -211,6 +211,17 @@ export function ArchivedSessionsSection() {
     useArchiveSelection.getState().leave();
     useArchiveSelection.getState().dismiss();
   }, []);
+  // Esc ends the choice first; on the document, before Settings closes on it.
+  useEffect(() => {
+    if (!selection.on) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      event.preventDefault();
+      useArchiveSelection.getState().leave();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [selection.on]);
   const order = useRef<string[]>([]);
   order.current = matching.slice(0, shown).map(({ session }) => keyOf(session));
   const pick = useCallback((session: SessionMeta, range: boolean) => {
