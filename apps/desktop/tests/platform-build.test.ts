@@ -150,7 +150,9 @@ test("release signs the updater packages and publishes the channel manifests las
   assert.ok(prune > 0 && resign > prune, "the AppImage is signed again after it is repacked");
   assert.match(linux, /\*\.AppImage\.sig/);
   assert.match(linux, /\*\.deb\.sig/);
-  for (const step of ["Bundle AppImage", "Bundle deb"]) {
+  assert.match(linux, /\*\.rpm\.sig/);
+  assert.match(linux, /\*\.pkg\.tar\.zst\.sig/);
+  for (const step of ["Bundle AppImage", "Bundle deb", "Bundle RPM", "Bundle Arch package"]) {
     const body = linux.split(`- name: ${step}`)[1].split("- name:")[0];
     assert.match(body, /TAURI_SIGNING_PRIVATE_KEY: \$\{\{ secrets\.TAURI_SIGNING_PRIVATE_KEY \}\}/, step);
   }
@@ -165,4 +167,21 @@ test("release signs the updater packages and publishes the channel manifests las
   assert.ok(created > 0 && manifest > created && upload > manifest);
   assert.match(release, /permissions:\s*\n\s*contents: write/);
   assert.match(workflow, /^permissions:\s*\n\s*contents: read/m, "build jobs only read");
+});
+
+// #176: the installer is only as good as the systems it was tried on.
+test("packages are installed on clean systems before they are published, with the installer next to them", () => {
+  const workflow = read(".github/workflows/release.yml");
+  const install = workflow.split("  test_install:")[1].split("  build_windows:")[0];
+  for (const kind of ["deb", "rpm", "pacman", "appimage"]) {
+    assert.match(install, new RegExp(`package: ${kind} }`), `${kind} is tried on a system`);
+  }
+  const release = workflow.split("\n  release:")[1];
+  assert.match(release, /- test_install\n/);
+  assert.match(release, /contains\(fromJSON\('\["success", "skipped"\]'\), needs\.test_install\.result\)/);
+  assert.match(release, /ASSETS=\(scripts\/install\.sh release-artifacts\/SHA256SUMS\)/);
+  // Names of one distribution's packages keep the rpm out of the others:
+  // the libraries it needs are found by tauri-bundler.
+  const { rpm } = JSON.parse(read("src-tauri/tauri.conf.json")).bundle.linux;
+  assert.equal(rpm.depends, undefined);
 });

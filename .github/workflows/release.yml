@@ -3,8 +3,9 @@ name: Release
 # Publishing is manual: run it from the branch to publish after bumping
 # `version` in apps/desktop/src-tauri/tauri.conf.json, apps/desktop/package.json
 # and apps/desktop/src-tauri/Cargo.toml. It creates the tag `v<version>` on that
-# commit and a GitHub release with the Linux packages (AppImage, deb, rpm; no
-# rpm for a pre-release). A version with a suffix (0.2.0-rc.3) is published as
+# commit and a GitHub release with the Linux packages (AppImage, deb, rpm and
+# the Arch package; the last two not for a pre-release), install.sh and the
+# SHA256SUMS it reads. A version with a suffix (0.2.0-rc.3) is published as
 # a pre-release.
 #
 # Building starts earlier: a push to `release/**` builds the same Linux packages
@@ -20,7 +21,8 @@ name: Release
 # TAURI_SIGNING_PRIVATE_KEY / TAURI_SIGNING_PRIVATE_KEY_PASSWORD; the public
 # key is plugins.updater.pubkey in tauri.conf.json). After the versioned
 # release exists, scripts/release/updater-manifest.mjs writes the channel
-# manifests with per-package keys (linux-x86_64-deb, linux-x86_64-appimage,
+# manifests with per-package keys (linux-x86_64-deb, linux-x86_64-rpm,
+# linux-x86_64-pacman, linux-x86_64-appimage,
 # windows-x86_64-nsis, plus linux-x86_64 / windows-x86_64) and they replace
 # the assets of the fixed release `updater` (created if missing):
 # latest-prerelease.json for every version, latest-stable.json only for
@@ -507,8 +509,73 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: rpm-x86_64
-          path: target/release/bundle/rpm/*.rpm
+          path: |
+            target/release/bundle/rpm/*.rpm
+            target/release/bundle/rpm/*.rpm.sig
           if-no-files-found: error
+
+      # The program of the .deb with the dependencies of Arch. pacman refuses
+      # "-" in a version too.
+      - name: Bundle Arch package
+        if: ${{ !contains(needs.preflight.outputs.version, '-') }}
+        env:
+          VERSION: ${{ needs.preflight.outputs.version }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          # The container never sees the signing key.
+          env -u TAURI_SIGNING_PRIVATE_KEY -u TAURI_SIGNING_PRIVATE_KEY_PASSWORD \
+            bash scripts/release/arch/build.sh target/release/bundle/deb/*.deb "$VERSION" target/release/bundle/pacman
+          PACKAGE=$(realpath target/release/bundle/pacman/*.pkg.tar.zst)
+          pnpm --filter @thock/desktop exec tauri signer sign "$PACKAGE"
+          test -s "${PACKAGE}.sig"
+
+      - name: Upload Arch package
+        if: ${{ !contains(needs.preflight.outputs.version, '-') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: pacman-x86_64
+          path: |
+            target/release/bundle/pacman/*.pkg.tar.zst
+            target/release/bundle/pacman/*.pkg.tar.zst.sig
+          if-no-files-found: error
+
+  # install.sh on clean systems, with the packages just built: it must pick the
+  # right one, the system must have everything it needs, and the app must open.
+  # Not for pre-releases: install.sh only installs stable versions.
+  test_install:
+    name: install on ${{ matrix.image }} (${{ matrix.package }})
+    runs-on: ubuntu-latest
+    needs: [preflight, build_linux]
+    if: ${{ !contains(needs.preflight.outputs.version, '-') }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { image: "ubuntu:24.04", package: deb }
+          - { image: "ubuntu:22.04", package: deb }
+          - { image: "debian:12", package: deb }
+          - { image: "fedora:latest", package: rpm }
+          - { image: "opensuse/tumbleweed", package: rpm }
+          - { image: "archlinux:latest", package: pacman }
+          - { image: "fedora:latest", package: appimage }
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download Linux packages
+        uses: actions/download-artifact@v4
+        with:
+          pattern: "{appimage,deb,rpm,pacman}-x86_64"
+          path: packages
+          merge-multiple: true
+
+      - name: Install and open Iko
+        env:
+          IMAGE: ${{ matrix.image }}
+          PACKAGE: ${{ matrix.package }}
+        run: bash scripts/release/test-install.sh "$IMAGE" "$PACKAGE" packages
 
   build_windows:
     name: windows (x64)
@@ -699,15 +766,17 @@ jobs:
       - preflight
       - build_macos
       - build_linux
+      - test_install
       - build_windows
       - test_windows
-    # Linux must be built, here or by the release branch. Windows and macOS are
+    # Linux must be built and installable, checked here or by the release branch
+    # (its run counts only when all of it succeeded). Windows and macOS are
     # skipped unless asked for; asked for, they must succeed.
     if: >-
       ${{ !cancelled()
         && github.event_name == 'workflow_dispatch'
         && needs.preflight.result == 'success'
-        && (needs.build_linux.result == 'success' || needs.preflight.outputs.prebuilt_run != '')
+        && ((needs.build_linux.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.test_install.result)) || needs.preflight.outputs.prebuilt_run != '')
         && (!inputs.windows || (needs.build_windows.result == 'success' && needs.test_windows.result == 'success'))
         && (!inputs.macos || needs.build_macos.result == 'success') }}
     steps:
@@ -728,7 +797,7 @@ jobs:
       - name: Download Linux packages
         uses: actions/download-artifact@v4
         with:
-          pattern: "{appimage,deb,rpm}-x86_64"
+          pattern: "{appimage,deb,rpm,pacman}-x86_64"
           path: release-artifacts
           merge-multiple: true
           run-id: ${{ needs.preflight.outputs.prebuilt_run || github.run_id }}
@@ -785,19 +854,23 @@ jobs:
           VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
-          ASSETS=()
+          # What install.sh reads, and the script itself.
+          bash scripts/release/checksums.sh release-artifacts
+          ASSETS=(scripts/install.sh release-artifacts/SHA256SUMS)
+          PACKAGES=0
           for pattern in \
             "release-artifacts/*.dmg" \
             "release-artifacts/*.AppImage" \
             "release-artifacts/*.deb" \
             "release-artifacts/*.rpm" \
+            "release-artifacts/*.pkg.tar.zst" \
             "release-artifacts/*-setup.exe"
           do
             for f in $pattern; do
-              [ -e "$f" ] && ASSETS+=("$f")
+              if [ -e "$f" ]; then ASSETS+=("$f"); PACKAGES=$((PACKAGES + 1)); fi
             done
           done
-          if [ "${#ASSETS[@]}" -eq 0 ]; then
+          if [ "$PACKAGES" -eq 0 ]; then
             echo "::error::no packages to publish"
             exit 1
           fi
@@ -822,6 +895,7 @@ jobs:
           SKIP_KINDS: ${{ !inputs.windows && 'nsis' || '' }}
         run: |
           set -euo pipefail
+          case "$VERSION" in *-*) SKIP_KINDS="${SKIP_KINDS:+$SKIP_KINDS,}rpm,pacman" ;; esac
           if ! gh release view updater > /dev/null 2>&1; then
             # A pre-release that is never "latest": it only carries the
             # manifests the app reads at fixed URLs.

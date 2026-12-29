@@ -4,7 +4,7 @@
 //
 // Reads the signed packages of one release (the .sig files are written by
 // `tauri bundle` with createUpdaterArtifacts, and by `tauri signer sign` for
-// the repacked AppImage) and writes the static manifests that
+// the repacked AppImage and the Arch package) and writes the static manifests that
 // tauri-plugin-updater reads:
 //
 //   latest-prerelease.json  every release (rc builds and stable ones)
@@ -17,6 +17,8 @@
 // `<os>-<arch>`:
 //
 //   linux-x86_64-deb       the .deb      (installed through pkexec + dpkg)
+//   linux-x86_64-rpm       the .rpm      (pkexec + rpm)
+//   linux-x86_64-pacman    the Arch package (pkexec + pacman)
 //   linux-x86_64-appimage  the AppImage
 //   linux-x86_64           the AppImage  (fallback for other Linux installs)
 //   windows-x86_64-nsis    the NSIS setup.exe
@@ -43,6 +45,8 @@ export const PRERELEASE_MANIFEST = "latest-prerelease.json";
 /** Packages that update themselves, with the manifest keys each one fills. */
 const PACKAGE_KINDS = [
   { kind: "deb", os: "linux", match: /\.deb$/i, keys: (arch) => [`linux-${arch}-deb`] },
+  { kind: "rpm", os: "linux", match: /\.rpm$/i, keys: (arch) => [`linux-${arch}-rpm`] },
+  { kind: "pacman", os: "linux", match: /\.pkg\.tar\.zst$/i, keys: (arch) => [`linux-${arch}-pacman`] },
   {
     kind: "appimage",
     os: "linux",

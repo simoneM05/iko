@@ -22,7 +22,8 @@ function releaseFiles(version: string) {
     [`Thock_${version}_amd64.deb`]: "sig-deb\n",
     [`Thock_${version}_amd64.AppImage`]: "sig-appimage\n",
     [`Thock_${version}_x64-setup.exe`]: "sig-nsis\n",
-    [`Thock-${version}-1.x86_64.rpm`]: null,
+    [`Thock-${version}-1.x86_64.rpm`]: "sig-rpm\n",
+    [`thock-${version}-1-x86_64.pkg.tar.zst`]: "sig-pacman\n",
     [`thock_${version}_aarch64.dmg`]: null,
   };
 }
@@ -59,6 +60,8 @@ test("manifest has one key per package plus the os-arch fallbacks", () => {
   const base = `https://github.com/${REPO}/releases/download/v${version}`;
   assert.deepEqual(manifest.platforms, {
     "linux-x86_64-deb": { signature: "sig-deb", url: `${base}/Thock_${version}_amd64.deb` },
+    "linux-x86_64-rpm": { signature: "sig-rpm", url: `${base}/Thock-${version}-1.x86_64.rpm` },
+    "linux-x86_64-pacman": { signature: "sig-pacman", url: `${base}/thock-${version}-1-x86_64.pkg.tar.zst` },
     "linux-x86_64-appimage": { signature: "sig-appimage", url: `${base}/Thock_${version}_amd64.AppImage` },
     "linux-x86_64": { signature: "sig-appimage", url: `${base}/Thock_${version}_amd64.AppImage` },
     "windows-x86_64-nsis": { signature: "sig-nsis", url: `${base}/Thock_${version}_x64-setup.exe` },
@@ -82,6 +85,15 @@ test("a package kind left out on purpose is not in the manifest, the others are 
   const build = (files: Record<string, string | null>, skip: string[]) =>
     buildManifest({ repo: REPO, version, notes: "", pubDate: "x", files, skip });
   assert.deepEqual(Object.keys(build(linuxOnly, ["nsis"]).platforms).sort(), [
+    "linux-x86_64",
+    "linux-x86_64-appimage",
+    "linux-x86_64-deb",
+    "linux-x86_64-pacman",
+    "linux-x86_64-rpm",
+  ]);
+  // A pre-release: neither rpm nor pacman takes "-" in a version.
+  const { [`Thock-${version}-1.x86_64.rpm`]: _rpm, [`thock-${version}-1-x86_64.pkg.tar.zst`]: _pacman, ...preRelease } = linuxOnly;
+  assert.deepEqual(Object.keys(build(preRelease, ["nsis", "rpm", "pacman"]).platforms).sort(), [
     "linux-x86_64",
     "linux-x86_64-appimage",
     "linux-x86_64-deb",
