@@ -2427,11 +2427,11 @@ export const en = {
       },
       app: {
         name: "Let agents open things in Iko",
-        desc: "Pages, files and panels, through a built-in MCP. From the next message.",
+        desc: "Pages, files and panels, and publish pages on claude.ai. From the next message.",
         isNew: "New",
         title: "Can your agents open things in Iko?",
         intro: "Ask \"open the page in Iko\" and they do it, through a small MCP server built into the app.",
-        can: "They can open pages in the Browser, files at a line and the panels, in the project you are looking at.",
+        can: "They can open pages in the Browser, files at a line and the panels, in the project you are looking at. Claude Code publishes the pages it makes on your claude.ai, unless you say not to; the others when you ask. Only you see a page until you share it.",
         cannot: "They cannot read the pages, click in them or open the terminal.",
         engines: "Works with Claude Code, CodeBuddy, Codex and OMP.",
         later: "You can change this in Settings › General › Agents at work.",

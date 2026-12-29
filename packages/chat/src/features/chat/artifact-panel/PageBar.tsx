@@ -4,7 +4,6 @@ import type { TFunction } from "i18next";
 import { ipc, type Artifact, type Message } from "@thock/ipc";
 import { openLink } from "@thock/workbench/features/site/open-link";
 import { relativeTime } from "@thock/i18n/relative-time";
-import { useArtifactPublish } from "@thock/files/features/files/artifact-publish";
 import { useFilesStore } from "@thock/files/features/files/store";
 import { ContextMenu, type ContextMenuItems } from "@thock/ui/components/context-menu";
 import { Icon, IconButton, kx } from "@thock/ui/kit/primitives";
@@ -41,18 +40,12 @@ export function PageBar({ sessionKey, page, messages, workspace, working }: {
   const [menu, setMenu] = useState<{ kind: "versions" | "more"; x: number; y: number } | null>(null);
   const [dragged, setDragged] = useState<number | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const { close, restore, refresh } = useArtifacts.getState();
+  const { close, restore } = useArtifacts.getState();
   const last = versions.at(-1)?.n ?? 1;
   const shown = dragged ?? page.current ?? last;
   const at = Math.max(0, versions.findIndex(({ n }) => n === shown));
   const place = (index: number) => `${versions.length > 1 ? (index / (versions.length - 1)) * 100 : 100}%`;
   useEffect(() => () => clearTimeout(timer.current), []);
-
-  // The publish dialog just finished: show the link it made.
-  const published = useArtifactPublish((s) => (s.state.phase === "done" ? s.state.page.url : null));
-  useEffect(() => {
-    if (published) void refresh(page.path);
-  }, [published, page.path, refresh]);
 
   const go = (n: number) => {
     setDragged(n);
@@ -118,7 +111,7 @@ export function PageBar({ sessionKey, page, messages, workspace, working }: {
           width={menu.kind === "versions" ? VERSIONS_WIDTH : undefined}
           ariaLabel={t(`views.artifacts.${menu.kind}`)}
           onClose={() => setMenu(null)}
-          entries={menu.kind === "versions" ? versionEntries(t, page, versions) : pageEntries(t, page, working)}
+          entries={menu.kind === "versions" ? versionEntries(t, page, versions) : pageEntries(t, page)}
         />
       )}
     </div>
@@ -145,17 +138,11 @@ export function versionEntries(t: TFunction, page: Artifact, list: readonly Page
   }));
 }
 
-/** What else can be done with a page. */
-export function pageEntries(t: TFunction, page: Artifact, working: boolean): ContextMenuItems {
+/** What else can be done with a page. Publishing is not here: the agent that
+ *  makes the page does it (`publish_artifact`). */
+export function pageEntries(t: TFunction, page: Artifact): ContextMenuItems {
   const url = page.publishedUrl;
   return [
-    {
-      id: "publish",
-      label: t(url ? "files.artifact.update" : "files.artifact.publish"),
-      icon: <Icon name="remoteApi" />,
-      disabled: working || page.missing,
-      onSelect: () => void useArtifactPublish.getState().request(page.path),
-    },
     ...(url
       ? [{ id: "published", label: t("views.artifacts.openPublished"), icon: <Icon name="toolWeb" />, onSelect: () => openLink(url) }]
       : []),

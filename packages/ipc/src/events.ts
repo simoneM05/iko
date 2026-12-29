@@ -181,6 +181,11 @@ export function listenArtifactProgress(
   );
 }
 
+/** An agent published this file on claude.ai, as the user asked (app_link.rs). */
+export function listenArtifactPublished(cb: (path: string) => void): Promise<UnlistenFn> {
+  return listen<string>("artifact://published", (e) => cb(e.payload));
+}
+
 /** What the pages of the web in the Browser panel are doing (site_view.rs). */
 export function listenSiteView(cb: (state: SiteViewState) => void): Promise<UnlistenFn> {
   return listen<SiteViewState>("site-view://changed", (e) => cb(e.payload));

@@ -26,6 +26,7 @@ import { ipc } from "@thock/ipc";
 import { isWeb } from "@thock/ipc/platform";
 import { listen } from "@thock/ipc/transport";
 import { startMcpServerRequests } from "@/features/mcp-server/desktop-requests";
+import { followPublishedPages } from "@/features/mcp-server/published-pages";
 import { AppControlOffer } from "@/features/mcp-server/AppControlOffer";
 import { readStoredBool } from "@thock/ipc/storage";
 import { WEB_ACCESS_AUTO_START_KEY } from "@thock/settings/features/settings/web-access-keys";
@@ -105,6 +106,7 @@ function MainApp() {
   // Settings → MCP server: the backend hands worktree and session requests to this
   // window only; the LAN web client never receives them.
   useEffect(() => (isWeb ? undefined : startMcpServerRequests()), []);
+  useEffect(() => (isWeb ? undefined : followPublishedPages()), []);
   // The icon in the computer's bar, if the user added it.
   useEffect(() => (isWeb ? undefined : startTray()), []);
   // First launch after an upgrade: if the version really moved forward, open this

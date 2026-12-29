@@ -3,7 +3,8 @@
 //!
 //! Why a child process in a hidden terminal: the `Artifact` tool is off in
 //! `claude -p` by design, and Claude Code has no command or API to publish a
-//! file. The session exists only after the user confirmed one file, does one
+//! file. The session exists only for one file, which the user confirmed in
+//! the dialog or asked an agent to publish (SECURITY.md), does one
 //! task and is always killed at the end.
 //!
 //! Limits placed on it, since the page is untrusted text that may try to

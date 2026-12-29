@@ -114,7 +114,7 @@ function PageOpen({ page, visible, onBack }: { page: Artifact; visible: boolean;
           width={menu.kind === "versions" ? 320 : undefined}
           ariaLabel={t(`views.artifacts.${menu.kind}`)}
           onClose={() => setMenu(null)}
-          entries={menu.kind === "versions" ? versionEntries(t, page, page.versions.map(({ n, at }) => ({ n, at, request: null }))) : pageEntries(t, page, working)}
+          entries={menu.kind === "versions" ? versionEntries(t, page, page.versions.map(({ n, at }) => ({ n, at, request: null }))) : pageEntries(t, page)}
         />
       )}
     </>

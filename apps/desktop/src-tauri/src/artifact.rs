@@ -1,5 +1,6 @@
 //! Tauri commands of the artifacts: the list with its versions (logic in
-//! `thock_files::artifacts`) and "Publish as artifact" (`thock_terminal::artifact`).
+//! `thock_files::artifacts`) and "Publish as artifact" (`thock_terminal::artifact`),
+//! for the user's click and for an agent the user asked (`app_link.rs`).
 //! Desktop only, never in web/dispatch.rs: a remote client must not be able
 //! to send the host's files to the host's claude.ai account.
 
@@ -7,7 +8,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use thock_files::artifacts::{Artifact, Found, Store};
 use thock_terminal::artifact::{
     self, FileInfo, Home, PublishError, PublishRequest, Published, Publisher, Stage, Timeouts,
@@ -56,7 +57,6 @@ pub async fn artifact_inspect(
 pub async fn artifact_publish(
     app: AppHandle,
     db: State<'_, Arc<crate::db::Db>>,
-    state: State<'_, ArtifactState>,
     job_id: String,
     path: String,
     as_new: bool,
@@ -65,6 +65,19 @@ pub async fn artifact_publish(
     if file.to_string_lossy() != path {
         return Err(PublishError::InvalidFile("moved".into()).into());
     }
+    Ok(publish_file(&app, job_id, file, as_new).await?)
+}
+
+/// Tells the window that a file has a page on claude.ai.
+const PUBLISHED_EVENT: &str = "artifact://published";
+
+/// `file` must be canonical and in a folder the app may read.
+pub async fn publish_file(
+    app: &AppHandle,
+    job_id: String,
+    file: std::path::PathBuf,
+    as_new: bool,
+) -> Result<Published, PublishError> {
     let bin = tauri::async_runtime::spawn_blocking(|| {
         let settings = crate::settings::read_settings().unwrap_or_default();
         crate::engine::engine_bin(&settings, "claude")
@@ -74,14 +87,17 @@ pub async fn artifact_publish(
     let request = PublishRequest {
         job_id: job_id.clone(),
         bin,
-        path: file,
+        path: file.clone(),
         as_new,
         timeouts: Timeouts::default(),
     };
+    let emitter = app.clone();
     let on_stage = move |stage| {
-        let _ = app.emit(artifact::PROGRESS_EVENT, Progress { job_id: job_id.clone(), stage });
+        let _ = emitter.emit(artifact::PROGRESS_EVENT, Progress { job_id: job_id.clone(), stage });
     };
-    Ok(state.0.publish(&home(), request, on_stage).await?)
+    let page = app.state::<ArtifactState>().0.publish(&home(), request, on_stage).await?;
+    let _ = app.emit(PUBLISHED_EVENT, file.to_string_lossy());
+    Ok(page)
 }
 
 #[tauri::command]

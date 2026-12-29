@@ -1,6 +1,7 @@
 import { act, createRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { TFunction } from "i18next";
 import type { Artifact, Message } from "@thock/ipc";
 import "@thock/i18n";
 
@@ -28,7 +29,7 @@ vi.mock("@thock/ipc", async (load) => {
 });
 
 import { hasContent } from "@thock/chat/features/chat/artifact-panel/LivePage";
-import { PageBar } from "@thock/chat/features/chat/artifact-panel/PageBar";
+import { PageBar, pageEntries } from "@thock/chat/features/chat/artifact-panel/PageBar";
 import { PageBlock, PageCard } from "@thock/chat/features/chat/artifact-panel/PageBlock";
 import { useArtifacts } from "@thock/chat/features/chat/artifact-panel/store";
 
@@ -184,6 +185,12 @@ describe("a page in its answer", () => {
     expect(backend.restored).toEqual([1]);
     expect(useArtifacts.getState().reveal).toEqual({ key: KEY, path: PATH });
   });
+});
+
+it("the menu of a page leaves publishing to the agent, and opens the page once it is online", () => {
+  const ids = (page: Artifact) => pageEntries(((key: string) => key) as unknown as TFunction, page).map((entry) => (typeof entry === "string" ? entry : entry.id));
+  expect(ids(item)).toEqual(["browser", "source", "separator", "forget"]);
+  expect(ids({ ...item, publishedUrl: "https://claude.ai/code/artifact/x" })).toEqual(["published", "browser", "source", "separator", "forget"]);
 });
 
 describe("the row above the composer while a page is big", () => {

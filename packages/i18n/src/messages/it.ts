@@ -2427,11 +2427,11 @@ export const it: Messages = {
       },
       app: {
         name: "Gli agenti possono aprire cose in Iko",
-        desc: "Pagine, file e pannelli, con un MCP integrato. Dal prossimo messaggio.",
+        desc: "Pagine, file e pannelli, e pubblicare pagine su claude.ai. Dal prossimo messaggio.",
         isNew: "Novità",
         title: "I tuoi agenti possono aprire cose in Iko?",
         intro: "Chiedi \"apri la pagina su Iko\" e lo fanno, con un piccolo server MCP integrato nell'app.",
-        can: "Possono aprire pagine nel Browser, file a una riga precisa e i pannelli, nel progetto che stai guardando.",
+        can: "Possono aprire pagine nel Browser, file a una riga precisa e i pannelli, nel progetto che stai guardando. Claude Code pubblica le pagine che crea sul tuo claude.ai, salvo che tu dica di no; gli altri quando lo chiedi. Una pagina la vedi solo tu finché non la condividi.",
         cannot: "Non possono leggere le pagine, cliccarci o aprire il terminale.",
         engines: "Funziona con Claude Code, CodeBuddy, Codex e OMP.",
         later: "Puoi cambiare idea in Impostazioni › Generali › Agenti al lavoro.",
