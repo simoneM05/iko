@@ -9,7 +9,7 @@ import PanelTopOpen from "@thock/ui/icons/panel-top-open";
 import RotateCcw from "@thock/ui/icons/rotate-ccw";
 import { copyText } from "@thock/ipc/clipboard";
 import type { GithubIssue } from "@thock/ipc/ipc";
-import { openExternal } from "@thock/ipc/platform";
+import { openLink, type HeldKeys } from "@thock/workbench/features/site/open-link";
 import { ContextMenu, type ContextMenuEntry } from "@thock/ui/components/context-menu";
 import type { IssueIndex } from "./map";
 
@@ -48,20 +48,20 @@ export function IssueMenu(props: {
   const { place, onClose } = props;
   const issue = props.index.byNumber.get(place.number);
   if (!issue) return null;
-  const entry = (id: string, label: string, Glyph: typeof Copy, run: () => void): ContextMenuEntry => ({
+  const entry = (id: string, label: string, Glyph: typeof Copy, run: (held: HeldKeys) => void): ContextMenuEntry => ({
     id,
     label: t(label),
     icon: <Glyph className="size-4" />,
-    onSelect: () => {
+    onSelect: (held) => {
       onClose();
-      run();
+      run(held);
     },
   });
   const entries: (ContextMenuEntry | "separator")[] = [
     entry("open", "views.tracker.menu.open", PanelTopOpen, () => props.onOpen(issue.number)),
     ...(issue.closed ? [] : [entry("work", "views.tracker.work", MessageSquarePlus, () => props.onWork(issue.number))]),
     "separator",
-    entry("github", "views.tracker.openOnGithub", ExternalLink, () => void openExternal(issue.url)),
+    entry("github", "views.tracker.openOnGithub", ExternalLink, (held) => void openLink(issue.url, held)),
     entry("link", "views.tracker.menu.copyLink", Link, () => void copyText(issue.url)),
     entry("title", "views.tracker.menu.copyTitle", Copy, () => void copyText(`#${issue.number} ${issue.title}`)),
     ...(props.canEdit

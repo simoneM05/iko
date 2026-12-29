@@ -132,6 +132,15 @@ const generalEntries: SettingsSearchEntry[] = [
     sectionKey: "prefs.app.chatsFiles",
     keywords: ["shell", "bash", "zsh", "fish", "powershell", "console"],
   },
+  ...only(!isWeb && IS_LINUX, [
+    {
+      page: "general",
+      anchor: "browserCache",
+      labelKey: "prefs.app.browserCache",
+      sectionKey: "prefs.app.chatsFiles",
+      keywords: ["cache", "svuota", "clear", "spazio", "space", "web"],
+    },
+  ]),
   {
     page: "general",
     anchor: "clock",

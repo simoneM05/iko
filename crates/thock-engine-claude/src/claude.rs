@@ -14,7 +14,11 @@ const ARTIFACT_RULE: &str = "When the user asks for an artifact, or for a standa
     (inline CSS and JavaScript, nothing loaded from the network) in the artifacts/ folder of the \
     current project, creating it if needed, unless the user names another place. This app shows \
     the page in the chat by itself, while you write it: do not open it in a browser. To change the page, edit \
-    that same file. Do not publish it: the user does that with a button.";
+    that same file. When the page is finished, or a change to it is, publish it yourself with the \
+    publish_artifact tool, once and without asking, and give the user the link: it goes on their \
+    claude.ai, where only they see it until they share it. Do not publish when the user said not \
+    to. If you do not have that tool, say that the page is on this computer only and that \
+    the user can check Settings, General, Agents at work, where publishing is turned on.";
 
 pub struct ClaudeEngine {
     /// Per-block partial JSON for tool_use inputs. Streamed as

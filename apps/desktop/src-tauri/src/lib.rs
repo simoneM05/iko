@@ -361,6 +361,13 @@ pub fn run() {
             window_builder = window_builder.on_page_load({
                 let reveal = Arc::clone(&reveal);
                 move |window, payload| {
+                    // Loaded again, Iko's page forgets the engine it had warmed.
+                    #[cfg(target_os = "linux")]
+                    if payload.event() == tauri::webview::PageLoadEvent::Started {
+                        if let Err(error) = site_view::site_view_warm(false) {
+                            eprintln!("[site-view] {error}");
+                        }
+                    }
                     if payload.event() == tauri::webview::PageLoadEvent::Finished {
                         if let Some(plan) = reveal.loaded() {
                             reveal_main_window(&window, plan);
@@ -463,6 +470,8 @@ pub fn run() {
             site_view::site_view_place,
             site_view::site_view_go,
             site_view::site_view_close,
+            site_view::site_view_warm,
+            site_view::site_view_clear_cache,
             tray::tray_available,
             tray::tray_show,
             tray::tray_hide,

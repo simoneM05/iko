@@ -1,11 +1,16 @@
-import { colorsFor, type ColorSpan } from "@thock/files/features/files/code-colors";
+import type { ColorSpan } from "@thock/files/features/files/code-colors";
 import type { AnnotatedLine } from "../diff-lines";
 import type { DiffRow } from "./diff-rows";
 
 /** Gives the lines of a file their colours. Each piece of the file is read on
  *  its own, once as it was and once as it is now. */
 export async function colorRows(path: string, rows: DiffRow[]): Promise<DiffRow[]> {
-  const color = await colorsFor(path);
+  // Loaded with the first diff: the languages are heavy, and the app starts without them.
+  const color = await import("@thock/files/features/files/code-colors").then(
+    ({ colorsFor }) => colorsFor(path),
+    // The diff is worth reading without colours too.
+    (error: unknown) => (console.error("[git] colours of the diff", error), null),
+  );
   if (!color) return rows;
   const found = new Map<AnnotatedLine, ColorSpan[]>();
   let piece: AnnotatedLine[] = [];

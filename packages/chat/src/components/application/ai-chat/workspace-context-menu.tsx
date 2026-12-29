@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import Archive from "@thock/ui/icons/archive";
 import ArchiveRestore from "@thock/ui/icons/archive-restore";
+import Clock from "@thock/ui/icons/clock";
 import FolderOpen from "@thock/ui/icons/folder-open";
 import FolderPlus from "@thock/ui/icons/folder-plus";
 import GitBranchPlus from "@thock/ui/icons/git-branch-plus";
@@ -63,6 +64,9 @@ interface WorkspaceMenuEntriesOptions {
   onDeleteWorktree?: (workspaceId: string) => void;
   /** Starts choosing many conversations. */
   onSelectMany?: () => void;
+  /** Given only while the user's own order is in use. */
+  onSortChats?: (workspaceId: string) => void;
+  onSortProjects?: () => void;
 }
 
 /** The row menu in three groups: how the project looks and starts, its
@@ -81,6 +85,8 @@ function buildWorkspaceMenuEntries({
   onNewWorktree,
   onDeleteWorktree,
   onSelectMany,
+  onSortChats,
+  onSortProjects,
 }: WorkspaceMenuEntriesOptions): ContextMenuItems {
   const id = menu.workspaceId;
   const project: ContextMenuEntry[] = [];
@@ -134,6 +140,22 @@ function buildWorkspaceMenuEntries({
       label: t("chat.select.startMany"),
       icon: <ListChecks className="size-4" aria-hidden />,
       onSelect: onSelectMany,
+    });
+  }
+  if (onSortChats && !menu.archived) {
+    project.push({
+      id: "sort-chats",
+      label: t("shell.sortChats"),
+      icon: <Clock className="size-4" aria-hidden />,
+      onSelect: () => onSortChats(id),
+    });
+  }
+  if (onSortProjects && !menu.archived) {
+    project.push({
+      id: "sort-projects",
+      label: t("shell.sortProjects"),
+      icon: <Clock className="size-4" aria-hidden />,
+      onSelect: onSortProjects,
     });
   }
   if (onNewWorktree && workspace) {
@@ -235,6 +257,8 @@ export function WorkspaceContextMenu({
   onNewWorktree,
   onDeleteWorktree,
   onSelectMany,
+  onSortChats,
+  onSortProjects,
 }: {
   menu: WorkspaceMenuState;
   onClose: () => void;
@@ -247,6 +271,9 @@ export function WorkspaceContextMenu({
   onDeleteWorktree?: (workspaceId: string) => void;
   /** Starts choosing many conversations. */
   onSelectMany?: () => void;
+  /** Back to the order by last message. */
+  onSortChats?: (workspaceId: string) => void;
+  onSortProjects?: () => void;
 }) {
   const { t } = useTranslation();
   // Worktree child rows share this menu with regular rows: worktree rows add
@@ -274,6 +301,8 @@ export function WorkspaceContextMenu({
     onNewWorktree,
     onDeleteWorktree,
     onSelectMany,
+    onSortChats,
+    onSortProjects,
   });
   // Nothing to show: close instead of leaving an empty popover.
   useEffect(() => {

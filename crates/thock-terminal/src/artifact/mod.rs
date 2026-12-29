@@ -3,7 +3,8 @@
 //!
 //! Why a child process in a hidden terminal: the `Artifact` tool is off in
 //! `claude -p` by design, and Claude Code has no command or API to publish a
-//! file. The session exists only after the user confirmed one file, does one
+//! file. The session exists only for one file, which the user confirmed in
+//! the dialog or asked an agent to publish (SECURITY.md), does one
 //! task and is always killed at the end.
 //!
 //! Limits placed on it, since the page is untrusted text that may try to
@@ -30,7 +31,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use serde_json::Value;
@@ -69,6 +70,8 @@ pub enum PublishError {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Stage {
+    /// Another page is being published.
+    Waiting,
     Starting,
     Reading,
     Publishing,
@@ -132,6 +135,11 @@ pub struct Timeouts {
     pub total: Duration,
     /// Without anything recognisable on screen or in the transcript.
     pub stall: Duration,
+    /// Waiting for the page before this one.
+    pub turn: Duration,
+    /// All of it, the wait included: the session gets what is left. Less than
+    /// an agent's call waits for (`app_control::PUBLISH_TIMEOUT`).
+    pub whole: Duration,
 }
 
 impl Default for Timeouts {
@@ -142,13 +150,17 @@ impl Default for Timeouts {
             auth: Duration::from_secs(20),
             total: Duration::from_secs(240),
             stall: Duration::from_secs(45),
+            turn: Duration::from_secs(100),
+            whole: Duration::from_secs(265),
         }
     }
 }
 
+/// One page at a time, the user's and the agents' alike: the others wait.
 #[derive(Default)]
 pub struct Publisher {
-    active: Mutex<Option<(String, Arc<Job>)>>,
+    jobs: Mutex<Vec<(String, Arc<Job>)>>,
+    line: tokio::sync::Mutex<()>,
 }
 
 /// Cancellation flag plus the live child, so quitting the app can kill it
@@ -164,6 +176,12 @@ impl Job {
         self.cancelled.load(Ordering::SeqCst)
     }
 
+    async fn cancelled(&self) {
+        while !self.is_cancelled() {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    }
+
     fn cancel(&self) {
         self.cancelled.store(true, Ordering::SeqCst);
         // Held across the kill: the owner clears the pid under the same lock
@@ -175,61 +193,94 @@ impl Job {
     }
 }
 
-struct ActiveGuard<'a>(&'a Publisher);
+/// A page on its way: `cancel` finds it from here on, also while it waits.
+pub struct Ticket<'a> {
+    publisher: &'a Publisher,
+    id: String,
+    job: Arc<Job>,
+    timeouts: Timeouts,
+    since: Instant,
+    turn: Option<tokio::sync::MutexGuard<'a, ()>>,
+}
 
-impl Drop for ActiveGuard<'_> {
+impl Drop for Ticket<'_> {
     fn drop(&mut self) {
-        *self.0.lock() = None;
+        self.publisher.lock().retain(|(_, job)| !Arc::ptr_eq(job, &self.job));
     }
 }
 
 pub struct PublishRequest {
-    /// Chosen by the caller: names the run in progress events and `cancel`.
-    pub job_id: String,
     /// Resolved `claude` binary.
     pub bin: String,
     /// Canonical and already allowed by the caller.
     pub path: PathBuf,
     /// Forget the remembered page and create another.
     pub as_new: bool,
-    pub timeouts: Timeouts,
 }
 
 impl Publisher {
-    fn lock(&self) -> std::sync::MutexGuard<'_, Option<(String, Arc<Job>)>> {
-        self.active.lock().unwrap_or_else(|e| e.into_inner())
+    fn lock(&self) -> std::sync::MutexGuard<'_, Vec<(String, Arc<Job>)>> {
+        self.jobs.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     pub fn cancel(&self, job_id: &str) {
-        let job = self.lock().as_ref().filter(|(id, _)| id == job_id).map(|(_, job)| job.clone());
-        if let Some(job) = job {
+        for (_, job) in self.lock().iter().filter(|(id, _)| id == job_id) {
             job.cancel();
         }
     }
 
-    /// App teardown.
+    /// App teardown: the ones waiting stop too.
     pub fn kill_all(&self) {
-        let job = self.lock().as_ref().map(|(_, job)| job.clone());
-        if let Some(job) = job {
+        for (_, job) in self.lock().iter() {
             job.cancel();
         }
+    }
+
+    /// `job_id` is chosen by the caller: it names the run in progress events
+    /// and `cancel`. To be called before anything slow.
+    pub fn enter(&self, job_id: &str, timeouts: Timeouts) -> Ticket<'_> {
+        let job = Arc::new(Job::default());
+        self.lock().push((job_id.into(), job.clone()));
+        Ticket { publisher: self, id: job_id.into(), job, timeouts, since: Instant::now(), turn: None }
+    }
+}
+
+impl Ticket<'_> {
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
+    /// Waits for the pages before this one. What the caller checked before may
+    /// have changed when it returns.
+    pub async fn turn(&mut self, on_stage: &impl Fn(Stage)) -> Result<(), PublishError> {
+        let line = &self.publisher.line;
+        let turn = match line.try_lock() {
+            Ok(turn) => turn,
+            Err(_) => {
+                on_stage(Stage::Waiting);
+                tokio::select! {
+                    turn = tokio::time::timeout(self.timeouts.turn, line.lock()) => turn.map_err(|_| PublishError::Busy)?,
+                    () = self.job.cancelled() => return Err(PublishError::Cancelled),
+                }
+            }
+        };
+        self.turn = Some(turn);
+        Ok(())
     }
 
     pub async fn publish(
-        &self,
+        mut self,
         home: &Home,
         request: PublishRequest,
         on_stage: impl Fn(Stage) + Send + 'static,
     ) -> Result<Published, PublishError> {
-        let job = Arc::new(Job::default());
-        {
-            let mut active = self.lock();
-            if active.is_some() {
-                return Err(PublishError::Busy);
-            }
-            *active = Some((request.job_id.clone(), job.clone()));
+        if self.turn.is_none() {
+            self.turn(&on_stage).await?;
         }
-        let _active = ActiveGuard(self);
+        let job = self.job.clone();
+        if job.is_cancelled() {
+            return Err(PublishError::Cancelled);
+        }
 
         let bin = Path::new(&request.bin);
         if !bin.is_absolute() || !bin.exists() {
@@ -246,7 +297,7 @@ impl Publisher {
         };
         on_stage(Stage::Starting);
 
-        let auth = auth_status(&request.bin, &job, request.timeouts.auth).await?;
+        let auth = auth_status(&request.bin, &job, self.timeouts.auth).await?;
         let settings = env::read_settings(&auth.config_dir.join("settings.json"));
         if env::turns_artifacts_off(&settings) {
             return Err(PublishError::ArtifactsDisabled);
@@ -258,8 +309,8 @@ impl Publisher {
             staged,
             existing_url,
             projects_dir: auth.projects_dir,
-            timeout: request.timeouts.total,
-            stall: request.timeouts.stall,
+            timeout: self.timeouts.total.min(self.timeouts.whole.saturating_sub(self.since.elapsed())),
+            stall: self.timeouts.stall,
             #[cfg(test)]
             stop_at_approval: false,
             job: job.clone(),
@@ -303,16 +354,11 @@ async fn auth_status(bin: &str, job: &Job, limit: Duration) -> Result<Auth, Publ
         .kill_on_drop(true);
     #[cfg(windows)]
     thock_core::process::hide_console(&mut command);
-    let cancelled = async {
-        while !job.is_cancelled() {
-            tokio::time::sleep(Duration::from_millis(50)).await;
-        }
-    };
     let output = tokio::select! {
         output = tokio::time::timeout(limit, command.output()) => output
             .map_err(|_| PublishError::Timeout)?
             .map_err(|e| PublishError::Failed(format!("claude auth status: {e}")))?,
-        () = cancelled => return Err(PublishError::Cancelled),
+        () = job.cancelled() => return Err(PublishError::Cancelled),
     };
     let Ok(status) = serde_json::from_slice::<Value>(&output.stdout) else {
         return Err(PublishError::CliTooOld);

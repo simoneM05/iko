@@ -15,6 +15,9 @@ pub struct OnDemandServer {
     pub args: Vec<String>,
     pub env: Vec<(String, String)>,
     pub cwd: Option<String>,
+    /// For a server with a slow tool: Codex gives up on a call after 60 s.
+    /// Claude Code and OMP wait for minutes by themselves.
+    pub tool_timeout_sec: Option<u32>,
 }
 
 /// Valore di `AppSettings.mcp_launch_modes` per «start on demand» (mcp/launch.rs).
@@ -68,10 +71,12 @@ impl OnDemandServer {
             return None;
         }
         let args = self.args.iter().map(|arg| quote(arg)).collect::<Vec<_>>().join(",");
-        Some(vec![
+        let mut overrides = vec![
             format!("mcp_servers.{}.command={}", self.name, quote(&self.command)),
             format!("mcp_servers.{}.args=[{args}]", self.name),
-        ])
+        ];
+        overrides.extend(self.tool_timeout_sec.map(|limit| format!("mcp_servers.{}.tool_timeout_sec={limit}", self.name)));
+        Some(overrides)
     }
 
     /// For injection into the omp workspace `.omp/mcp.json`: workspace entries win

@@ -442,6 +442,7 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
         onSetProjectPinned={sidebar.handleSetWorkspacePinned}
         onNewWorktree={sidebar.handleNewWorktree}
         onDeleteWorktree={sidebar.handleDeleteWorktree}
+        onReorderProjects={sidebar.handleReorderWorkspaces}
       />
   );
 

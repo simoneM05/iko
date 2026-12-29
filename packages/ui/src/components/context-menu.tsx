@@ -1,4 +1,4 @@
-import { useEffect, useRef, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useRef, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import Check from "../icons/check";
 import {
   DropdownMenu,
@@ -26,7 +26,8 @@ export interface ContextMenuEntry {
   checked?: boolean;
   /** Native tooltip — used to explain why a disabled entry is unavailable. */
   title?: string;
-  onSelect?: () => void;
+  /** With the keys held during the click: Ctrl opens a link outside. */
+  onSelect?: (held: { ctrlKey: boolean; metaKey: boolean }) => void;
   /** Opens beside the menu instead of doing something. `icons`: a grid of
    *  icons, each label becoming its name and tooltip. */
   submenu?: { items: ContextMenuItems; as?: "icons" };
@@ -165,13 +166,20 @@ function IconEntries({ entries }: { entries: ContextMenuItems }) {
   });
 }
 
-const choosing = (entry: ContextMenuEntry) => ({
-  // Releasing the right button that opened the menu chooses nothing.
-  onPointerUp: (e: PointerEvent) => {
-    if (e.button !== 0) e.preventDefault();
-  },
-  onSelect: (e: Event) => {
-    if (entry.keepOpen) e.preventDefault();
-    entry.onSelect?.();
-  },
-});
+const choosing = (entry: ContextMenuEntry) => {
+  let held = { ctrlKey: false, metaKey: false };
+  return {
+    // Runs before the choice, which does not say which keys were held.
+    onClick: ({ ctrlKey, metaKey }: MouseEvent) => {
+      held = { ctrlKey, metaKey };
+    },
+    // Releasing the right button that opened the menu chooses nothing.
+    onPointerUp: (e: PointerEvent) => {
+      if (e.button !== 0) e.preventDefault();
+    },
+    onSelect: (e: Event) => {
+      if (entry.keepOpen) e.preventDefault();
+      entry.onSelect?.(held);
+    },
+  };
+};

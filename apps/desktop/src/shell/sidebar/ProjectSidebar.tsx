@@ -1,6 +1,7 @@
 import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { AppVersionButton } from "./AppVersionButton";
+import { orderAttributes, useReorder, type OrderItem, type Reorder } from "./reorder";
 import { ChosenBar, PickProject, pickRow, useLeaveOnEscape, usePicked } from "./choosing";
 import { useTranslation } from "react-i18next";
 import type {
@@ -19,14 +20,15 @@ import {
 } from "@thock/chat/components/application/ai-chat/workspace-context-menu";
 import { useChatStore } from "@thock/chat/features/chat/store";
 import { useChatColor } from "@thock/chat/features/chat/chat-color";
-import { shownThreads } from "@thock/chat/features/chat/sidebar-order";
+import { chatOrder, setChatOrder, useChatOrders } from "@thock/chat/features/chat/chat-order";
+import { isKept, moveAmong, orderAfterMove, shownThreads } from "@thock/chat/features/chat/sidebar-order";
 import { relativeTime } from "@thock/i18n/relative-time";
 import { openModeFromEvent, sessionFromThreadId, type OpenMode } from "@thock/chat/features/chat/split/store";
 import { useDragSource } from "@thock/chat/features/chat/split/drag";
 import { ProjectIcon } from "@thock/ui/kit/project-icons";
 import { Icon, IconButton, Kbd, StatusMark, kx, type RunStatus } from "@thock/ui/kit/primitives";
 import type { IconName } from "@thock/ui/kit/icons";
-import { useUiPrefs } from "@thock/ui/kit/ui-prefs";
+import { setUiPref, useUiPrefs } from "@thock/ui/kit/ui-prefs";
 import { PickBox } from "@thock/workbench/features/select/PickBox";
 import { useChatSelection } from "@thock/workbench/features/select/selection";
 import { useShortcutKeys } from "@thock/workbench/features/shortcuts/keys";
@@ -51,6 +53,8 @@ export interface ProjectSidebarProps {
   onSetProjectPinned: (workspaceId: string, pinned: boolean) => void;
   onNewWorktree: (workspaceId: string) => void;
   onDeleteWorktree: (workspaceId: string) => void;
+  /** The projects listed, in the order the user gave them. */
+  onReorderProjects?: (orderedIds: string[]) => void;
 }
 
 function threadStatus(thread: AiChatThread, waiting: boolean): RunStatus {
@@ -102,7 +106,21 @@ export function ProjectSidebar(props: ProjectSidebarProps) {
     setProjectMenu({ x: e.clientX, y: e.clientY, workspaceId, archived: false });
   };
 
-  const { sidebarChatDays } = useUiPrefs();
+  const { sidebarChatDays, projectOrder } = useUiPrefs();
+  const chatOrders = useChatOrders();
+  const scroller = useRef<HTMLDivElement>(null);
+  const { reorder, layer } = useReorder(scroller);
+  // Read when a drag ends: the list may have changed meanwhile.
+  const latest = useRef(props);
+  latest.current = props;
+  const placeProject = useCallback((key: string, others: string[], index: number) => {
+    const { sections, onReorderProjects } = latest.current;
+    const all = sections.flatMap((section) => section.repos.flatMap((repo) => repo.id ?? []));
+    const next = moveAmong(all, key, others, index);
+    if (next.join() === all.join()) return false;
+    onReorderProjects?.(next);
+    return true;
+  }, []);
   const now = useMinuteClock();
   const rowProps = {
     now,
@@ -111,6 +129,7 @@ export function ProjectSidebar(props: ProjectSidebarProps) {
     waitingIds: props.waitingIds,
     onSelect: props.onThreadSelect,
     onMenu: openThreadMenu,
+    reorder,
   };
 
   return (
@@ -124,7 +143,8 @@ export function ProjectSidebar(props: ProjectSidebarProps) {
         <IconButton icon="addProject" size="sm" label={t("shell.addProject")} className="mr-1" onClick={props.onAddProject} />
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2" onKeyDown={onListKeyDown}>
+      {layer}
+      <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-2 pb-2" onKeyDown={onListKeyDown}>
         {props.sections.map((section) => (
           <div key={section.id ?? "ungrouped"}>
             {section.id !== null && (
@@ -136,6 +156,11 @@ export function ProjectSidebar(props: ProjectSidebarProps) {
                 repo={repo}
                 onNew={props.onNewInProject}
                 onProjectMenu={openProjectMenu}
+                order={
+                  repo.id && props.onReorderProjects
+                    ? { label: repo.label, list: `projects:${section.id ?? ""}:${repo.pinned ? "pinned" : "rest"}`, key: repo.id, place: placeProject }
+                    : undefined
+                }
                 {...rowProps}
               />
             ))}
@@ -176,6 +201,8 @@ export function ProjectSidebar(props: ProjectSidebarProps) {
           onNewWorktree={props.onNewWorktree}
           onDeleteWorktree={props.onDeleteWorktree}
           onSelectMany={() => startChoosing()}
+          onSortChats={chatOrders[projectMenu.workspaceId] ? (id) => setChatOrder(id, null) : undefined}
+          onSortProjects={projectOrder === "manual" ? () => setUiPref("projectOrder", "recent") : undefined}
         />
       )}
     </nav>
@@ -259,6 +286,7 @@ interface RowCommon {
   waitingIds: ReadonlySet<string>;
   onSelect: (id: string, mode?: OpenMode) => void;
   onMenu: (e: MouseEvent, threadId: string) => void;
+  reorder: Reorder;
 }
 
 function ProjectGroup({
@@ -267,6 +295,7 @@ function ProjectGroup({
   onProjectMenu,
   depth = 0,
   shut = false,
+  order,
   ...row
 }: RowCommon & {
   repo: AiChatRepo;
@@ -275,6 +304,8 @@ function ProjectGroup({
   depth?: number;
   /** Its project is folded: only what is pinned here stays. */
   shut?: boolean;
+  /** Its place among the projects; a worktree has none. */
+  order?: OrderItem;
 }) {
   const { t } = useTranslation();
   const choosing = useChatSelection((s) => s.on);
@@ -283,12 +314,8 @@ function ProjectGroup({
   const open = unfolded && !shut;
   const [showAll, setShowAll] = useState(false);
   const limit = repo.threadLimit ?? 5;
-  const short = shownThreads(repo.threads, {
-    limit,
-    days: row.days,
-    now: row.now,
-    keep: (th) => th.id != null && (th.id === row.activeThreadId || row.waitingIds.has(th.id)),
-  });
+  const keep = (th: AiChatThread) => th.id != null && (th.id === row.activeThreadId || row.waitingIds.has(th.id));
+  const short = shownThreads(repo.threads, { limit, days: row.days, now: row.now, keep });
   const visible = showAll ? repo.threads : short;
   const hidden = repo.threads.length - short.length;
   // A folded project still says when one of its conversations needs you or
@@ -300,12 +327,42 @@ function ProjectGroup({
   // each other: only a conversation not started yet comes before them.
   const firstPin = visible.findIndex((thread) => thread.pinned);
   const afterPins = visible.findLastIndex((thread) => thread.pinned) + 1;
+  // Read when a drag ends: the list may have changed meanwhile.
+  const latest = useRef({ repo, visible, keep, limit, showAll });
+  latest.current = { repo, visible, keep, limit, showAll };
+  const placeChat = useCallback((key: string, others: string[], index: number) => {
+    const { repo: project, visible: inSight, keep: isOpen, limit: most, showAll: all } = latest.current;
+    const moved = inSight.find((thread) => thread.id === key);
+    if (!project.id || !moved) return false;
+    const drafts = inSight.filter((thread) => thread.isDraft).length;
+    const ids = inSight.flatMap((thread) => (thread.id && !thread.isDraft ? thread.id : []));
+    const next = orderAfterMove(ids, key, others, index, {
+      placed: chatOrder(project.id)?.ids ?? [],
+      limit: all ? null : most - drafts,
+      kept: isKept(moved, isOpen),
+    });
+    if (next.slice(0, ids.length).join() === ids.join()) return false;
+    setChatOrder(project.id, { ids: next, at: Date.now() });
+    return true;
+  }, []);
   const rows = (threads: AiChatThread[]) =>
-    threads.map((thread) => <ThreadRow key={thread.id ?? thread.label} thread={thread} {...row} />);
+    threads.map((thread) => (
+      <ThreadRow
+        key={thread.id ?? thread.label}
+        thread={thread}
+        list={repo.id && !thread.isDraft ? `chats:${repo.id}:${thread.pinned ? "pinned" : "rest"}` : undefined}
+        place={placeChat}
+        {...row}
+      />
+    ));
   const list = kx("flex min-w-0 flex-col", depth > 0 && "pl-6");
 
   return (
-    <div data-project-open={open || undefined} className={depth === 0 ? "mb-3" : "mt-1"}>
+    <div
+      data-project-open={open || undefined}
+      {...(order && orderAttributes(order))}
+      className={kx(depth === 0 ? "mb-3" : "mt-1", order && row.reorder.held === order.key && "opacity-50")}
+    >
       {/* Project row: a title. Its icon, the name, the chevron while pointed
           at, and at the end what its folded conversations are doing or how
           many they are, which gives way to "new". */}
@@ -316,6 +373,9 @@ function ProjectGroup({
         <PlainButton
           aria-expanded={open}
           data-nav-row="project"
+          aria-keyshortcuts={order && !choosing ? "Alt+ArrowUp Alt+ArrowDown" : undefined}
+          onPointerDown={order && !choosing ? (e) => row.reorder.onPointerDown(e, order) : undefined}
+          onKeyDown={order && !choosing ? (e) => row.reorder.onKeyDown(e, order) : undefined}
           onClick={() => setOpen((v) => !v)}
           title={repo.originalLabel ?? repo.path}
           className={kx(
@@ -377,11 +437,11 @@ function ProjectGroup({
             <li className="h-7 pl-8 text-small leading-7 text-fg-3">{t("shell.noConversations")}</li>
           )}
           {repo.threads.length > short.length && (
-            <li>
+            <li className="pl-5">
               <PlainButton
                 data-nav-row="more"
                 onClick={() => setShowAll((v) => !v)}
-                className="h-7 w-full cursor-pointer rounded-md pl-8 text-left text-small text-fg-3 hover:bg-hover hover:text-fg-2"
+                className="h-7 w-full cursor-pointer rounded-md pl-3 text-left text-small text-fg-3 hover:bg-hover hover:text-fg-2"
               >
                 {showAll ? t("shell.showLess") : t("shell.showMore", { count: hidden })}
               </PlainButton>
@@ -407,7 +467,15 @@ function ThreadRow({
   waitingIds,
   onSelect,
   onMenu,
-}: RowCommon & { thread: AiChatThread }) {
+  reorder,
+  list,
+  place,
+}: RowCommon & {
+  thread: AiChatThread;
+  /** The list it can be moved in; a chat not sent yet has none. */
+  list?: string;
+  place: OrderItem["place"];
+}) {
   const { t } = useTranslation();
   const id = thread.id;
   const selected = id != null && id === activeThreadId;
@@ -416,21 +484,29 @@ function ThreadRow({
   const choosing = picked !== null;
   const status = threadStatus(thread, id != null && waitingIds.has(id));
   const statusLabel = status === "idle" ? undefined : t(`shell.status.${status}`);
-  // Dragged onto the conversation area: into a tab row, or onto a pane's edge to split (#84).
+  const order = useMemo(() => (id && list ? { list, key: id, label: thread.label, place } : undefined), [id, list, thread.label, place]);
+  const { aside } = reorder;
+  // Dragged in the list it changes place; onto the conversation area it goes
+  // into a tab row, or onto a pane's edge to split (#84).
   const startDrag = useDragSource(
     useCallback(() => {
       const session = sessionFromThreadId(id ?? undefined);
       return session ? { kind: "session" as const, session, label: thread.label } : null;
     }, [id, thread.label]),
+    useCallback(() => order && aside(order), [order, aside]),
   );
   return (
-    <li>
+    // The box of the row starts with the project's name, color included: the
+    // icon column is the projects' (and holds the checkbox while choosing).
+    <li className="pl-5">
       <PlainButton
         aria-current={selected ? "true" : undefined}
         {...(choosing && { role: "checkbox", "aria-checked": picked === true, "aria-disabled": picked === "no" || undefined })}
         data-nav-row="conversation"
         data-thread-id={id}
         data-chat-color={color ?? undefined}
+        {...(order && !choosing && { ...orderAttributes(order), "aria-keyshortcuts": "Alt+ArrowUp Alt+ArrowDown" })}
+        onKeyDown={order && !choosing ? (e) => reorder.onKeyDown(e, order) : undefined}
         onClick={(e) => {
           if (!id) return;
           if (!choosing) onSelect(id, openModeFromEvent(e));
@@ -456,18 +532,18 @@ function ThreadRow({
           e.currentTarget.title = [cut && thread.label, thread.folder].filter(Boolean).join("\n");
         }}
         className={kx(
-          // The title starts under the project's name (8px, the 16px icon
-          // column, 8px); the status, when there is one, closes the row.
-          "group relative flex h-8 w-full cursor-pointer items-center gap-2 rounded-md pr-2.5 pl-8 text-left text-ui transition-colors duration-(--k-dur-instant) [[data-k-density=compact]_&]:h-7",
+          // The title starts under the project's name (20px, then 12px); the
+          // status, when there is one, closes the row.
+          "group relative flex h-8 w-full cursor-pointer items-center gap-2 rounded-md pr-2.5 pl-3 text-left text-ui transition-colors duration-(--k-dur-instant) [[data-k-density=compact]_&]:h-7",
           color
             ? "k-chat-tint text-fg-1"
             : (choosing ? picked === true : selected) ? "bg-selected text-fg-1" : "text-fg-2 hover:bg-hover hover:text-fg-1",
           picked === "no" && "cursor-default opacity-50",
+          order && reorder.held === order.key && "opacity-50",
         )}
       >
-        {/* In the icon column, which conversations leave empty. */}
-        {choosing && picked !== "no" && <PickBox picked={picked} className="absolute top-1/2 left-2 -translate-y-1/2" />}
-        {color && !choosing && <span aria-hidden className="absolute top-1/2 left-3 size-2 -translate-y-1/2 rounded-full bg-(--k-chat-color)" />}
+        {choosing && picked !== "no" && <PickBox picked={picked} className="absolute top-1/2 -left-3 -translate-y-1/2" />}
+        {color && !choosing && <span aria-hidden className="absolute top-1/2 left-1 h-4 w-0.75 -translate-y-1/2 rounded-full bg-(--k-chat-color)" />}
         <span data-row-label className={kx("min-w-0 flex-1 truncate", thread.unseen && "font-medium text-fg-1")}>{thread.label}</span>
         {thread.pinned && (
           <span role="img" aria-label={t("chat.panes.pinned")} className="flex shrink-0 text-fg-3">

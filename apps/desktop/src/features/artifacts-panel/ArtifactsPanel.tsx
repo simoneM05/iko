@@ -12,10 +12,8 @@ import { useChatStore } from "@thock/chat/features/chat/store";
 import { ContextMenu } from "@thock/ui/components/context-menu";
 import { GlassPanel, PanelTools, type GlassPanelContent } from "@thock/ui/kit/glass-panel";
 import { Icon, IconButton } from "@thock/ui/kit/primitives";
-import { openExternal } from "@thock/ipc/platform";
 import { openLink } from "@thock/workbench/features/site/open-link";
 import { CLAUDE_GALLERY, usePublished, type Published } from "@thock/workbench/features/site/published";
-import { useSites } from "@thock/workbench/features/site/store";
 import { focusWorkbenchComposer } from "@thock/workbench/session";
 
 const ROW = "flex w-full min-w-0 cursor-pointer items-center gap-3 rounded-[10px] p-1.5 text-left outline-none hover:bg-(--k-glass-hover) focus-visible:ring-2 focus-visible:ring-ring/60";
@@ -114,7 +112,7 @@ function PageOpen({ page, visible, onBack }: { page: Artifact; visible: boolean;
           width={menu.kind === "versions" ? 320 : undefined}
           ariaLabel={t(`views.artifacts.${menu.kind}`)}
           onClose={() => setMenu(null)}
-          entries={menu.kind === "versions" ? versionEntries(t, page, page.versions.map(({ n, at }) => ({ n, at, request: null }))) : pageEntries(t, page, working)}
+          entries={menu.kind === "versions" ? versionEntries(t, page, page.versions.map(({ n, at }) => ({ n, at, request: null }))) : pageEntries(t, page)}
         />
       )}
     </>
@@ -155,9 +153,7 @@ function PageList({ workspacePath, onOpen }: { workspacePath: string; onOpen: (p
         </Group>
         <button
           type="button"
-          onClick={() => {
-            if (!useSites.getState().open(CLAUDE_GALLERY)) openExternal(CLAUDE_GALLERY);
-          }}
+          onClick={(event) => openLink(CLAUDE_GALLERY, event)}
           className={`${ROW} mt-2 text-muted-foreground hover:text-foreground`}
         >
           <span className="grid w-[72px] shrink-0 place-items-center"><Icon name="toolWeb" /></span>
@@ -196,7 +192,7 @@ function PublishedRow({ item }: { item: Published }) {
   const title = item.title || t("views.artifacts.untitled");
   return (
     <li className="group/row relative">
-      <button type="button" title={item.url} onClick={() => openLink(item.url)} className={`${ROW} pr-10`}>
+      <button type="button" title={item.url} onClick={(event) => openLink(item.url, event)} className={`${ROW} pr-10`}>
         <Picture />
         <Words title={title} under="claude.ai" at={item.at} />
       </button>

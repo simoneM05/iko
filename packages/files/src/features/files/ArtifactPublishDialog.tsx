@@ -150,9 +150,9 @@ export function ArtifactPublishDialog() {
                 variant="primary"
                 size="lg"
                 autoFocus
-                onClick={() => {
+                onClick={(event) => {
                   // Beside the chat it would be behind this dialog.
-                  if (openLink(state.page.url)) close();
+                  if (openLink(state.page.url, event)) close();
                 }}
               >
                 {t("files.artifact.open")}
