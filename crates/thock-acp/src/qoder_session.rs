@@ -1305,7 +1305,7 @@ async fn handshake_and_prompt(
         Some(session_id) => {
             acp.request(
                 "session/resume",
-                json!({ "cwd": cwd, "mcpServers": [], "sessionId": session_id }),
+                json!({ "cwd": cwd, "mcpServers": req.acp_servers(), "sessionId": session_id }),
                 SESSION_RESUME_TIMEOUT,
                 killed,
                 None,
@@ -1316,7 +1316,7 @@ async fn handshake_and_prompt(
         None => {
             acp.request(
                 "session/new",
-                json!({ "cwd": cwd, "mcpServers": [] }),
+                json!({ "cwd": cwd, "mcpServers": req.acp_servers() }),
                 SESSION_NEW_TIMEOUT,
                 killed,
                 None,

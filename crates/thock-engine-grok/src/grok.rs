@@ -523,6 +523,7 @@ mod host_command_tests {
             memory_bot: None,
             allowed_tools: None,
             no_tools: false,
+            app_server: None,
         };
         let built = GrokEngine.host_command(&req, "grok").unwrap();
         let args: Vec<String> = built

@@ -2970,6 +2970,7 @@ mod tests {
                 memory_bot: None,
                 allowed_tools,
                 no_tools,
+                app_server: None,
             };
             let built = ClaudeEngine::new().build_command(&request, "claude").unwrap();
             let args: Vec<_> = built.command.as_std().get_args().map(|a| a.to_owned()).collect();
@@ -3000,6 +3001,7 @@ mod tests {
             memory_bot: None,
             allowed_tools: None,
             no_tools: false,
+            app_server: None,
         };
         let built = engine.build_command(&request, "claude").unwrap();
         let args: Vec<String> = built
@@ -3061,6 +3063,7 @@ mod tests {
             memory_bot: None,
             allowed_tools: Some(vec!["Read".into(), "Grep".into()]),
             no_tools: false,
+            app_server: None,
         };
         let built = engine.build_command(&request, "claude").unwrap();
         let args: Vec<String> = built

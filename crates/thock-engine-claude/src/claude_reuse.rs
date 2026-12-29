@@ -325,6 +325,7 @@ mod tests {
                 memory_bot: None,
                 allowed_tools: None,
                 no_tools: false,
+                app_server: None,
             }
         }
         fn signature(&self, change: impl FnOnce(&mut SendRequest)) -> Option<[u8; 32]> {

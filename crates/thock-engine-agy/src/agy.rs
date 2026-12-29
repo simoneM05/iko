@@ -8,6 +8,30 @@ pub use thock_core::homes::agy_home;
 
 pub struct AgyEngine;
 
+/// A folder of ours that carries the server for Iko's window: Antigravity has
+/// no option for it at launch, it reads `.agents/mcp_config.json` of each folder
+/// given with `--add-dir`. One per project, so chats never swap theirs, and
+/// nothing is written in the project.
+fn app_tools_dir(
+    app: &thock_engine_api::on_demand::OnDemandServer,
+    workspace: &std::path::Path,
+) -> Result<std::path::PathBuf, String> {
+    use std::hash::{Hash, Hasher};
+    let mut name = std::collections::hash_map::DefaultHasher::new();
+    workspace.hash(&mut name);
+    let dir = thock_core::paths::app_home().join("agy-app-tools").join(format!("{:016x}", name.finish()));
+    let file = dir.join(".agents").join("mcp_config.json");
+    let config = serde_json::json!({ "mcpServers": { &app.name: { "command": app.command, "args": app.args } } });
+    let config = config.to_string();
+    if std::fs::read_to_string(&file).is_ok_and(|current| current == config) {
+        return Ok(dir);
+    }
+    std::fs::create_dir_all(dir.join(".agents"))
+        .and_then(|()| std::fs::write(&file, config))
+        .map_err(|e| format!("write {}: {e}", file.display()))?;
+    Ok(dir)
+}
+
 /// Extracts and normalizes the context window field
 fn attach_context_window(mut usage: Value) -> Value {
     if usage.get("model_context_window").is_some() {
@@ -115,6 +139,16 @@ impl Engine for AgyEngine {
                         cmd.arg(parent.as_os_str());
                     }
                 }
+            }
+        }
+
+        if let Some(app) = &req.app_server {
+            match app_tools_dir(app, &req.workspace) {
+                Ok(dir) => {
+                    cmd.arg("--add-dir");
+                    cmd.arg(dir);
+                }
+                Err(error) => eprintln!("[app-mcp] agy: {error}"),
             }
         }
 
@@ -298,6 +332,7 @@ mod tests {
             memory_bot: None,
             allowed_tools: None,
             no_tools: false,
+            app_server: None,
         }
     }
 

@@ -10,6 +10,7 @@
 //! [`OpencodeServerState`] and killed on app exit; an adopted server (the
 //! user's own `opencode serve`) is never touched.
 
+use std::collections::BTreeSet;
 use std::process::Stdio;
 #[cfg(windows)]
 use std::sync::Arc;
@@ -21,6 +22,7 @@ use tokio::time::{sleep, Duration, Instant};
 
 use crate::engine::{command_for_binary, resolve};
 use thock_core::process::leftover;
+use thock_engine_api::on_demand::OnDemandServer;
 
 pub const DEFAULT_PORT: u16 = 4096;
 /// Record name of the spawned server (`thock_core::process::leftover`).
@@ -230,6 +232,39 @@ impl ServerHandle {
             .map_err(|e| format!("Could not parse the opencode {path} response: {e}"))
     }
 
+    /// Add a server at runtime: nothing is written in the user's config, and
+    /// it is gone with this process.
+    async fn add_mcp(&self, directory: &str, app: &OnDemandServer) -> Result<(), String> {
+        let mut command = vec![app.command.clone()];
+        command.extend(app.args.iter().cloned());
+        let response = match self.api {
+            ApiFlavor::V1 => {
+                let mut config = json!({ "type": "local", "command": command, "enabled": true });
+                if let Some(limit) = app.tool_timeout_sec {
+                    config["timeout"] = json!(u64::from(limit) * 1000);
+                }
+                let body = json!({ "name": app.name, "config": config });
+                self.send(reqwest::Method::POST, "/mcp", Some(directory), Some(body), REQUEST_TIMEOUT)
+                    .await?
+            }
+            ApiFlavor::V2 => self
+                .request(
+                    reqwest::Method::PUT,
+                    &format!("/api/experimental/mcp/{}", app.name),
+                    REQUEST_TIMEOUT,
+                )?
+                .query(&[("location[directory]", directory)])
+                .json(&json!({ "type": "local", "command": command }))
+                .send()
+                .await
+                .map_err(|e| e.to_string())?,
+        };
+        if response.status().is_success() {
+            return Ok(());
+        }
+        Err(format!("the server did not take the app tools ({})", response.status()))
+    }
+
     pub async fn delete(&self, path: &str, directory: &str) -> Result<(), String> {
         let response = self
             .send(reqwest::Method::DELETE, path, Some(directory), None, REQUEST_TIMEOUT)
@@ -361,6 +396,23 @@ fn free_port() -> Result<u16, String> {
 /// server on `probe_port` (the user's own, never killed by us); otherwise
 /// spawn `opencode serve` on a free port and wait for health. The port is a
 /// parameter so tests can adopt a mock server without fighting a real one.
+/// Folders whose tools for Iko's window were added already, per server.
+static MOUNTED: Mutex<BTreeSet<(String, String)>> = Mutex::new(BTreeSet::new());
+
+/// Give the sessions of `directory` the tools for Iko's window, once per
+/// server: adding them again would restart them under a running turn.
+pub async fn mount_app(server: &ServerHandle, directory: &str, app: &OnDemandServer) -> Result<(), String> {
+    let key = (server.origin.clone(), directory.to_string());
+    if !lock(&MOUNTED).insert(key.clone()) {
+        return Ok(());
+    }
+    let added = server.add_mcp(directory, app).await;
+    if added.is_err() {
+        lock(&MOUNTED).remove(&key);
+    }
+    added
+}
+
 pub async fn ensure_server(
     state: &OpencodeServerState,
     bin: &str,

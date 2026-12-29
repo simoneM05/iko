@@ -126,6 +126,7 @@ fn request(session_id: Option<&str>, model: Option<&str>) -> SendRequest {
         memory_bot: None,
         allowed_tools: None,
         no_tools: false,
+        app_server: None,
     }
 }
 
@@ -347,4 +348,26 @@ async fn nothing_of_the_summary_reaches_the_conversation() {
     assert!(out.contains("nothing to sum up"), "{out}");
     assert_eq!(seen.lock().unwrap().len(), before, "an empty chat asks the server nothing");
     task.abort();
+}
+
+/// The tools for Iko's window: added to the running server, once per folder.
+#[tokio::test]
+async fn the_app_tools_are_added_once_for_each_folder() {
+    let (server, requests, task, _) = serve(Script { frames: Vec::new(), status: "200 OK", body: "true", hold: false }).await;
+    let mut v2 = server.clone();
+    v2.api = opencode_server::ApiFlavor::V2;
+    let app = thock_engine_api::app_mcp::server(std::path::Path::new("/w")).unwrap();
+    for directory in ["/w", "/w", "/other"] {
+        opencode_server::mount_app(&server, directory, &app).await.unwrap();
+    }
+    opencode_server::mount_app(&v2, "/v2", &app).await.unwrap();
+    task.abort();
+    let requests = requests.lock().unwrap().clone();
+    let paths: Vec<_> = requests.iter().map(|(path, _)| path.as_str()).collect();
+    assert_eq!(paths, ["POST /mcp", "POST /mcp", "PUT /api/experimental/mcp/iko-app"]);
+    let body: Value = serde_json::from_str(&requests[0].1).unwrap();
+    assert_eq!(body["name"], "iko-app");
+    assert_eq!(body["config"]["command"].as_array().unwrap()[1..], ["--app-mcp", "--workspace", "/w"]);
+    let body: Value = serde_json::from_str(&requests[2].1).unwrap();
+    assert_eq!(body["type"], "local");
 }

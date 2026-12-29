@@ -366,18 +366,38 @@ export default function thockAskBridge(pi: ExtensionAPI) {
 }
 "#;
 
+/// pi takes MCP servers from its own files or from an extension: this one
+/// registers the server for Iko's window, for the session that loads it.
+/// Versions without MCP load it and do nothing.
+const PI_APP_BRIDGE: &str = r#"// Iko app tools: adds the MCP server that acts on Iko's window to this pi
+// session. Nothing is written in pi's own configuration.
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+
+export default function (pi: ExtensionAPI) {
+	const raw = process.env.THOCK_APP_MCP;
+	const register = (pi as any).registerMcpServer;
+	if (!raw || typeof register !== "function") return;
+	const { name, ...config } = JSON.parse(raw);
+	register.call(pi, name, config);
+}
+"#;
+
 /// Writes the bridge extension into app_home (content-compared, rewritten only when changed) and returns the path for `-e`.
 fn ensure_pi_ask_bridge() -> Result<String, String> {
+    ensure_pi_extension("thock-ask-bridge.ts", PI_ASK_BRIDGE)
+}
+
+fn ensure_pi_extension(name: &str, source: &str) -> Result<String, String> {
     let dir = crate::paths::app_home().join("pi-extensions");
     std::fs::create_dir_all(&dir)
         .map_err(|e| format!("create pi extension dir {}: {e}", dir.display()))?;
-    let path = dir.join("thock-ask-bridge.ts");
+    let path = dir.join(name);
     let stale = std::fs::read_to_string(&path)
-        .map(|current| current != PI_ASK_BRIDGE)
+        .map(|current| current != source)
         .unwrap_or(true);
     if stale {
-        std::fs::write(&path, PI_ASK_BRIDGE)
-            .map_err(|e| format!("write pi ask bridge {}: {e}", path.display()))?;
+        std::fs::write(&path, source)
+            .map_err(|e| format!("write pi extension {}: {e}", path.display()))?;
     }
     Ok(path.to_string_lossy().into_owned())
 }
@@ -492,6 +512,17 @@ impl Engine for PiFamilyEngine {
         workspace: &std::path::Path,
     ) -> Result<(), String> {
         if self.id != "omp" {
+            // The user's own entries start with the session: pi has no
+            // per-launch channel for them.
+            let Some(app) = servers.iter().find(|server| server.name == thock_engine_api::app_mcp::SERVER_NAME) else {
+                return Ok(());
+            };
+            let config = serde_json::json!({
+                "name": app.name, "command": app.command, "args": app.args,
+                "exposure": "direct", "timeout": app.tool_timeout_sec,
+            });
+            built.command.arg("--extension").arg(ensure_pi_extension("iko-app-tools.ts", PI_APP_BRIDGE)?);
+            built.command.env("THOCK_APP_MCP", config.to_string());
             return Ok(());
         }
         // If one entry cannot be injected, let it start with the session; do not drag down the other on-demand entries.
@@ -1415,6 +1446,7 @@ mod tests {
             memory_bot: None,
             allowed_tools: None,
             no_tools: false,
+            app_server: None,
         }
     }
 
@@ -2685,6 +2717,7 @@ mod tests {
             memory_bot: None,
             allowed_tools: None,
             no_tools: false,
+            app_server: None,
         };
         let built = engine.build_command(&req, "omp").unwrap();
         let args: Vec<String> = built
@@ -2716,6 +2749,7 @@ mod tests {
             memory_bot: None,
             allowed_tools: None,
             no_tools: false,
+            app_server: None,
         };
         let built = engine.build_command(&req, "omp").unwrap();
         let payload = built.stdin_payload.expect("rpc stdin payload");
@@ -2774,6 +2808,7 @@ mod tests {
             memory_bot: None,
             allowed_tools: None,
             no_tools: false,
+            app_server: None,
         };
         let built = engine.build_command(&req, "omp").unwrap();
         let args: Vec<String> = built
