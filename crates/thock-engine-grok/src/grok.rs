@@ -415,6 +415,10 @@ impl Engine for GrokEngine {
         "grok"
     }
 
+    fn supports_compact(&self) -> bool {
+        true
+    }
+
     /// grok's native harness is ACP: `grok agent … stdio` speaks ndjson
     /// JSON-RPC over the same pipes the app owns, so the model's question tool
     /// has a channel (`_x.ai/ask_user_question`) that the one-shot headless

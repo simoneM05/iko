@@ -4,8 +4,9 @@ import { useShallow } from "zustand/react/shallow";
 import type { ComposerInputHandle } from "../../../components/application/ai-chat/ai-chat-composer";
 import { pickDirectories, pickFiles } from "@thock/ipc/platform";
 import { useChatStore, sessionKey as toSessionKey, type ActiveSession } from "../store";
-import { matchAppCommand, matchSideQuestion } from "../../../components/application/ai-chat/app-commands";
+import { matchAppCommand, matchCompact, matchSideQuestion } from "../../../components/application/ai-chat/app-commands";
 import { answersSideQuestions, askSideQuestion, reopenSideQuestions } from "../side-question";
+import { compactRefusal } from "../compaction";
 import { useSplitStore } from "../split/store";
 import { openMcpSettings } from "@thock/mcp/features/mcp/labels";
 import { recordPrompt } from "../prompt-history";
@@ -62,6 +63,7 @@ export function useComposerActions({
     interrupt,
     startNewChat,
     compactContext,
+    showSessionError,
   } = useChatStore(
     useShallow((s) => ({
       setDraft: s.setDraft,
@@ -71,6 +73,7 @@ export function useComposerActions({
       interrupt: s.interrupt,
       startNewChat: s.startNewChat,
       compactContext: s.compactContext,
+      showSessionError: s.showSessionError,
     })),
   );
 
@@ -87,6 +90,24 @@ export function useComposerActions({
         if (aside || !answersSideQuestions(active.engine)) void askSideQuestion(active, { model: model ?? null, providerId: provider ?? null }, aside || value.trim());
         else reopenSideQuestions(active);
         return;
+      }
+      const keep = matchCompact(value, active.workspacePath);
+      if (keep !== null) {
+        const later = streaming || sendAt !== undefined;
+        const refusal = compactRefusal(useChatStore.getState().engines, active, keep, { attached, later });
+        if (refusal) {
+          // It stays in the composer, under the reason.
+          showSessionError(sessionKey, t(refusal));
+          return;
+        }
+        // In the queue it stays what it is: the store runs it in its turn.
+        if (!later) {
+          recordPrompt(value);
+          setDraft(sessionKey, "");
+          forgetCitedChats(sessionKey);
+          void compactContext(sessionKey, { keep });
+          return;
+        }
       }
       const appCommand =
         attached || sendAt !== undefined
@@ -110,11 +131,6 @@ export function useComposerActions({
       recordPrompt(historyText(value, refs));
       setDraft(sessionKey, "");
       clearImages();
-      // App commands are handled locally; catalog commands take precedence.
-      if (appCommand === "compact" && active.sessionId && !streaming) {
-        void compactContext(sessionKey);
-        return;
-      }
       if (appCommand === "mcp") {
         openMcpSettings(active.engine);
         return;
@@ -129,7 +145,7 @@ export function useComposerActions({
       }
       void send(message, images, undefined, active);
     },
-    [active, images, texts, refs, t, streaming, sessionKey, setDraft, clearImages, send, queueMessage, startNewChat, compactContext, model, provider],
+    [active, images, texts, refs, t, streaming, sessionKey, setDraft, clearImages, send, queueMessage, startNewChat, compactContext, showSessionError, model, provider],
   );
 
   // The file tree "+" pendingMention is a global signal: in split view only

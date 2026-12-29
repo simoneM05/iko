@@ -8,7 +8,7 @@ export const MAX_QUEUE_WAIT_MS = 5 * 60_000;
  *  not hold back those behind it, nor does one stopped by the spending cap.
  *  One being changed does: what is behind it was written to come after. */
 export function nextToSend(queue: readonly QueuedMessage[], now: number): QueuedMessage | undefined {
-  const next = queue.find((item) => item.waits !== "spend" && (item.sendAt === undefined || item.sendAt <= now));
+  const next = queue.find((item) => item.waits !== "spend" && !item.refused && (item.sendAt === undefined || item.sendAt <= now));
   return next?.editing === undefined ? next : undefined;
 }
 

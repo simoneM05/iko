@@ -6,7 +6,7 @@ import "@thock/i18n";
 import { localSite, siteInText } from "@thock/workbench/features/site/local-site";
 import { openLink } from "@thock/workbench/features/site/open-link";
 import { PUBLISHED_KEY, usePublished } from "@thock/workbench/features/site/published";
-import { activeTab, tabsOf, useSites } from "@thock/workbench/features/site/store";
+import { activeTab, hasUnseen, tabsOf, useSites } from "@thock/workbench/features/site/store";
 import { isClaudeArtifact, webPage } from "@thock/workbench/features/site/web-page";
 import { siteInChat } from "@thock/chat/features/chat/site-in-chat";
 import tauri from "../../../src-tauri/tauri.conf.json";
@@ -113,7 +113,11 @@ describe("the site a chat speaks of", () => {
 describe("the Browser panel", () => {
   let root: Root;
   let container: HTMLDivElement;
-  const render = (visible = true, workspacePath = "/ws") => act(async () => root.render(<SitePanel workspacePath={workspacePath} visible={visible} onClose={() => {}} />));
+  const render = (visible = true, workspacePath = "/ws") =>
+    act(async () => {
+      useSites.getState().setOpen(workspacePath, visible);
+      root.render(<SitePanel workspacePath={workspacePath} visible={visible} onClose={() => {}} />);
+    });
   const frame = () => container.querySelector("iframe");
   const button = (label: RegExp) => [...container.querySelectorAll("button")].find((b) => label.test(b.getAttribute("aria-label") ?? b.textContent ?? ""));
   const press = (target: Element | null | undefined) => act(async () => (target as HTMLElement).click());
@@ -126,7 +130,7 @@ describe("the Browser panel", () => {
     host.external = [];
     container = document.body.appendChild(document.createElement("div"));
     root = createRoot(container);
-    useSites.setState({ byChat: {}, requests: 0, shown: null });
+    useSites.setState({ byProject: {}, requests: 0, shown: null });
   });
   afterEach(() => {
     act(() => root.unmount());
@@ -146,7 +150,7 @@ describe("the Browser panel", () => {
     useSites.getState().open("5173", "/ws");
     await render(false);
     expect(frame()).toBeNull();
-    useSites.setState({ byChat: {} });
+    useSites.setState({ byProject: {} });
     await render();
     expect(frame()).toBeNull();
     await go("5173");
@@ -424,7 +428,7 @@ describe("the Browser panel", () => {
       expect(closed).toEqual([first]);
     });
 
-    it("another chat hides its pages without closing them; only the last four keep theirs", async () => {
+    it("another project hides its pages without closing them; only the last four keep theirs", async () => {
       const views: number[] = [];
       for (const path of ["/ws", "/b", "/a", "/d"]) {
         useSites.getState().open(page, path);
@@ -443,23 +447,64 @@ describe("the Browser panel", () => {
       expect(closed).toEqual([views[1]]);
     });
 
-    it("a new chat that gets its id, or a cleared one, keeps its page without loading it again", async () => {
+    it("stays as it was while the conversations of the project change", async () => {
       useSites.getState().open(page, "/ws");
-      await render();
+      const show = (chat: string) => act(async () => root.render(<SitePanel workspacePath="/ws" browserProject="/ws" chat={chat} visible onClose={() => {}} />));
+      await show("claude:one");
       const first = id;
       await news({});
       calls.length = 0;
-      await act(async () => {
-        useSites.getState().moveChat("/ws", "/ws/id");
-        root.render(<SitePanel workspacePath="/x" chat="/ws/id" visible onClose={() => {}} />);
-      });
+      await show("claude:new");
+      await show("codex:two");
       expect(places.at(-1)).toEqual([first, true]);
       expect(calls.some((call) => /open|close/.test(call))).toBe(false);
-      expect(tabsOf(useSites.getState(), "/ws").list).toEqual([]);
-      // One with pages of its own keeps them.
-      useSites.getState().open("https://example.com/", "/other");
-      useSites.getState().moveChat("/ws/id", "/other");
-      expect(activeTab(tabsOf(useSites.getState(), "/other"))?.url).toBe("https://example.com/");
+    });
+
+    it("a page that came from behind is marked, and loads only when it is looked at", async () => {
+      useSites.getState().open(page, "/ws");
+      await render();
+      await news({});
+      calls.length = 0;
+      await act(async () => void useSites.getState().openBehind("https://example.com/new", "/ws"));
+      const mark = () => container.querySelector('[role="tab"] [role="img"][aria-label="New page"]');
+      expect(mark()?.closest('[role="tab"]')?.getAttribute("aria-selected")).toBe("false");
+      expect(siteOf()).toBe(page);
+      expect(calls.some((call) => call.startsWith("open"))).toBe(false);
+      await press(strip()[1]);
+      expect(mark()).toBeNull();
+      expect(hasUnseen(useSites.getState(), "/ws")).toBe(false);
+      expect(calls.filter((call) => call.startsWith("open"))).toHaveLength(1);
+    });
+
+    it("a page from behind does not fill the empty Browser being looked at", async () => {
+      await render();
+      await act(async () => void useSites.getState().openBehind(page, "/ws"));
+      expect(siteOf()).toBeUndefined();
+      expect(container.querySelector("input")!.value).toBe("");
+      expect(calls).toEqual([]);
+      expect(hasUnseen(useSites.getState(), "/ws")).toBe(true);
+      await press(strip()[0]);
+      expect(siteOf()).toBe(page);
+      expect(hasUnseen(useSites.getState(), "/ws")).toBe(false);
+    });
+
+    it("on the way to a project with the Browser closed nothing of it loads, nor is it looked at", async () => {
+      useSites.getState().open(page, "/ws");
+      useSites.getState().openBehind("https://example.com/new", "/b");
+      await render();
+      await news({});
+      calls.length = 0;
+      // The project changes first, then the panel closes (use-panels.ts).
+      const show = (project: string) => act(async () => root.render(<SitePanel workspacePath="/x" browserProject={project} visible onClose={() => {}} />));
+      await show("/b");
+      expect(calls.some((call) => call.startsWith("open"))).toBe(false);
+      expect(hasUnseen(useSites.getState(), "/b")).toBe(true);
+      expect(useSites.getState().shown).toBeNull();
+      // Nor does it take the place of a project that keeps its pages.
+      for (const other of ["", "/c", "/d", "/e"]) await show(other);
+      expect(closed).toEqual([]);
+      await show("/ws");
+      expect(calls.some((call) => /^(open|close)/.test(call))).toBe(false);
     });
 
     it("remembers what Claude published, once and by its own name", async () => {

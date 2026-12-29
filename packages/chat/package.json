@@ -16,6 +16,7 @@
     "./features/chat/context-map/treemap": "./src/features/chat/context-map/treemap.ts",
     "./features/chat/context-off": "./src/features/chat/context-off.ts",
     "./features/chat/attachment-refs": "./src/features/chat/attachment-refs.ts",
+    "./features/chat/compaction": "./src/features/chat/compaction.ts",
     "./features/chat/components/AttachmentPile": "./src/features/chat/components/AttachmentPile.tsx",
     "./features/chat/components/HandoverChip": "./src/features/chat/components/HandoverChip.tsx",
     "./features/chat/components/AttachmentPreview": "./src/features/chat/components/AttachmentPreview.tsx",

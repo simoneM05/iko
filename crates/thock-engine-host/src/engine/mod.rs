@@ -138,6 +138,11 @@ pub struct EngineInfo {
     pub supports_memory: bool,
     /// Whether this engine supports reasoning effort configuration.
     pub supports_effort: bool,
+    /// Whether the engine can sum up a conversation when asked; without it
+    /// the UI offers neither `/compact` nor automatic compaction.
+    pub supports_compact: bool,
+    /// Whether the summary can be told what to keep.
+    pub supports_compact_instructions: bool,
     /// Whether this engine can enforce a per-call tool whitelist.
     pub supports_tool_constraints: bool,
     /// Permission modes the engine honors at spawn; drives the composer
@@ -226,6 +231,8 @@ fn list_engines_blocking() -> Vec<EngineInfo> {
                 supports_images: engine.supports_images(),
                 supports_memory: engine.supports_memory(),
                 supports_effort: engine.supports_effort(),
+                supports_compact: engine.supports_compact(),
+                supports_compact_instructions: engine.supports_compact_instructions(),
                 supports_tool_constraints: engine.supports_tool_constraints(),
                 permissions: engine
                     .supported_permissions()
@@ -355,12 +362,24 @@ fn prepare_launch(
         .filter(|e| !e.trim().is_empty())
         .or_else(|| settings.default_efforts.get(engine).cloned())
         .filter(|e| !e.trim().is_empty());
+    let native_compact = native_compact.unwrap_or(false);
+    if native_compact && !engine_impl.supports_compact() {
+        return Err(format!(
+            "engine {engine} cannot sum up a conversation on request"
+        ));
+    }
     let req = SendRequest {
         session_id: session_id.filter(|s| !s.trim().is_empty()),
         workspace: PathBuf::from(workspace_path),
-        prompt: effective_prompt(&prompt, prompt_contributions),
+        // A compaction is the command alone: anything the app puts around a
+        // prompt would turn it into a message.
+        prompt: if native_compact {
+            prompt
+        } else {
+            effective_prompt(&prompt, prompt_contributions)
+        },
         prompt_contributions: Vec::new(),
-        native_compact: native_compact.unwrap_or(false) && engine == "omp",
+        native_compact,
         images: image_paths.unwrap_or_default(),
         model,
         effort,
@@ -2488,12 +2507,16 @@ mod permission_tests {
             supports_images: true,
             supports_memory: true,
             supports_effort: true,
+            supports_compact: true,
+            supports_compact_instructions: false,
             supports_tool_constraints: false,
             permissions: vec!["auto".into()],
         };
         let json = serde_json::to_value(&info).expect("EngineInfo serializes");
         assert_eq!(json["supportsMemory"], serde_json::json!(true));
         assert!(json.get("supports_memory").is_none());
+        assert_eq!(json["supportsCompact"], serde_json::json!(true));
+        assert_eq!(json["supportsCompactInstructions"], serde_json::json!(false));
     }
 
     #[test]

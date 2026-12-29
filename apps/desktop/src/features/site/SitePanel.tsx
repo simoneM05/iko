@@ -17,41 +17,40 @@ const SITE_SANDBOX = "allow-scripts allow-same-origin allow-forms allow-modals";
 const PHONE_WIDTH = 390;
 /** With nothing listening the frame says nothing: past this, the panel does. */
 const NO_ANSWER_MS = 6000;
-/** How many chats keep their pages open: each page is a program of its own. */
-const KEPT_CHATS = 4;
+/** How many projects keep their pages open: each page is a program of its own. */
+const KEPT_PROJECTS = 4;
 
 /** The Browser panel: sites served by this computer, beside the chat that works
- *  on them, and pages of the web (WebPage.tsx), in tabs. Each chat has its own.
- *  Nothing loads before it is looked at; after that the pages stay open, out of
- *  sight and silent, while the panel is hidden or another chat is on screen, so
- *  coming back does not load them again. Closing its tab ends a page. */
-export function SitePanel({ workspacePath, chat: given, visible }: GlassPanelContent) {
-  const chat = given ?? workspacePath;
-  const byChat = useSites((s) => s.byChat);
-  const chatOf = (id: number) => Object.keys(byChat).find((key) => byChat[key].id === id);
-  const { id } = tabsOf({ byChat }, chat);
-  const [kept, setKept] = useState<number[]>([]);
-  // The last one looked at first. By number: a new chat changes key when it
-  // gets its id, and its pages must not load again.
-  const chats = visible && kept[0] !== id ? [id, ...kept.filter((other) => other !== id && other !== 0)].slice(0, KEPT_CHATS) : kept;
-  if (chats !== kept) setKept(chats);
+ *  on them, and pages of the web (WebPage.tsx), in tabs. Each project has its
+ *  own, whichever of its chats is on screen. Nothing loads before it is looked
+ *  at; after that the pages stay open, out of sight and silent, while the panel
+ *  is hidden or another project is on screen, so coming back does not load them
+ *  again. Closing its tab ends a page. */
+export function SitePanel({ workspacePath, browserProject, visible: panelOpen }: GlassPanelContent) {
+  const project = browserProject ?? workspacePath;
+  // The panel follows the project one step later (use-panels.ts): on the way to
+  // one that has it closed, nothing of it is on screen.
+  const open = useSites((s) => tabsOf(s, project).open);
+  const visible = panelOpen && open && project !== "";
+  const [kept, setKept] = useState<string[]>([]);
+  // The last one looked at first.
+  const projects = visible && kept[0] !== project ? [project, ...kept.filter((other) => other !== project)].slice(0, KEPT_PROJECTS) : kept;
+  if (projects !== kept) setKept(projects);
   // In an order that does not change: a frame that is moved loads again.
-  return [...chats].sort((a, b) => a - b).map((each) => {
-    const key = each === id ? chat : chatOf(each);
-    if (key === undefined) return null;
-    const shown = visible && each === id;
+  return [...projects].sort().map((each) => {
+    const shown = visible && each === project;
     return (
       <div key={each} hidden={!shown} className={shown ? "contents" : undefined}>
-        <ChatSites chat={key} visible={shown} />
+        <ProjectSites project={each} visible={shown} />
       </div>
     );
   });
 }
 
-function ChatSites({ chat, visible }: { chat: string; visible: boolean }) {
+function ProjectSites({ project, visible }: { project: string; visible: boolean }) {
   const { t } = useTranslation();
-  const tabs = useSites((s) => tabsOf(s, chat));
-  const { go, moved, openTab, newTab, reload, setShown } = useSites.getState();
+  const tabs = useSites((s) => tabsOf(s, project));
+  const { go, moved, openTab, newTab, reload, look, setShown } = useSites.getState();
   const field = useRef<HTMLInputElement>(null);
   const tab = activeTab(tabs);
   const url = tab?.url ?? null;
@@ -67,14 +66,14 @@ function ChatSites({ chat, visible }: { chat: string; visible: boolean }) {
   const again = (id: number) => {
     const view = views.current.get(id);
     if (view) view.go("reload");
-    else reload(id, chat);
+    else reload(id, project);
   };
 
   useEffect(() => {
     if (!visible) return;
-    setShown(chat);
+    setShown(project);
     return () => setShown(null);
-  }, [chat, visible, setShown]);
+  }, [project, visible, setShown]);
   // Asked for from the chat or the terminal, also when it is the same address.
   useEffect(() => {
     setTyped(url ? siteName(url) : "");
@@ -82,9 +81,14 @@ function ChatSites({ chat, visible }: { chat: string; visible: boolean }) {
     if (!url && visible) field.current?.focus();
   }, [tab?.id, tab?.loads, url, visible]);
 
+  const news = visible && tab?.unseen === true;
+  useEffect(() => {
+    if (news) look(tab!.id, project);
+  }, [news, tab, project, look]);
+
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    setRefused(!go(typed, chat));
+    setRefused(!go(typed, project));
   };
 
   return (
@@ -118,10 +122,10 @@ function ChatSites({ chat, visible }: { chat: string; visible: boolean }) {
         <div className="flex h-10 shrink-0 items-center gap-1 px-2 pb-1">
           <div role="tablist" aria-label={t("site.tabs")} className="flex min-w-0 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]">
             {tabs.list.map((item) => (
-              <SiteTabButton key={item.id} tab={item} shown={item === tab} chat={chat} />
+              <SiteTabButton key={item.id} tab={item} shown={item === tab} project={project} />
             ))}
           </div>
-          <IconButton icon="add" label={t("site.newTab")} disabled={!url} onClick={() => newTab(chat)} />
+          <IconButton icon="add" label={t("site.newTab")} disabled={!url} onClick={() => newTab(project)} />
         </div>
       )}
       {refused ? (
@@ -157,9 +161,9 @@ function ChatSites({ chat, visible }: { chat: string; visible: boolean }) {
                   }}
                   onState={(state) => {
                     setPages((all) => ({ ...all, [item.id]: state }));
-                    moved(item.id, state, chat);
+                    moved(item.id, state, project);
                   }}
-                  onNewTab={(address, inFront) => openTab(address, chat, inFront)}
+                  onNewTab={(address, inFront) => openTab(address, project, inFront)}
                 />
               ) : (
                 <SiteFrame key={item.loads} url={item.url} phone={phone} onReload={() => again(item.id)} />
@@ -172,7 +176,7 @@ function ChatSites({ chat, visible }: { chat: string; visible: boolean }) {
   );
 }
 
-function SiteTabButton({ tab, shown, chat }: { tab: SiteTab; shown: boolean; chat: string }) {
+function SiteTabButton({ tab, shown, project }: { tab: SiteTab; shown: boolean; project: string }) {
   const { t } = useTranslation();
   const { select, close } = useSites.getState();
   const box = useRef<HTMLDivElement>(null);
@@ -188,7 +192,7 @@ function SiteTabButton({ tab, shown, chat }: { tab: SiteTab; shown: boolean; cha
         shown ? "bg-(--k-glass-selected) font-medium text-foreground" : "text-muted-foreground hover:text-foreground",
       )}
       onAuxClick={(event) => {
-        if (event.button === 1) close(tab.id, chat);
+        if (event.button === 1) close(tab.id, project);
       }}
     >
       <button
@@ -197,15 +201,16 @@ function SiteTabButton({ tab, shown, chat }: { tab: SiteTab; shown: boolean; cha
         aria-selected={shown}
         // The name is what the page says of itself; the address is where it is.
         title={tab.url ? `${name}\n${siteName(tab.url)}` : name}
-        onClick={() => select(tab.id, chat)}
+        onClick={() => select(tab.id, project)}
         className="flex h-full min-w-0 flex-1 cursor-pointer items-center rounded-[10px] pl-3 outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
       >
+        {tab.unseen && <span role="img" aria-label={t("site.unseen")} className="k-enter mr-1.5 size-1.5 shrink-0 rounded-full bg-accent-solid" />}
         <span className="truncate">{name}</span>
       </button>
       <button
         type="button"
         aria-label={t("site.closeTab", { name })}
-        onClick={() => close(tab.id, chat)}
+        onClick={() => close(tab.id, project)}
         className={kx(
           "ml-1 grid size-5 shrink-0 cursor-pointer place-items-center rounded-md outline-none hover:bg-(--k-glass-hover) focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/60",
           !shown && "opacity-0 group-hover/tab:opacity-100",

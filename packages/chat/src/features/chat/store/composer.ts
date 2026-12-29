@@ -24,6 +24,7 @@ export function createComposerActions(
   | "clearPendingMention"
   | "dismissActionError"
   | "dismissSessionError"
+  | "showSessionError"
 > {
   const { set } = deps;
 
@@ -72,6 +73,9 @@ export function createComposerActions(
     },
     dismissSessionError: (key) => {
       patchSession(set, key, { error: null });
+    },
+    showSessionError: (key, error) => {
+      patchSession(set, key, { error });
     },
   };
 }

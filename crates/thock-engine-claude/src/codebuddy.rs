@@ -207,6 +207,12 @@ impl Engine for CodeBuddyEngine {
     fn supports_effort(&self) -> bool {
         true
     }
+    fn supports_compact(&self) -> bool {
+        true
+    }
+    fn supports_compact_instructions(&self) -> bool {
+        true
+    }
 
     fn supports_memory(&self) -> bool {
         true

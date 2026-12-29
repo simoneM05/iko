@@ -61,6 +61,8 @@ export interface ContextMeterProps {
   compacting?: boolean;
   refreshing?: boolean;
   canCompact?: boolean;
+  /** This agent cannot sum up a chat: both ways to ask stay, inert, and say so. */
+  compactUnsupported?: boolean;
   autoCompact?: AutoCompactControl;
   /** Opens the context map; absent = the CLI cannot say what fills it, and
    *  the panel lists the plain figures instead. */
@@ -181,6 +183,7 @@ export function ContextMeter({
   compacting = false,
   refreshing = false,
   canCompact = true,
+  compactUnsupported = false,
   autoCompact,
   onManage,
   onFreshStart,
@@ -198,14 +201,17 @@ export function ContextMeter({
   const level = contextLevel(pct);
   const used = segments.reduce((sum, segment) => sum + segment.tokens, 0);
   const label = `${t("chat.contextWindow")} ${pct}%`;
-  const compactInert = !canCompact || compacting;
+  const compactInert = !canCompact || compacting || compactUnsupported;
+  const autoInert = autoCompact?.disabled || compactUnsupported;
   const pointAt = (id: PointedRow) => {
     const point = (event: { currentTarget: HTMLElement }) => setPointed({ id, row: event.currentTarget });
     return { onMouseEnter: point, onFocus: point };
   };
-  const compactHint = t("chat.compactContextHint");
+  const compactHint = t(compactUnsupported ? "chat.compactUnsupported" : "chat.compactContextHint");
   const freshHint = t("chat.freshStart.hint");
-  const autoHint = t(autoCompact?.disabled ? "chat.autoCompactNoSession" : "chat.autoCompactHint");
+  const autoHint = compactUnsupported
+    ? compactHint
+    : t(autoCompact?.disabled ? "chat.autoCompactNoSession" : "chat.autoCompactHint");
 
   const lines: ReactNode = [...segments, { label: t("chat.freeSpace"), tokens: Math.max(0, max - used) }].map((line) => (
     <div key={line.label} className="flex justify-between gap-3">
@@ -268,7 +274,7 @@ export function ContextMeter({
               // Something is something: at least a dot.
               style={{ width: pct > 0 ? `max(4px, ${Math.min(100, pct)}%)` : 0 }}
             />
-            {autoCompact?.enabled && !autoCompact.disabled && (
+            {autoCompact?.enabled && !autoInert && (
               <span
                 data-context-threshold
                 aria-hidden
@@ -331,28 +337,28 @@ export function ContextMeter({
             {...pointAt("auto")}
             className={cx(
               "flex min-h-[38px] shrink-0 items-center gap-2 rounded-xl px-3 pt-1 text-[13px] leading-5 text-muted-foreground",
-              autoCompact.disabled && "opacity-45",
+              autoInert && "opacity-45",
             )}
           >
             <label
               htmlFor={switchId}
-              className={cx("min-w-0 flex-1 truncate", autoCompact.disabled ? "cursor-not-allowed" : "cursor-pointer")}
+              className={cx("min-w-0 flex-1 truncate", autoInert ? "cursor-not-allowed" : "cursor-pointer")}
             >
               {t("chat.autoCompactLabel")}
             </label>
-            {autoCompact.enabled && <ThresholdInput key={autoCompact.threshold} settings={autoCompact} />}
+            {autoCompact.enabled && !compactUnsupported && <ThresholdInput key={autoCompact.threshold} settings={autoCompact} />}
             {/* aria-disabled, not disabled: it must take focus, or the reason
                 shown beside the list could never be read. */}
             <Switch
               id={switchId}
               data-testid="auto-compact-toggle"
-              checked={autoCompact.enabled}
-              aria-disabled={autoCompact.disabled || undefined}
+              checked={autoCompact.enabled && !compactUnsupported}
+              aria-disabled={autoInert || undefined}
               aria-describedby={pointed?.id === "auto" ? hintId : undefined}
               onCheckedChange={(next) => {
-                if (!autoCompact.disabled) autoCompact.onEnabledChange(next);
+                if (!autoInert) autoCompact.onEnabledChange(next);
               }}
-              className={autoCompact.disabled ? "cursor-not-allowed" : "cursor-pointer"}
+              className={autoInert ? "cursor-not-allowed" : "cursor-pointer"}
             />
           </div>
         )}

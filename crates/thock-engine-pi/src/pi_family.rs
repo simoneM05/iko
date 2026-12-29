@@ -471,6 +471,12 @@ impl Engine for PiFamilyEngine {
     fn supports_effort(&self) -> bool {
         true
     }
+    fn supports_compact(&self) -> bool {
+        true
+    }
+    fn supports_compact_instructions(&self) -> bool {
+        true
+    }
 
     /// Only omp has a workspace mcp.json injection channel; pi does not, so do not pretend it can attach.
     fn supports_memory(&self) -> bool {
@@ -679,13 +685,16 @@ impl Engine for PiFamilyEngine {
             // Commands run in order: get_state fetches sessionId (json mode's session header frame
             // has no rpc equivalent) -> send the task; omp first negotiates v2 chunking as well. Writing early is
             // harmless: the input loop starts only after the session is ready, and the pipe buffers these lines.
-            let is_omp_compact =
-                self.id == "omp" && req.native_compact && req.images.is_empty();
-            // OMP handles /compact as a local RPC command. Sending it as a normal prompt yields
+            // Both CLIs of the family take a compaction as an RPC command of its own.
+            // Sent as a normal prompt, pi hands "/compact" to the model as text, and OMP answers
             // agentInvoked:false and command_output but no agent_end, so the host would
-            // never see the turn's terminal state. The native command's response returns only after compaction finishes.
-            let request = if is_omp_compact {
-                serde_json::json!({ "id": "thock-compact", "type": "compact" })
+            // never see the turn's terminal state. The command's response returns only after compaction finishes.
+            let request = if req.is_compaction() {
+                let mut compact = serde_json::json!({ "id": "thock-compact", "type": "compact" });
+                if let Some(wanted) = req.compact_instructions() {
+                    compact["customInstructions"] = serde_json::json!(wanted);
+                }
+                compact
             } else {
                 let mut prompt = serde_json::json!({
                     "id": "thock-prompt",
@@ -795,19 +804,18 @@ fn parse_pi_family_line_for_engine(
     line: &str,
     out: &mut Vec<EngineEvent>,
 ) {
-    // Avoid a second JSON parse for normal OMP stream frames; only compact
-    // responses need the OMP-specific terminal mapping below.
-    if id == "omp"
-        && line.contains("\"command\"")
+    // Avoid a second JSON parse for normal stream frames; only compact
+    // responses need the terminal mapping below.
+    if line.contains("\"command\"")
         && line.contains("\"compact\"")
-        && parse_omp_compact_response(line, out)
+        && parse_compact_response(id, line, out)
     {
         return;
     }
     parse_pi_family_line_with_sidecar(line, out, sidecar);
 }
 
-fn parse_omp_compact_response(line: &str, out: &mut Vec<EngineEvent>) -> bool {
+fn parse_compact_response(id: &str, line: &str, out: &mut Vec<EngineEvent>) -> bool {
     let Ok(value) = serde_json::from_str::<Value>(line) else {
         return false;
     };
@@ -827,7 +835,7 @@ fn parse_omp_compact_response(line: &str, out: &mut Vec<EngineEvent>) -> bool {
             .get("error")
             .and_then(Value::as_str)
             .unwrap_or("unknown error");
-        out.push(EngineEvent::Error(format!("omp compaction failed: {error}")));
+        out.push(EngineEvent::Error(format!("{id} compaction failed: {error}")));
     }
     true
 }
@@ -922,6 +930,7 @@ pub fn extension_ui_answer_frame(
 }
 
 /// Shared NDJSON parser for pi and omp (`--mode json`).
+#[cfg(test)]
 fn parse_pi_family_line(line: &str, out: &mut Vec<EngineEvent>) {
     parse_pi_family_line_with_sidecar(line, out, None);
 }
@@ -976,6 +985,8 @@ fn parse_pi_family_line_with_sidecar(
             | "auto_retry_end"
             | "auto_compaction_start"
             | "auto_compaction_end"
+            | "compaction_start"
+            | "compaction_end"
             | "agent_settled"
             | "response"
             | "extension_ui_request"
@@ -1147,10 +1158,12 @@ fn parse_pi_family_line_with_sidecar(
                 out.push(EngineEvent::Warn(error));
             }
         }
-        "auto_compaction_start" => {
-            // Forwarded by rpc-ui (omp) only — pi's rpc whitelist carries
-            // just the end event, which harmlessly clears a never-shown
-            // indicator.
+        // One the user asked for is reported by the compact command's response
+        // (pi names every compaction the same, with its reason).
+        "compaction_start" | "compaction_end"
+            if value.get("reason").and_then(Value::as_str) == Some("manual") => {}
+        // omp prefixes the automatic ones with `auto_`, pi does not.
+        "auto_compaction_start" | "compaction_start" => {
             out.push(EngineEvent::Compaction {
                 active: true,
                 reason: value
@@ -1162,11 +1175,16 @@ fn parse_pi_family_line_with_sidecar(
                 failed: false,
             });
         }
-        "auto_compaction_end" => {
+        "auto_compaction_end" | "compaction_end" => {
+            let failed = value.get("aborted").and_then(Value::as_bool) == Some(true)
+                || value
+                    .get("errorMessage")
+                    .and_then(Value::as_str)
+                    .is_some_and(|message| !message.trim().is_empty());
             out.push(EngineEvent::Compaction {
                 active: false,
                 reason: None,
-                failed: false,
+                failed,
             });
         }
         "auto_retry_start" => {
@@ -1409,21 +1427,35 @@ mod tests {
             .collect()
     }
     #[test]
-    fn omp_native_compact_uses_the_rpc_command_and_nothing_else_does() {
-        // thock's built-in /compact: OMP switches to the native compact command.
+    fn native_compact_uses_the_rpc_command_and_nothing_else_does() {
+        // thock's built-in /compact: both CLIs have a native compact command.
         let mut req = plan_req(None);
         req.prompt = "/compact".to_string();
         req.native_compact = true;
         assert_eq!(rpc_command_types(&omp(), &req), vec!["compact"]);
-        // pi has no such command, so keep it a normal prompt.
-        assert_eq!(rpc_command_types(&pi(), &req), vec!["prompt"]);
+        assert_eq!(rpc_command_types(&pi(), &req), vec!["compact"]);
+        // What to keep travels in the command's own field.
+        for engine in [omp(), pi()] {
+            req.prompt = "/compact the names of the files".to_string();
+            let built = engine.build_command(&req, "fake-cli").unwrap();
+            let payload = built.stdin_payload.unwrap();
+            let sent: Value = serde_json::from_str(payload.lines().last().unwrap()).unwrap();
+            assert_eq!(
+                sent,
+                serde_json::json!({
+                    "id": "thock-compact", "type": "compact",
+                    "customInstructions": "the names of the files",
+                })
+            );
+        }
+        req.prompt = "/compact".to_string();
 
         // A user-defined directory command of the same name is expanded by the CLI itself: same text, but no marker,
         // so it must never be rewritten into the compact command (otherwise that command could never run).
         req.native_compact = false;
         assert_eq!(rpc_command_types(&omp(), &req), vec!["prompt"]);
 
-        // /compact with arguments is likewise the CLI's command, not the host button.
+        // With arguments and no marker it is likewise the CLI's command.
         req.prompt = "/compact focus on the changes".to_string();
         assert_eq!(rpc_command_types(&omp(), &req), vec!["prompt"]);
     }
@@ -1958,11 +1990,22 @@ mod tests {
         );
         assert!(matches!(&out[..], [EngineEvent::Error(_)]), "got {out:?}");
 
-        // The shared Pi-family parser must not make Pi treat an OMP-only
-        // response as a terminal event.
         let mut out = Vec::new();
         pi().parse_line(&compact_success, &mut out);
-        assert!(out.is_empty(), "got {out:?}");
+        assert!(matches!(&out[..], [EngineEvent::Done { .. }]), "got {out:?}");
+        let mut out = Vec::new();
+        pi().parse_line(
+            &serde_json::json!({
+                "id": "thock-compact", "type": "response", "command": "compact",
+                "success": false, "error": "Nothing to compact (session too small)",
+            })
+            .to_string(),
+            &mut out,
+        );
+        assert!(
+            matches!(&out[..], [EngineEvent::Error(text)] if text == "pi compaction failed: Nothing to compact (session too small)"),
+            "got {out:?}"
+        );
 
         // Unrelated command failures remain non-terminal warnings.
         let mut out = Vec::new();
@@ -1987,6 +2030,32 @@ mod tests {
             &mut out,
         );
         assert!(out.is_empty(), "got {out:?}");
+    }
+
+    #[test]
+    fn pi_reports_its_own_compactions_but_not_the_requested_one_twice() {
+        let parse = |event: Value| {
+            let mut out = Vec::new();
+            pi().parse_line(&event.to_string(), &mut out);
+            out
+        };
+        for kind in ["compaction_start", "compaction_end"] {
+            assert!(parse(serde_json::json!({ "type": kind, "reason": "manual" })).is_empty());
+        }
+        assert!(matches!(
+            &parse(serde_json::json!({ "type": "compaction_start", "reason": "overflow" }))[..],
+            [EngineEvent::Compaction { active: true, reason, .. }] if reason.as_deref() == Some("overflow")
+        ));
+        assert!(matches!(
+            &parse(serde_json::json!({ "type": "compaction_end", "reason": "threshold", "aborted": false }))[..],
+            [EngineEvent::Compaction { active: false, failed: false, .. }]
+        ));
+        assert!(matches!(
+            &parse(serde_json::json!({
+                "type": "compaction_end", "reason": "threshold", "aborted": false, "errorMessage": "quota",
+            }))[..],
+            [EngineEvent::Compaction { active: false, failed: true, .. }]
+        ));
     }
 
     #[test]

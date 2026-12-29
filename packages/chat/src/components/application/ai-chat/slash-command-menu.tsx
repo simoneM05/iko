@@ -19,6 +19,8 @@ import {
   useSlashCommandStore,
 } from "@thock/agents/features/skills/slash-commands";
 import { isAppCommandName, matchAppCommands } from "./app-commands";
+import { canCompactChats } from "../../../features/chat/compaction";
+import { useChatStore } from "../../../features/chat/store";
 import { type SlashCommandEntry } from "@thock/ipc";
 
 /**
@@ -88,6 +90,8 @@ export function SlashCommandMenu({
     if (root) useSlashCommandStore.getState().ensure(root);
   }, [root]);
 
+  const canCompact = useChatStore((s) => canCompactChats(s.engines, engine));
+
   const entries = catalog?.entries;
   // The advertised list belongs to the engine that reported it. Keep it out of
   // other engines' sessions in the same workspace, and drop names the app
@@ -105,8 +109,8 @@ export function SlashCommandMenu({
   const items = useMemo(
     // Built-in app commands lead the list; a catalog command of the same
     // name shadows its app row (precedence parity with submit interception).
-    () => [...matchAppCommands(entries, query, engine), ...catalogItems],
-    [entries, query, engine, catalogItems],
+    () => [...matchAppCommands(entries, query, engine, canCompact), ...catalogItems],
+    [entries, query, engine, canCompact, catalogItems],
   );
 
   return (

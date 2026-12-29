@@ -6,6 +6,7 @@ import { registerShortcutHandler } from "@thock/workbench/features/shortcuts/run
 import { ipc } from "@thock/ipc";
 import { sessionKey, useChatStore } from "./store";
 import { listenSteerKeys } from "./steer";
+import { compactRequest } from "./compaction";
 
 /** Mount-time store init, the focus-driven session rescan, and git status
  * tracking the active workspace. */
@@ -70,7 +71,8 @@ export function useChatShortcutHandlers(
     const next = () => {
       const { active, bySession } = useChatStore.getState();
       const queue = active && bySession[sessionKey(active.engine, active.sessionId, active.workspacePath)]?.queue;
-      return Boolean(queue && queue.some((item) => !item.steerId && item.editing === undefined && item.sendAt === undefined));
+      return Boolean(queue && queue.some((item) => !item.steerId && item.editing === undefined && item.sendAt === undefined
+        && compactRequest(item.text, item.images, active.workspacePath) === null));
     };
     return listenSteerKeys(next, () => void useChatStore.getState().steerQueued());
   }, []);

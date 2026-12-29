@@ -108,7 +108,7 @@ impl AppControl {
 #[tool_router]
 impl AppControl {
     #[tool(
-        description = "Show a web page or a local site to the user in Iko's Browser panel, beside this conversation. \
+        description = "Show a web page or a local site to the user in Iko's Browser panel, beside the conversation. \
             Use it when the user asks to open or show a page or site in Iko, or to see the dev server you started. \
             It shows the page to the user; it does not give you its content.",
         annotations(read_only_hint = false, destructive_hint = false, idempotent_hint = true, open_world_hint = true)
@@ -135,7 +135,7 @@ impl AppControl {
     }
 
     #[tool(
-        description = "Open one of Iko's panels for the user: browser (each conversation has its own), artifacts (the HTML pages made in the chats), files (the project's tree), changes (Git) or tasks.",
+        description = "Open one of Iko's panels for the user: browser (one for the project, shared by its conversations), artifacts (the HTML pages made in the chats), files (the project's tree), changes (Git) or tasks.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     fn show_panel(&self, Parameters(p): Parameters<ShowPanel>) -> Result<CallToolResult, McpError> {

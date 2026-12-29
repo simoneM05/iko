@@ -12,7 +12,6 @@ import { isSingleUse, setSingleUse } from "../single-use";
 import { rememberCleared } from "../cleared-chats";
 import { resolveLaunchModel, resolveSessionEffort, resolveSessionProvider } from "../store/stream";
 import { reportActionError } from "@thock/workbench/session";
-import { useSites } from "@thock/workbench/features/site/store";
 import i18n from "@thock/i18n";
 import type { EffortLevel } from "../../../components/application/ai-chat/cli-menu";
 import * as P from "./panes";
@@ -398,7 +397,6 @@ export const useSplitStore = create<SplitStore>((set, get) => {
       if (!shown || keyOf(shown) !== keyOf(to)) return;
       const item = chatItem(shown);
       const [oldKey, key] = [keyOf(from)!, keyOf(to)!];
-      useSites.getState().moveChat(oldKey, key);
       let layout = layoutOf(get());
       // Open elsewhere: it moves here.
       if (P.locate(layout, oldKey)) layout = P.rekey(P.close(layout, key).layout, oldKey, item);

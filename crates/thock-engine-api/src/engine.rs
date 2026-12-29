@@ -102,6 +102,18 @@ pub trait Engine: Send + Sync {
     fn supports_effort(&self) -> bool {
         false
     }
+    /// Whether this engine can sum up a conversation on request
+    /// (`SendRequest::native_compact`). Engines that return false are rejected
+    /// before spawn: `/compact` sent as a plain prompt is one more message to
+    /// the model, not a compaction.
+    fn supports_compact(&self) -> bool {
+        false
+    }
+    /// Whether `/compact <what to keep>` reaches the summary. Elsewhere the
+    /// request is refused rather than dropped in silence.
+    fn supports_compact_instructions(&self) -> bool {
+        false
+    }
     /// Whether this engine can enforce a per-call tool whitelist. Engines that return false are rejected before
     /// spawn rather than silently running without the constraint.
     fn supports_tool_constraints(&self) -> bool {

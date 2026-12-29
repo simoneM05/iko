@@ -35,6 +35,11 @@ pub trait AcpDialect: Send + Sync {
     ) -> Option<AttachFuture<'a>> {
         None
     }
+    /// Metodo ACP con cui il motore riassume la chat. `None`: il `/compact`
+    /// viaggia come testo del messaggio, e lo capisce la CLI.
+    fn compact_method(&self) -> Option<&'static str> {
+        None
+    }
     /// Consumo riportato da una notifica `session/update`, se il dialetto lo conosce.
     fn usage(&self, _params: &Value) -> Option<Value> {
         None
@@ -53,7 +58,13 @@ pub trait AcpDialect: Send + Sync {
     }
 }
 
-/// Il driver così com'è, senza variazioni.
+/// Il driver così com'è: grok.
 pub struct NativeDialect;
 
-impl AcpDialect for NativeDialect {}
+impl AcpDialect for NativeDialect {
+    /// Via ACP grok non esegue i comandi scritti: ha un metodo suo, che prende
+    /// solo la sessione (`handle_compact` in xai-org/grok-build).
+    fn compact_method(&self) -> Option<&'static str> {
+        Some("_x.ai/compact_conversation")
+    }
+}
