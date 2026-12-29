@@ -2,7 +2,7 @@
 // The real AppShell filled with invented projects and conversations, no
 // backend: where the pictures of the release notes come from (never from a
 // real account; docs/release-notes.md). ?dark, ?rail, ?drawer (use a narrow
-// viewport), ?lang=it, ?notes opens the release notes tab, ?limits the panel of
+// viewport), ?lang=it, ?notes opens the release notes tab (?notes=0.6.0: announcing that version), ?limits the panel of
 // the plan limits, ?new a conversation that has not started, ?context the
 // panel of the context, ?map its map, ?fresh the summary for a new chat, ?out
 // a used-up limit with a message that waits, ?paste a long paste attached,
@@ -289,7 +289,8 @@ setTimeout(() => {
       kimi: { engine: "kimi", receivedAt: now, windows: [{ id: "seven_day", usedPercent: 100, resetsAt: (now + 90 * HOUR) / 1000 }] },
     },
   });
-  if (q.has("notes")) useReleaseNotesTabStore.getState().openTab();
+  if (q.get("notes")) useReleaseNotesTabStore.getState().announceNewVersion(q.get("notes")!);
+  else if (q.has("notes")) useReleaseNotesTabStore.getState().openTab();
   // Folds the list on a wide window, opens it as a drawer on a narrow one.
   if (q.has("rail") || q.has("drawer")) document.querySelector<HTMLElement>('button[aria-label*="sidebar" i], button[aria-label*="barra laterale" i]')?.click();
   const key = sessionKey(active.engine, active.sessionId, active.workspacePath);

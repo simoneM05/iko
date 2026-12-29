@@ -33,7 +33,7 @@ export function ComposerPickerMenus({
   if (isCollapsed || !workspacePath) return null;
   const {
     mention,
-    setMention,
+    dismissMention,
     mentionMenuRef,
     handleMentionSelect,
     handlePathSelect,
@@ -64,7 +64,7 @@ export function ComposerPickerMenus({
           onEnter={handleFolderEnter}
           onSelectPath={handlePathSelect}
           onAskAccess={handleFolderAccess}
-          onClose={() => setMention(null)}
+          onClose={dismissMention}
           menuRef={mentionMenuRef}
         />
       )}
@@ -79,7 +79,7 @@ export function ComposerPickerMenus({
           onSelect={handleMentionSelect}
           onSelectReference={handleReferenceSelect}
           onReferenceHover={onReferenceHover}
-          onClose={() => setMention(null)}
+          onClose={dismissMention}
           menuRef={mentionMenuRef}
         />
       )}

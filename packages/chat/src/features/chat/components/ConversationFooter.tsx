@@ -27,6 +27,7 @@ import type { AttachmentRef } from "../attachment-refs";
 import { describeRefs } from "./attachment-items";
 import { AttachmentPile, type AttachmentItem } from "./AttachmentPile";
 import { AttachmentPreview } from "./AttachmentPreview";
+import { openCitedChat } from "../handoff/cited-chat";
 import { HandoverChip } from "./HandoverChip";
 import type { AttachmentPreview as Thumbnail } from "./use-composer-images";
 import { RunStatusStrip } from "./RunStatusStrip";
@@ -110,7 +111,8 @@ function useComposerAttachments({ sessionKey: key, refs, texts, previews, worksp
       const item = items.find((entry) => entry.token === token);
       const path = anchor.getAttribute("data-file-path");
       // A file mentioned without being attached opens the same way.
-      if (item) setOpened({ item, anchor });
+      if (item?.chat) openCitedChat(item.chat, item.name);
+      else if (item) setOpened({ item, anchor });
       else if (path) setOpened({ item: { kind: "file", id: path, name: anchor.textContent ?? path, token, detail: "" }, anchor });
     },
     [items],
@@ -126,13 +128,14 @@ function useComposerAttachments({ sessionKey: key, refs, texts, previews, worksp
       onChangeText={onChangeText}
     />
   );
-  // What comes from another chat is not a sheet of the pile: it has its chip.
+  // What comes from another chat is not a sheet of the pile: it has its chip,
+  // above the field or in the sentence.
   const chips = texts.flatMap((text) => {
     const ref = refs.find((entry) => entry.id === text.id);
     if (!text.handover || !ref) return [];
     return <HandoverChip key={text.id} sessionKey={key} pasted={text} handover={text.handover} name={ref.name} onRemove={() => onRemove(ref)} />;
   });
-  const sheets = items.filter((item) => !texts.some((text) => text.handover && text.id === item.id));
+  const sheets = items.filter((item) => !item.chat && !texts.some((text) => text.handover && text.id === item.id));
   const pile = sheets.length > 0 && (
     <AttachmentPile
       items={sheets}

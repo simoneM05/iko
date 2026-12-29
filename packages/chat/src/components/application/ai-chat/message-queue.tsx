@@ -106,7 +106,7 @@ function Row({ item, position, actions, onEdit }: {
   const { t, i18n } = useTranslation();
   const sent = readPrompt(item.text);
   const text = withNames(sent.text, sentRefs(sent, item.images, attachmentLabels(t)));
-  const others = sent.texts.length + sent.files.length;
+  const others = sent.texts.filter((pasted) => !pasted.chat).length + sent.files.length;
   const why = item.steerId
     ? t("chat.queueSteering")
     : item.waits
@@ -172,6 +172,8 @@ function Editor({ item, onEdit, onRewrite }: { item: QueuedMessage; onEdit: NonN
   const field = useRef<HTMLTextAreaElement>(null);
   const sent = readPrompt(item.text);
   const refs = sentRefs(sent, item.images, attachmentLabels(t));
+  // A cited chat is in the sentence already, by name.
+  const beside = refs.filter((ref) => !ref.chat);
 
   useEffect(() => {
     const box = field.current;
@@ -224,7 +226,7 @@ function Editor({ item, onEdit, onRewrite }: { item: QueuedMessage; onEdit: NonN
         className="k-thin-scroll block max-h-40 w-full resize-none overflow-y-auto bg-transparent px-2 py-1 text-ui leading-5.5 text-fg-1 outline-none"
       />
       <div className="flex items-center justify-end gap-1.5 pl-2">
-        {refs.length > 0 && <span className="min-w-0 flex-1 truncate text-small text-fg-2">{refs.map((ref) => ref.name).join(", ")}</span>}
+        {beside.length > 0 && <span className="min-w-0 flex-1 truncate text-small text-fg-2">{beside.map((ref) => ref.name).join(", ")}</span>}
         <Button size="sm" variant="ghost" shortcut="Esc" onClick={cancel}>{t("common.cancel")}</Button>
         <Button size="sm" variant="primary" disabled={!text.trim() && refs.length === 0} onClick={save}>{t("common.save")}</Button>
       </div>

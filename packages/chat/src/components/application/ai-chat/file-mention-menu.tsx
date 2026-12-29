@@ -15,7 +15,7 @@ import { joinPath } from "@thock/files/features/files/store";
 import { EngineIcon } from "@thock/ui/components/foundations/icons/engine-icon";
 import { pathName, type AttachmentRef } from "../../../features/chat/attachment-refs";
 import { citableChats } from "../../../features/chat/handoff/cite-chat";
-import type { HandoffTarget } from "../../../features/chat/handoff/targets";
+import { fold, type HandoffTarget } from "../../../features/chat/handoff/targets";
 import { useChatStore } from "../../../features/chat/store";
 import {
   ComposerPickerMenu,
@@ -39,11 +39,15 @@ const REFERENCE_ICONS = { text: FileText, image: ImageIcon, file: FileCode } as 
 
 type Item = { ref: ComposerReference } | { chat: HandoffTarget } | { entry: MentionEntry };
 
-/** Files kept above the chats that match too, so those stay in reach. */
-const FILES_BEFORE_CHATS = 8;
+/** Files listed when chats match too: a few above them, the rest below, so
+ *  both are in sight. */
+const FILES_WITH_CHATS = 8;
+const FILES_BEFORE_CHATS = 3;
+
+const compact = (text: string) => fold(text).replace(/\s+/g, "");
 
 function matches(ref: ComposerReference, query: string): boolean {
-  return ref.name.toLowerCase().replace(/\s+/g, "").includes(query.toLowerCase());
+  return compact(ref.name).includes(compact(query));
 }
 
 /**
@@ -148,13 +152,24 @@ export function FileMentionMenu({
   );
   const items = useMemo((): Item[] => {
     const attached = new Set(references.map((ref) => ref.id));
+    // A title has spaces, what is typed for a file does not.
+    const spaced = /\s/.test(query);
     const cited = references.filter((ref) => matches(ref, query)).map((ref) => ({ ref }));
-    const files = matchMentionEntries(entries ?? [], root, query)
+    const files = spaced ? [] : matchMentionEntries(entries ?? [], root, query)
       .filter((entry) => !attached.has(joinPath(root, entry.rel)))
       .map((entry) => ({ entry }));
-    const others = chats.map((chat) => ({ chat }));
-    // Typing a name is mostly for a file: Enter keeps taking the best one.
-    if (query && others.length > 0) return [...cited, ...files.slice(0, FILES_BEFORE_CHATS), ...others];
+    const isCited = (chat: HandoffTarget) =>
+      references.some((ref) => ref.chat?.engine === chat.engine && ref.chat.sessionId === chat.sessionId);
+    const others = chats.filter((chat) => !isCited(chat)).map((chat) => ({ chat }));
+    if (query && others.length > 0) {
+      // Typing a name is mostly for a file: Enter takes the best one, unless
+      // only a chat has that name.
+      const named = (name: string) => fold(name).includes(fold(query));
+      const before = others.some(({ chat }) => named(chat.title)) && !files.some(({ entry }) => named(entry.name))
+        ? 0
+        : FILES_BEFORE_CHATS;
+      return [...cited, ...files.slice(0, before), ...others, ...files.slice(before, FILES_WITH_CHATS)];
+    }
     return [...cited, ...others, ...files];
   }, [references, entries, chats, root, query]);
   // A row removed from under the pointer never says it was left.
@@ -175,6 +190,7 @@ export function FileMentionMenu({
       loadingText={t("chat.mentionIndexing")}
       emptyText={t("chat.mentionNoMatches")}
       items={items}
+      preselect={!/\s/.test(query)}
       rowKey={(item) => ("ref" in item ? item.ref.token : "chat" in item ? `chat:${item.chat.key}` : item.entry.rel)}
       onSelect={select}
       onClose={onClose}
@@ -209,7 +225,9 @@ export function FileMentionMenu({
         return (
           <div onMouseEnter={() => onReferenceHover?.(ref)} onMouseLeave={() => onReferenceHover?.(null)}>
             <PickerOption active={active} onSelect={() => onSelectReference(ref)} onHover={() => onHover(i)}>
-              <Icon className="size-4 shrink-0 text-foreground-icon-secondary" aria-hidden />
+              {ref.chat
+                ? <EngineIcon engine={ref.chat.engine} className="size-4 shrink-0" />
+                : <Icon className="size-4 shrink-0 text-foreground-icon-secondary" aria-hidden />}
               <span className="min-w-0 flex-1 truncate text-body-medium text-text-primary">{ref.name}</span>
               <span className="max-w-[55%] shrink-0 truncate text-text-tertiary" title={ref.detail}>{ref.detail}</span>
             </PickerOption>

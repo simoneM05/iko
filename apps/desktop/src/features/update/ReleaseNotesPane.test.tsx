@@ -76,8 +76,41 @@ describe("ReleaseNotesPane", () => {
     expect(container.textContent).toContain(newestMarker);
     // Opened manually (no upgrade announcement): no "New version" marker.
     expect(hasNewVersionPill()).toBe(false);
-    // No update entry point of any kind.
-    expect(container.querySelectorAll("button")).toHaveLength(0);
+    // No update entry point of any kind: the only buttons are the versions.
+    expect([...container.querySelectorAll("button")].every((button) => button.closest("nav"))).toBe(true);
+    expect(container.querySelectorAll("button")).toHaveLength(CHANGELOG_DATA.length);
+  });
+
+  it("goes through the versions, and marks as new only the announced one", async () => {
+    useReleaseNotesTabStore.setState({ open: true, active: true, unreadVersion: newest.version });
+    await render();
+    const buttons = () => [...container.querySelectorAll<HTMLButtonElement>("nav button")];
+    const current = () => buttons().filter((button) => button.getAttribute("aria-current") === "true");
+    expect(current()).toEqual([buttons()[0]]);
+
+    await act(async () => buttons()[3].click());
+    expect(current()).toEqual([buttons()[3]]);
+    expect(container.querySelector("h1")!.textContent).toBe(titleOf(CHANGELOG_DATA[3].content.en));
+    expect(hasNewVersionPill()).toBe(false);
+
+    await act(async () => buttons()[0].click());
+    expect(hasNewVersionPill()).toBe(true);
+  });
+
+  it("shows every section and every change of an entry, once", async () => {
+    for (const entry of CHANGELOG_DATA) {
+      useReleaseNotesTabStore.setState({ open: true, active: true, unreadVersion: entry.version });
+      await render();
+      const written = entry.content.en;
+      const changes = (written.match(/^ *- /gm) ?? []).length;
+      expect(container.querySelectorAll("article li"), entry.version).toHaveLength(changes);
+      const headings = [...written.matchAll(/^## (.+)$/gm)].map((match) => match[1].replaceAll("`", "")).sort();
+      if (headings.length) {
+        expect([...container.querySelectorAll("h2")].map((el) => el.textContent).sort(), entry.version).toEqual(headings);
+      }
+      await act(async () => root!.unmount());
+      root = null;
+    }
   });
 
   it("announces the upgraded version from the local history with the New version marker", async () => {

@@ -7,6 +7,7 @@
   "exports": {
     "./features/chat/handoff/HandoffHost": "./src/features/chat/handoff/HandoffHost.tsx",
     "./features/chat/handoff/cite-chat": "./src/features/chat/handoff/cite-chat.ts",
+    "./features/chat/handoff/cited-chat": "./src/features/chat/handoff/cited-chat.ts",
     "./features/chat/handoff/deliver": "./src/features/chat/handoff/deliver.ts",
     "./features/chat/handoff/targets": "./src/features/chat/handoff/targets.ts",
     "./features/chat/context-map/ContextMapDialog": "./src/features/chat/context-map/ContextMapDialog.tsx",

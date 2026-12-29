@@ -57,10 +57,10 @@ export function matchAppCommand(
 }
 
 /** `/btw <question>`, the one app command with an argument: the question,
- *  "" when there is none, null when the input is something else. Only Claude
- *  Code can answer it: elsewhere it is a message like any other. */
-export function matchSideQuestion(value: string, engine: string, workspacePath: string | null): string | null {
-  if (engine !== "claude") return null;
+ *  "" when there is none, null when the input is something else. It is one in
+ *  every chat, also where the engine cannot answer it (side-question.ts):
+ *  sent as a message, it would enter the very chat it was meant to stay out of. */
+export function matchSideQuestion(value: string, workspacePath: string | null): string | null {
   const match = /^\/btw(?:\s+([\s\S]*))?$/.exec(value.trim());
   if (!match || shadowedByCatalog("btw", workspacePath)) return null;
   return match[1] ?? "";

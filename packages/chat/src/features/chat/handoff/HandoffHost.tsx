@@ -8,6 +8,7 @@ import { closeHandoff, useHandoff, type HandoffItem, type HandoffRequest } from 
 import { focusWorkbenchComposer } from "@thock/workbench/session";
 import { useChatStore } from "../store";
 import { sessionKey } from "../store/persistence";
+import { useCitedChat } from "./cited-chat";
 import { deliver } from "./deliver";
 import { handoffGroups, type HandoffTarget } from "./targets";
 
@@ -34,6 +35,12 @@ export function HandoffHost({ onOpenConversation, onShowConversation }: {
     const timer = setTimeout(() => setTold(null), TOLD_MS);
     return () => clearTimeout(timer);
   }, [told]);
+  const gone = useCitedChat((s) => s.gone);
+  useEffect(() => {
+    if (!gone) return;
+    const timer = setTimeout(() => useCitedChat.setState({ gone: null }), TOLD_MS);
+    return () => clearTimeout(timer);
+  }, [gone]);
   useEffect(() => closeHandoff, []);
 
   const give = (item: HandoffItem, target: HandoffTarget) => {
@@ -62,7 +69,8 @@ export function HandoffHost({ onOpenConversation, onShowConversation }: {
   return createPortal(
     <>
       {request && <Picker key={`${request.at.x},${request.at.y}`} request={request} onPick={give} onNew={giveToNew} />}
-      {told && <ToldBar told={told} onOpen={() => {
+      {gone && <GoneBar name={gone.name} />}
+      {!gone && told && <ToldBar told={told} onOpen={() => {
         setTold(null);
         const { target } = told;
         if (target.sessionId) onOpenConversation(`${target.engine}/${target.sessionId}`);
@@ -73,10 +81,22 @@ export function HandoffHost({ onOpenConversation, onShowConversation }: {
   );
 }
 
+const BAR = "k-glass fixed bottom-6 left-1/2 z-[80] flex h-10 max-w-[calc(100vw-32px)] -translate-x-1/2 items-center gap-2 rounded-2xl pr-2 pl-3.5 text-[13px]";
+
+/** A cited chat that is not there any more. */
+function GoneBar({ name }: { name: string }) {
+  const { t } = useTranslation();
+  return (
+    <div role="status" className={BAR}>
+      <span className="min-w-0 truncate pr-1.5">{t("handoff.gone", { name })}</span>
+    </div>
+  );
+}
+
 function ToldBar({ told, onOpen }: { told: Told; onOpen: () => void }) {
   const { t } = useTranslation();
   return (
-    <div role="status" className="k-glass fixed bottom-6 left-1/2 z-[80] flex h-10 max-w-[calc(100vw-32px)] -translate-x-1/2 items-center gap-2 rounded-2xl pr-2 pl-3.5 text-[13px]">
+    <div role="status" className={BAR}>
       <Icon name="done" size="inline" className="text-done" />
       <span className="min-w-0 truncate">{t("handoff.told", { name: told.name, title: told.target.title })}</span>
       {told.target.state !== "current" ? (

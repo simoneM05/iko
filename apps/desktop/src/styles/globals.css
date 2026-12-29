@@ -96,6 +96,25 @@
 .k-ref:hover {
   background: color-mix(in srgb, currentColor 20%, transparent);
 }
+.k-ref[data-chat]::before {
+  display: inline-block;
+  width: 0.85em;
+  height: 0.85em;
+  margin-right: 4px;
+  background: currentColor;
+  content: "";
+  opacity: 0.75;
+  vertical-align: -0.08em;
+  -webkit-mask: var(--k-ref-chat) center / contain no-repeat;
+  mask: var(--k-ref-chat) center / contain no-repeat;
+  --k-ref-chat: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z'/%3E%3C/svg%3E");
+}
+/* In words: the agent does not get what this chat says. */
+.k-ref[data-unread]::after {
+  content: " (" attr(data-unread) ")";
+  font-weight: 400;
+  opacity: 0.85;
+}
 .composer-file-tag {
   user-select: none;
   -webkit-user-select: none;

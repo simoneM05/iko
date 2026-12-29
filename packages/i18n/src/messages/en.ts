@@ -427,6 +427,7 @@ export const en = {
     current: "this one",
     working: "working",
     told: '{{name}} is in "{{title}}"',
+    gone: '"{{name}}" is no longer there',
   },
   shell: {
     toolRail: "Tools",
@@ -595,6 +596,7 @@ export const en = {
       error: {
         empty: "This chat is still empty: there is nothing to ask about yet.",
         starting: "This chat is still starting. Try again when the reply has begun.",
+        engine: "For now only Claude can answer quick questions. Nothing was sent: write it without /btw to ask it in this chat.",
         unsupported: "This version of Claude Code cannot answer quick questions. Update it and try again.",
         slow: "No answer in time. The chat is as it was: try again.",
         failed: "No answer: {{reason}}",
@@ -690,6 +692,8 @@ export const en = {
     inputPlaceholderCmdEnterCtrlPlain: "Ask anything · Ctrl+Enter sends",
     mentionFiles: "Select a file or a chat",
     mentionGroupChats: "Other chats",
+    citedChatUnread: "not read",
+    citedChatUnreadHint: "The agent knows which chat it is, not what it says",
     mentionGroupFiles: "Files",
     mentionIndexing: "Indexing files…",
     mentionNoMatches: "No matching files or chats",
@@ -2913,6 +2917,7 @@ export const en = {
   changelog: {
     title: "Release Notes",
     newVersion: "New version",
+    versions: "Versions",
   },
   appUpdate: {
     section: "Updates",

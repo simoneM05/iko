@@ -10,7 +10,7 @@
  */
 
 import type { TFunction } from "i18next";
-import { splitPastedTexts, withPastedTexts, type PastedText } from "./pasted-text.ts";
+import { splitPastedTexts, withPastedTexts, type CitedChat, type PastedText } from "./pasted-text.ts";
 
 export interface AttachmentRef {
   kind: "text" | "image" | "file";
@@ -19,6 +19,12 @@ export interface AttachmentRef {
   name: string;
   /** How the sentence cites it. */
   token: string;
+  /** The chat a text is about: only its name is shown. */
+  chat?: CitedChat;
+  /** What the pointer reads on its chip. */
+  hint?: string;
+  /** Said on the chip when the agent does not get what the chat says. */
+  unread?: string;
 }
 
 export interface AttachmentLabels {
@@ -89,13 +95,14 @@ export function attachmentRefs(
   };
   const cited = (kind: "text" | "image", id: string, name: string): AttachmentRef => ({ kind, id, name, token: `[${name}]` });
   return [
-    ...texts.map((text, i) =>
-      cited("text", text.id, nameOf(
+    ...texts.map((text, i): AttachmentRef => ({
+      ...cited("text", text.id, nameOf(
         text.name ?? (text.summary && !taken.has(labels.summary) ? labels.summary : undefined),
         labels.text,
-        text.summary ? 0 : i - texts.slice(0, i).filter((other) => other.summary).length,
+        text.summary ? 0 : i - texts.slice(0, i).filter((other) => other.summary || other.chat).length,
       )),
-    ),
+      ...(text.chat ? { chat: text.chat } : {}),
+    })),
     ...images.map((image, i) => cited("image", image, nameOf(names?.[i], labels.image, i))),
     ...files.map((path): AttachmentRef => ({ kind: "file", id: path, name: pathName(path), token: mentionToken(path) })),
   ];
@@ -162,6 +169,14 @@ export function withNames(text: string, refs: readonly AttachmentRef[]): string 
   return splitReferences(text, refs).map((piece) => piece.ref?.name ?? piece.text).join("");
 }
 
+/** A sent message as the user copies it: chats by their name, and the pasted
+ *  texts, which are the user's own words. */
+export function shownText({ text, texts }: SentPrompt): string {
+  const chats = texts.flatMap(({ id, name, chat }): AttachmentRef[] =>
+    chat && name ? [{ kind: "text", id, name, token: `[${name}]`, chat }] : []);
+  return [withNames(text, chats), ...texts.filter((pasted) => !pasted.chat).map((pasted) => pasted.text)].join("\n\n");
+}
+
 /** What the prompt history keeps: a photo does not come back with its
  *  sentence, so its reference stays as words. Nothing but references is
  *  nothing to keep. */
@@ -181,6 +196,10 @@ export function composePrompt(
 ): string {
   if (refs.length === 0) return typed;
   const body = typed.trim() ? typed : (lead ?? refs.map((ref) => ref.token).join(" "));
+  // A chat shows nowhere but in the sentence: once its name is gone from
+  // there, nothing of it may leave unseen.
+  const named = new Set(splitReferences(body, refs).map((piece) => piece.ref?.id));
+  const sent = lead === undefined ? texts.filter((text) => !text.chat || named.has(text.id)) : texts;
   const images = refs.filter((ref) => ref.kind === "image");
   const files = refs.filter((ref) => ref.kind === "file");
   const cited = splitReferences(body, images).some((piece) => piece.ref);
@@ -194,7 +213,7 @@ export function composePrompt(
     ? `${body}\n\n<attachments id="${id}">\n${lines.join("\n")}\n</attachments id="${id}">`
     : body;
   const nameById = new Map(refs.map((ref) => [ref.id, ref.name]));
-  return withPastedTexts(head, texts.map((text) => ({ ...text, name: nameById.get(text.id) })), "");
+  return withPastedTexts(head, sent.map((text) => ({ ...text, name: nameById.get(text.id) })), "");
 }
 
 /** Only at the end, where `composePrompt` puts it: the same words written in

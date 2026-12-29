@@ -1,8 +1,10 @@
 import { ipc, type Message } from "@thock/ipc";
 import { handoverName, handoverParts, handoverText } from "../handover";
 import { useChatStore } from "../store";
+import { NOT_READ_YET, NOT_READABLE } from "./cited-chat";
 import { attachText } from "./deliver";
-import { handoffGroups, type HandoffTarget } from "./targets";
+import i18n from "@thock/i18n";
+import { fold, handoffGroups, type HandoffTarget } from "./targets";
 
 /** Chats the `@` picker lists before anything is typed, and while typing. */
 const SHOWN = 4;
@@ -11,7 +13,8 @@ const SHOWN_MATCHING = 5;
 const PAGE = 100;
 
 /** The chats `@` can cite in the conversation `key`: never itself, nor one
- *  not started yet. Those at work come first, then this project's. */
+ *  not started yet. Those at work come first, then this project's; while
+ *  typing, the titles that start with the text or contain it do. */
 export function citableChats(
   input: Parameters<typeof handoffGroups>[0],
   key: string,
@@ -21,8 +24,21 @@ export function citableChats(
   const targets = handoffGroups(input, query, { untitled, newChat: "" })
     .flatMap((group) => group.targets)
     .filter((target) => target.sessionId && target.key !== key);
-  const working = (target: HandoffTarget) => (input.streaming[target.key] ? 0 : 1);
-  return targets.sort((a, b) => working(a) - working(b)).slice(0, query ? SHOWN_MATCHING : SHOWN);
+  const typed = fold(query).trim().replace(/\s+/g, " ");
+  const rank = (target: HandoffTarget) => {
+    const at = typed ? fold(target.title).replace(/\s+/g, " ").indexOf(typed) : 0;
+    return (at === 0 ? 0 : at > 0 ? 2 : 4) + (input.streaming[target.key] ? 0 : 1);
+  };
+  return targets.sort((a, b) => rank(a) - rank(b)).slice(0, query ? SHOWN_MATCHING : SHOWN);
+}
+
+/** Whether `query` names a chat that can be cited in the conversation `key`. */
+export function namesChat(key: string, query: string): boolean {
+  const { active, sessions, workspaces, archivedWorkspaces, streamingByKey } = useChatStore.getState();
+  return citableChats(
+    { active, openTabs: [], sessions, workspaces, archived: archivedWorkspaces, streaming: streamingByKey },
+    key, query, i18n.t("chat.untitledSession"),
+  ).length > 0;
 }
 
 /** Read by a model, whatever the language of the interface. */
@@ -42,8 +58,9 @@ function card(target: HandoffTarget, working: boolean): string {
  *  model is asked, and the other chat is not told. */
 export function citeChat(key: string, target: HandoffTarget): string {
   const store = useChatStore.getState();
+  const chat = { engine: target.engine, sessionId: target.sessionId ?? "", workspacePath: target.workspacePath };
   const intro = card(target, Boolean(store.streamingByKey[target.key]));
-  const { id, token } = attachText(key, handoverName(target.title), `${intro}\n\nIts messages had not been read yet when this was sent.`);
+  const { id, token } = attachText(key, handoverName(target.title), `${intro}\n\n${NOT_READ_YET}`, chat);
   const write = (text: string) => {
     const { composerAttachments, setComposerAttachments } = useChatStore.getState();
     const current = composerAttachments[key];
@@ -64,7 +81,7 @@ export function citeChat(key: string, target: HandoffTarget): string {
   else if (target.sessionId) {
     void ipc.loadSessionPage(target.engine, target.sessionId, PAGE).then(
       (page) => fill(page.messages, page.nextBefore == null),
-      () => write(`${intro}\n\nIts messages could not be read.`),
+      () => write(`${intro}\n\n${NOT_READABLE}`),
     );
   }
   return token;

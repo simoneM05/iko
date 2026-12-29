@@ -86,6 +86,7 @@ export function ComposerPickerMenu<T>({
   scope,
   loading,
   holdEnter = false,
+  preselect = true,
   loadingText,
   emptyText,
   items,
@@ -108,6 +109,9 @@ export function ComposerPickerMenu<T>({
   loading: boolean;
   /** Enter waits for the rows instead of sending the message. */
   holdEnter?: boolean;
+  /** Off when the text may well be a sentence: no row is chosen until the
+   *  arrows, Tab or the pointer say so, and Enter sends the message. */
+  preselect?: boolean;
   loadingText: string;
   emptyText: string;
   items: T[];
@@ -126,13 +130,13 @@ export function ComposerPickerMenu<T>({
   onClose: () => void;
   menuRef?: MutableRefObject<ComposerPickerMenuHandle | null>;
 }) {
-  const [activeIndex, setActiveIndex] = useState(0);
+  const [activeIndex, setActiveIndex] = useState(preselect ? 0 : -1);
   // New scope (query/root) → highlight the top match again: render-time
   // adjustment via prev-prop comparison instead of a cascading effect.
   const [prevScope, setPrevScope] = useState(scope);
   if (prevScope !== scope) {
     setPrevScope(scope);
-    setActiveIndex(0);
+    setActiveIndex(preselect ? 0 : -1);
   }
   const active = items.length > 0 ? Math.min(activeIndex, items.length - 1) : -1;
 
@@ -154,13 +158,15 @@ export function ComposerPickerMenu<T>({
           if (items.length === 0) return true;
           const delta = key === "ArrowDown" ? 1 : -1;
           setActiveIndex((i) =>
-            (Math.min(i, items.length - 1) + delta + items.length) % items.length,
+            i < 0
+              ? (delta > 0 ? 0 : items.length - 1)
+              : (Math.min(i, items.length - 1) + delta + items.length) % items.length,
           );
           return true;
         }
         case "Enter":
         case "Tab": {
-          const item = active >= 0 ? items[active] : undefined;
+          const item = active >= 0 ? items[active] : key === "Tab" ? items[0] : undefined;
           if (!item) return holdEnter; // false: fall through to send / ghost completion
           onSelect(item);
           return true;
