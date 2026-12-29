@@ -7,6 +7,7 @@
 //! - `server`: il processo `llama-server` (uno solo, un modello alla volta);
 //! - `stream`: la risposta a pezzi del server;
 //! - `tools`: elenco, lettura, ricerca e creazione di file nella cartella aperta;
+//! - `app`: la finestra di Iko (pagine web, altre chat citate), se l'utente lo permette;
 //! - `session`: la conversazione su disco (nessun CLI la salva per noi);
 //! - `turn`: il turno, dal messaggio alla risposta.
 //!
@@ -15,6 +16,7 @@
 pub mod local;
 pub mod models;
 pub mod server;
+mod app;
 mod session;
 mod stream;
 mod tools;
