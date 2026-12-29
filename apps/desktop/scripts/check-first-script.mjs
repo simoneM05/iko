@@ -2,7 +2,7 @@
 // What the app reads before it shows anything must not grow unseen: one static
 // import is enough to bring a whole editor into it. Run after the build, with
 // the limit in kB: `pnpm check:startup`.
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -11,7 +11,7 @@ const assets = join(dirname(fileURLToPath(import.meta.url)), "../dist/assets");
 const html = readFileSync(join(assets, "../index.html"), "utf8");
 const entry = /src="\/assets\/([^"]+\.js)"/.exec(html)?.[1];
 // main.tsx loads the app itself with import(), always.
-const app = readdirSync(assets).find((file) => /^bootstrap-.+\.js$/.test(file));
+const app = entry && /import\(["'`]\.\/(bootstrap-[^"'`]+\.js)["'`]\)/.exec(readFileSync(join(assets, entry), "utf8"))?.[1];
 if (!limit || !entry || !app) {
   console.error(limit ? "The scripts of the start are not in dist: did main.tsx change?" : "Usage: check-first-script.mjs <limit in kB>");
   process.exit(1);

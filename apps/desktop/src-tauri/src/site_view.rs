@@ -83,13 +83,15 @@ pub struct SiteViewState {
     pub ready: bool,
     pub failed: bool,
     pub can_go_back: bool,
-    /// How much of it has arrived, 0 to 100 in steps of [`PROGRESS_STEP`].
+    /// How much of it has arrived, 0 to 100 in steps of 5.
     pub progress: u8,
 }
 
 /// A page says how far it is at every piece that arrives.
+#[cfg(any(target_os = "linux", test))]
 const PROGRESS_STEP: f64 = 5.0;
 
+#[cfg(any(target_os = "linux", test))]
 fn progress(loaded: f64) -> u8 {
     ((loaded.clamp(0.0, 1.0) * 100.0 / PROGRESS_STEP).floor() * PROGRESS_STEP) as u8
 }

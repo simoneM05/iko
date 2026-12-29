@@ -86,14 +86,12 @@ function ProjectSites({ project, visible }: { project: string; visible: boolean 
     setShown(project);
     return () => setShown(null);
   }, [project, visible, setShown]);
-  // An empty tab is about to become a page: its engine starts now. Let go when
-  // it was not needed, and never on the way to a page of the web, which takes it.
-  const local = url !== null && !web;
+  // An empty tab is about to become a page: its engine starts now. A new page
+  // of the web takes it (WebPage opens before this runs); any other tab does
+  // not need it, and it is let go.
   useEffect(() => {
-    if (!visible || !webPagesOpenHere()) return;
-    if (!url) warmSiteView(true);
-    else if (local) warmSiteView(false);
-  }, [visible, url === null, local]);
+    if (visible && webPagesOpenHere()) warmSiteView(!url);
+  }, [visible, !url]);
   useEffect(() => {
     if (!visible || !webPagesOpenHere()) return;
     return () => warmSiteView(false);

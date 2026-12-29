@@ -234,6 +234,7 @@ function BrowserCacheRow() {
           );
         }}
       />
+      <span aria-live="polite" className="sr-only">{state === "idle" || state === "busy" ? "" : said}</span>
     </SettingsRow>
   );
 }

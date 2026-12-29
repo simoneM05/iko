@@ -288,9 +288,9 @@ describe("the Browser panel", () => {
       await go("claude.ai/artifact/abc");
       expect(frame()).toBeNull();
       await news({ ready: false, loading: true });
-      expect(calls).toEqual(["warm true", `open ${page}`]);
+      expect(calls).toEqual(["warm true", `open ${page}`, "warm false"]);
       await news({});
-      expect(calls).toEqual(["warm true", `open ${page}`, "place 600x500 0"]);
+      expect(calls).toEqual(["warm true", `open ${page}`, "warm false", "place 600x500 0"]);
       expect(container.querySelector('[role="status"]')).toBeNull();
     });
 
@@ -320,6 +320,22 @@ describe("the Browser panel", () => {
       await act(async () => root.unmount());
       expect(warm.at(-1)).toBe(false);
       root = createRoot(container);
+    });
+
+    it("lets the engine go when an empty tab is left for a page that is already open", async () => {
+      useSites.getState().open(page, "/ws");
+      await render();
+      await news({});
+      await press(button(/new tab|nuova scheda/i));
+      expect(warm.at(-1)).toBe(true);
+      await press(strip()[0]);
+      expect(siteOf()).toBe(page);
+      expect(warm.at(-1)).toBe(false);
+      await press(button(/new tab|nuova scheda/i));
+      expect(warm.at(-1)).toBe(true);
+      await act(async () => useSites.getState().close(tabsOf(useSites.getState(), "/ws").active!, "/ws"));
+      expect(siteOf()).toBe(page);
+      expect(warm.at(-1)).toBe(false);
     });
 
     it("an agent reads its site only after a yes, which the header takes back", async () => {
@@ -358,7 +374,7 @@ describe("the Browser panel", () => {
       await render();
       await news({ view: id - 1, url: "https://claude.ai/old" });
       expect(siteOf()).toBe(page);
-      expect(calls).toEqual([`open ${page}`]);
+      expect(calls).toEqual([`open ${page}`, "warm false"]);
     });
 
     it("follows its links in the address, without loading it again", async () => {
