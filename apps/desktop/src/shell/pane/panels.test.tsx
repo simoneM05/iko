@@ -27,26 +27,27 @@ vi.mock("@/features/artifacts-panel/ArtifactsPanel", () => ({ ArtifactsPanel: st
 vi.mock("@/features/tasks/TasksGlass", () => ({ TasksGlass: stub("tasks", (fn, deps) => useEffect(fn, deps)) }));
 import { PanelHost } from "./PanelHost";
 import { PaneSwitches } from "./PaneSwitches";
-import { useSites } from "@thock/workbench/features/site/store";
-import { useBrowserOfChat, usePanels, usePanelsStore, type Panels } from "./use-panels";
+import { hasUnseen, useSites } from "@thock/workbench/features/site/store";
+import { useBrowserOfProject, usePanels, usePanelsStore, type Panels } from "./use-panels";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let root: Root;
 let host: HTMLDivElement;
 let panels: Panels;
-function Shell({ path, chat }: { path: string | null; chat: string | null }) {
+function Shell({ path }: { path: string | null }) {
   panels = usePanels();
-  useBrowserOfChat(chat);
+  const project = useBrowserOfProject(path);
+  const newPage = useSites((state) => hasUnseen(state, project));
   return (
     <div className="k-root">
       <textarea aria-label="chat" />
-      <PaneSwitches hasProject={path !== null} isShown={panels.isShown} onToggle={panels.toggle} changes={{ files: 2, additions: 12, deletions: 3 }} running={false} />
+      <PaneSwitches hasProject={path !== null} isShown={panels.isShown} onToggle={panels.toggle} changes={{ files: 2, additions: 12, deletions: 3 }} running={false} newPage={newPage} />
       <PanelHost panels={panels} workspacePath={path} left={264} corner={<i>window buttons</i>} />
       <div role="dialog">inline dialog</div>
     </div>
   );
 }
-const render = (path: string | null = "/a", chat: string | null = null) => act(async () => root.render(<Shell path={path} chat={chat} />));
+const render = (path: string | null = "/a") => act(async () => root.render(<Shell path={path} />));
 const button = (label: string) => host.querySelector<HTMLElement>(`button[aria-label="${label}"]`)!;
 const region = (id: string) => host.querySelector<HTMLElement>(`[data-shell-panel="${id}"]`)!;
 const glass = (id: string) => region(id).querySelector<HTMLElement>("[data-panel-frame]")!;
@@ -73,7 +74,7 @@ beforeEach(async () => {
   usePanelsStore.setState({ open: [], at: {}, kept: {}, beside: false });
   await i18n.changeLanguage("en");
   log.length = 0;
-  useSites.setState({ byChat: {}, chat: null, requests: 0 });
+  useSites.setState({ byProject: {}, project: null, requests: 0 });
   // jsdom lays nothing out: every button ends at 1400, every panel is 400 tall.
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
     return (this.hasAttribute("data-pane-switch") ? new DOMRect(1370, 14, 30, 30) : new DOMRect(0, 0, 440, 400)) as DOMRect;
@@ -222,46 +223,58 @@ it("without a project only the tasks are there", async () => {
   expect([panels.open, log]).toEqual([["tasks"], ["mount tasks"]]);
 });
 
-it("the Browser is open in the chats that opened it, the other panels in all of them", async () => {
-  await render("/a", "one");
+it("the Browser is open in the projects that opened it, the other panels in all of them", async () => {
+  await render("/a");
   await click(button("Browser"));
   await click(button("Files"));
-  await render("/a", "two");
+  await render("/b");
   expect(panels.open).toEqual(["files"]);
-  await render("/b", "one");
+  await render("/a");
   expect([...panels.open].sort()).toEqual(["files", "site"]);
   // Closed in one, it stays as it is in the other.
-  await render("/a", "two");
+  await render("/b");
   await click(button("Browser"));
-  await render("/a", "one");
+  await render("/a");
   await click(button("Browser"));
   expect(panels.open).toEqual(["files"]);
-  await render("/a", "two");
+  await render("/b");
   expect(panels.open).toContain("site");
   expect(log).toEqual(["mount site", "mount files"]);
 });
 
 it("a floating Browser comes back where it was left", async () => {
   usePanelsStore.setState({ kept: {} });
-  await render("/a", "one");
+  await render("/a");
   await click(button("Browser"));
   await act(async () => usePanelsStore.getState().move("site", { x: 40, y: 90 }));
-  await render("/a", "two");
-  await render("/a", "one");
+  await render("/b");
+  await render("/a");
   expect(usePanelsStore.getState().at.site).toEqual({ x: 40, y: 90 });
 });
 
-it("what is on screen does not move under a press: the Browser of the other chat waits for its end", async () => {
-  await render("/a", "one");
+it("what is on screen does not move under a press: the Browser of the other project waits for its end", async () => {
+  await render("/a");
   await click(button("Browser"));
   // A press in the other half of a split gives it the focus.
   await act(async () => void window.dispatchEvent(new Event("pointerup")));
   await press(host.querySelector("textarea")!);
-  await render("/a", "two");
+  await render("/b");
   expect(panels.open).toEqual(["site"]);
   await act(async () => {
     window.dispatchEvent(new Event("pointerup"));
     await new Promise((done) => setTimeout(done));
   });
   expect(panels.open).toEqual([]);
+});
+
+it("a page that came from behind marks the closed Browser until it is looked at", async () => {
+  await render();
+  await act(async () => void useSites.getState().openBehind("5173", "/a"));
+  expect(panels.open).toEqual([]);
+  expect(button("Browser (new page)").querySelector(".bg-accent-solid")).not.toBeNull();
+  await render("/b");
+  expect(button("Browser")).not.toBeNull();
+  await render("/a");
+  await click(button("Browser (new page)"));
+  expect(button("Browser").querySelector(".bg-accent-solid")).toBeNull();
 });

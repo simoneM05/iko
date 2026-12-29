@@ -6,7 +6,7 @@ import "@thock/i18n";
 import { localSite, siteInText } from "@thock/workbench/features/site/local-site";
 import { openLink } from "@thock/workbench/features/site/open-link";
 import { PUBLISHED_KEY, usePublished } from "@thock/workbench/features/site/published";
-import { activeTab, tabsOf, useSites } from "@thock/workbench/features/site/store";
+import { activeTab, hasUnseen, tabsOf, useSites } from "@thock/workbench/features/site/store";
 import { isClaudeArtifact, webPage } from "@thock/workbench/features/site/web-page";
 import { siteInChat } from "@thock/chat/features/chat/site-in-chat";
 import tauri from "../../../src-tauri/tauri.conf.json";
@@ -126,7 +126,7 @@ describe("the Browser panel", () => {
     host.external = [];
     container = document.body.appendChild(document.createElement("div"));
     root = createRoot(container);
-    useSites.setState({ byChat: {}, requests: 0, shown: null });
+    useSites.setState({ byProject: {}, requests: 0, shown: null });
   });
   afterEach(() => {
     act(() => root.unmount());
@@ -146,7 +146,7 @@ describe("the Browser panel", () => {
     useSites.getState().open("5173", "/ws");
     await render(false);
     expect(frame()).toBeNull();
-    useSites.setState({ byChat: {} });
+    useSites.setState({ byProject: {} });
     await render();
     expect(frame()).toBeNull();
     await go("5173");
@@ -424,7 +424,7 @@ describe("the Browser panel", () => {
       expect(closed).toEqual([first]);
     });
 
-    it("another chat hides its pages without closing them; only the last four keep theirs", async () => {
+    it("another project hides its pages without closing them; only the last four keep theirs", async () => {
       const views: number[] = [];
       for (const path of ["/ws", "/b", "/a", "/d"]) {
         useSites.getState().open(page, path);
@@ -443,23 +443,33 @@ describe("the Browser panel", () => {
       expect(closed).toEqual([views[1]]);
     });
 
-    it("a new chat that gets its id, or a cleared one, keeps its page without loading it again", async () => {
+    it("stays as it was while the conversations of the project change", async () => {
       useSites.getState().open(page, "/ws");
-      await render();
+      const show = (chat: string) => act(async () => root.render(<SitePanel workspacePath="/ws" browserProject="/ws" chat={chat} visible onClose={() => {}} />));
+      await show("claude:one");
       const first = id;
       await news({});
       calls.length = 0;
-      await act(async () => {
-        useSites.getState().moveChat("/ws", "/ws/id");
-        root.render(<SitePanel workspacePath="/x" chat="/ws/id" visible onClose={() => {}} />);
-      });
+      await show("claude:new");
+      await show("codex:two");
       expect(places.at(-1)).toEqual([first, true]);
       expect(calls.some((call) => /open|close/.test(call))).toBe(false);
-      expect(tabsOf(useSites.getState(), "/ws").list).toEqual([]);
-      // One with pages of its own keeps them.
-      useSites.getState().open("https://example.com/", "/other");
-      useSites.getState().moveChat("/ws/id", "/other");
-      expect(activeTab(tabsOf(useSites.getState(), "/other"))?.url).toBe("https://example.com/");
+    });
+
+    it("a page that came from behind is marked, and loads only when it is looked at", async () => {
+      useSites.getState().open(page, "/ws");
+      await render();
+      await news({});
+      calls.length = 0;
+      await act(async () => void useSites.getState().openBehind("https://example.com/new", "/ws"));
+      const mark = () => container.querySelector('[role="tab"] [role="img"][aria-label="New page"]');
+      expect(mark()?.closest('[role="tab"]')?.getAttribute("aria-selected")).toBe("false");
+      expect(siteOf()).toBe(page);
+      expect(calls.some((call) => call.startsWith("open"))).toBe(false);
+      await press(strip()[1]);
+      expect(mark()).toBeNull();
+      expect(hasUnseen(useSites.getState(), "/ws")).toBe(false);
+      expect(calls.filter((call) => call.startsWith("open"))).toHaveLength(1);
     });
 
     it("remembers what Claude published, once and by its own name", async () => {

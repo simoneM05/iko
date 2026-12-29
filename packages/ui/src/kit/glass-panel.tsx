@@ -61,9 +61,12 @@ export const GlassPanel = forwardRef<HTMLElement, ComponentPropsWithoutRef<"sect
  *  renders one GlassPanel or more, side by side, and nothing around them. */
 export interface GlassPanelContent {
   workspacePath: string;
-  /** The conversation it is beside, by session key: for a panel each chat has
-   *  its own of. */
+  /** The conversation it is beside, by session key: the Artifacts panel lists
+   *  what it published. */
   chat?: string;
+  /** The project whose pages the Browser shows: it follows `workspacePath`,
+   *  but never while a button of the mouse is down. */
+  browserProject?: string;
   /** False while it stays mounted but is not on screen: it then reads and
    *  watches nothing. */
   visible: boolean;

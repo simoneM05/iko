@@ -34,14 +34,15 @@ import { usePanelsStore } from "../../shell/pane/use-panels";
 import { controlApp } from "./app-control";
 
 const ask = (tool: string, args: object = {}, workspace = "/w") => controlApp({ tool, workspace, ...args });
-const pages = (chat = "claude:s1") => tabsOf(useSites.getState(), chat).list.map((tab) => tab.url);
+const pages = (project = "/w") => tabsOf(useSites.getState(), project).list.map((tab) => tab.url);
+const tabs = (project = "/w") => tabsOf(useSites.getState(), project);
 
 beforeEach(() => {
   platform.linux = true;
   session.active = { engine: "claude", sessionId: "s1", workspacePath: "/w" };
   session.openTabs = [session.active, { engine: "claude", sessionId: "s2", workspacePath: "/w" }, { engine: "claude", sessionId: "o", workspacePath: "/other" }];
   session.streamingByKey = { "claude:s1": true };
-  useSites.setState({ byChat: {}, requests: 0 });
+  useSites.setState({ byProject: {}, requests: 0, shown: null });
   usePanelsStore.setState({ open: [] });
   openFile.mockReset();
   openArtifact.mockReset();
@@ -66,19 +67,46 @@ describe("open_page", () => {
     expect(() => ask("open_page", { url: "https://example.com" })).toThrow("give the user the link");
   });
 
-  it("goes in the browser of the chat that asks, also when another of the project is on screen", () => {
+  it("goes in the project's browser as a new tab, without moving who reads another conversation", () => {
+    ask("open_page", { url: "https://example.com/mine" });
+    const { active } = tabs();
     session.streamingByKey = { "claude:s2": true };
-    expect(ask("open_page", { url: "https://example.com/" })).toContain("another conversation");
-    expect(pages("claude:s2")).toEqual(["https://example.com/"]);
-    expect(useSites.getState().byChat["claude:s2"].open).toBe(true);
-    expect(pages()).toEqual([]);
-    expect(ask("show_panel", { panel: "browser" })).toContain("another conversation");
+    expect(ask("open_page", { url: "https://example.com/theirs" })).toContain("nothing on screen changed");
+    expect(pages()).toEqual(["https://example.com/mine", "https://example.com/theirs"]);
+    expect(tabs().active).toBe(active);
+    expect(tabs().list.map((tab) => tab.unseen === true)).toEqual([false, true]);
+    expect(useSites.getState().requests).toBe(1);
+    expect(usePanelsStore.getState().open).toEqual([]);
+  });
+
+  it("two conversations at work share it: neither takes the other's page away", () => {
+    session.streamingByKey = { "claude:s1": true, "claude:s2": true };
+    ask("open_page", { url: "https://example.com/one" });
+    ask("open_page", { url: "https://example.com/two" });
+    ask("open_page", { url: "https://example.com/two" });
+    expect(pages()).toEqual(["https://example.com/one", "https://example.com/two"]);
+    expect(tabs().active).toBe(tabs().list[0].id);
+    expect(useSites.getState().requests).toBe(0);
+  });
+
+  it("another conversation neither opens the closed panel nor reloads the page being looked at", () => {
+    ask("open_page", { url: "https://example.com/" });
+    session.streamingByKey = { "claude:s2": true };
+    expect(() => ask("show_panel", { panel: "browser" })).toThrow("was not opened");
+    expect(usePanelsStore.getState().open).toEqual([]);
+    const { loads } = tabs().list[0];
+    useSites.setState({ shown: "/w" });
+    expect(() => ask("reload_page")).toThrow("was not reloaded");
+    expect(tabs().list[0].loads).toBe(loads);
+    useSites.setState({ shown: null });
+    ask("reload_page");
+    expect(tabs().list[0].loads).toBe(loads + 1);
     expect(usePanelsStore.getState().open).toEqual([]);
   });
 
   it("does not move the user from another project: the tab waits in its own", () => {
-    expect(ask("open_page", { url: "https://example.com/" }, "/other")).toContain("another conversation");
-    expect(pages("claude:o")).toEqual(["https://example.com/"]);
+    expect(ask("open_page", { url: "https://example.com/" }, "/other")).toContain("nothing on screen changed");
+    expect(pages("/other")).toEqual(["https://example.com/"]);
     expect(pages()).toEqual([]);
     expect(useSites.getState().requests).toBe(0);
     expect(() => ask("open_page", { url: "file:///x" }, "/other")).toThrow("only https pages");
@@ -114,7 +142,7 @@ it("opens the panels by name, but never the terminal", () => {
 it("reloads the page on screen", () => {
   expect(() => ask("reload_page")).toThrow("No page is open");
   ask("open_page", { url: "http://localhost:5173/" });
-  const loads = () => tabsOf(useSites.getState(), "claude:s1").list[0].loads;
+  const loads = () => tabs().list[0].loads;
   const before = loads();
   ask("reload_page");
   expect(loads()).toBe(before + 1);

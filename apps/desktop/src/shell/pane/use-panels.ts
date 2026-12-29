@@ -30,17 +30,17 @@ interface PanelsStore {
   hide: (id: PaneId) => void;
   toggle: (id: PaneId) => void;
   raise: (id: PaneId) => void;
-  /** The Browser as the chat on screen has it. */
+  /** The Browser as the project on screen has it. */
   followSite: (open: boolean) => void;
   move: (id: PaneId, at: { x: number; y: number }) => void;
   /** `save` at the end of a pull, not at every step of it. */
   keep: (id: PaneId, kept: Kept, save?: boolean) => void;
 }
 
-/** Each chat has its own Browser, open or not; the other panels are the window's. */
+/** Each project has its own Browser, open or not; the other panels are the window's. */
 function tellSite(open: boolean) {
-  const { chat, setOpen } = useSites.getState();
-  if (chat !== null) setOpen(chat, open);
+  const { project, setOpen } = useSites.getState();
+  if (project !== null) setOpen(project, open);
 }
 
 /** The top-right panels: each opens under its button and stays until it is
@@ -121,18 +121,16 @@ function useSettled<T>(value: T): T {
   return settled;
 }
 
-/** Opens and closes the Browser as each chat left it: the one with the focus,
- *  with several on screen. Returns the chat it now belongs to. */
-export function useBrowserOfChat(active: string | null): string | null {
-  const settled = useSettled(active);
-  // A new chat that got its id is the same one: it does not wait.
-  const chat = useSites((s) => (settled !== null && settled !== active && s.chat === active ? active : settled));
-  const open = useSites((s) => chat !== null && s.byChat[chat]?.open === true);
+/** Opens and closes the Browser as each project left it: the one with the
+ *  focus, with several on screen. Returns the project it now belongs to. */
+export function useBrowserOfProject(active: string | null): string | null {
+  const project = useSettled(active);
+  const open = useSites((s) => project !== null && s.byProject[project]?.open === true);
   useLayoutEffect(() => {
-    useSites.setState({ chat });
+    useSites.setState({ project });
     usePanelsStore.getState().followSite(open);
-  }, [chat, open]);
-  return chat;
+  }, [project, open]);
+  return project;
 }
 
 /** The panels for the window: which are open and what opens them. The actions
