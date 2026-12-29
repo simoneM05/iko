@@ -240,6 +240,21 @@ async fn trusts_only_its_own_folder_and_denies_every_other_request() {
     let other = fake(SIGNED_IN, &dialog("/home/someone/project"));
     assert_eq!(other.publish().await, Err(PublishError::PermissionDenied));
     other.assert_clean();
+    // The wording since Claude Code 2.1.358.
+    let reworded = |folder: &str| {
+        format!(
+            "printf 'Permission Required: Trust this folder?\\r\\n> %s\\r\\nFiles here can run code without asking.\\r\\ny. Yes, I trust this folder\\r\\nn. No, exit\\r\\nEnter y/n: ' {folder}\n\
+             read answer; [ \"$answer\" = y ] || exit 3\n{}",
+            success()
+        )
+    };
+    let ours = fake(SIGNED_IN, &reworded("\"$(pwd)\""));
+    assert_eq!(ours.publish().await.unwrap().url, SHOWN);
+    for other in [reworded("/home/someone/project"), reworded("\"$(pwd)/..\""), reworded("x").replace("Trust this folder?", "Run setup?")] {
+        let other = fake(SIGNED_IN, &other);
+        assert_eq!(other.publish().await, Err(PublishError::PermissionDenied));
+        other.assert_clean();
+    }
     let tool = fake(SIGNED_IN, &ask("Publishing"));
     assert_eq!(tool.publish().await, Err(PublishError::PermissionDenied));
     tool.assert_clean();

@@ -328,14 +328,14 @@ fn pending_dialog(text: &str, staged: &Staged, on_hold: bool) -> Option<Dialog> 
     });
     let (start, _) = start.filter(|(_, line)| line.trim_start().starts_with(MARK)).last()?;
     let dialog = text.get(start..)?;
-    if dialog.contains("Accessing workspace") {
+    // Complete once it asks for the answer: judged only then.
+    if dialog.contains("Enter y/n") {
+        let title = dialog.lines().next().unwrap_or_default();
+        // The second wording came with Claude Code 2.1.358.
+        let about_trust = ["Accessing workspace", "Trust this folder"].iter().any(|known| title.contains(known));
         let folder = staged.dir.to_string_lossy();
-        // Wait for the whole dialog before judging it.
-        if !dialog.contains("Enter y/n") {
-            return None;
-        }
-        let ours = dialog.lines().any(|line| line.trim() == folder);
-        return Some(if ours { Dialog::TrustStaging } else { Dialog::Other });
+        let ours = dialog.lines().map(str::trim).any(|line| line.strip_prefix("> ").unwrap_or(line) == folder);
+        return Some(if about_trust && ours { Dialog::TrustStaging } else { Dialog::Other });
     }
     if !dialog.contains("Select with numbers") {
         return None;
