@@ -32,6 +32,49 @@ export function changelogEntryFor(version: string): ChangelogEntry | undefined {
 
 export const CHANGELOG_DATA: ChangelogEntry[] = [
   {
+    version: "0.7.18",
+    date: "2026-12-29",
+    content: {
+      en: `# Claude Code puts its pages online by itself
+
+When Claude Code finishes a page, it publishes it on your claude.ai and gives you the link.
+
+## Pages go online by themselves
+
+You no longer have to press Publish: that button is gone from the menu of a page. Claude Code publishes each page once it is finished, and again after a change, at the same link. Only you see it until you share it; if you already did, the people you shared it with see the new version.
+
+To keep a page on this computer, tell Claude so. If your chat asks before each action, it asks before this one too. CodeBuddy, Codex and OMP publish when you ask them to.
+
+It needs "Let agents open things in Iko", in Settings › General › Agents at work. If you turned it on before, this comes with it. It uses a little of your Claude plan.
+
+## Links open inside Iko
+
+Click a link, in a chat, a file, Git or an issue, and it opens in Iko's Browser. Ctrl+click opens it in your own browser, also from inside a page of the web. A middle click on a page opens a new tab.
+
+Links the Browser cannot show, such as \`http:\` and \`mailto:\`, and those in Settings open in your own browser as before. A site that needs you signed in asks once in Iko's Browser.
+
+## Put projects and chats in your order
+
+Drag a project or a chat up or down in the sidebar, or press Alt+Up and Alt+Down on it. Pinned ones stay first, and new chats start on top. Right-click a project to sort by date again. Dragging a chat to the tabs still opens it there.
+
+Chats with a color are now indented like the others.
+
+## The first page opens sooner
+
+The Browser gets ready while its empty tab is in front, so the first page takes about half the time to appear. A thin line shows how much of a page has loaded.
+
+## Improvements
+
+- **Start:** Iko loads about a tenth less code when it opens.
+- **Browser cache:** Settings › General has a button that empties it. Your sign-ins stay.
+
+## Fixes
+
+- **Publishing two pages at once:** the second one waits for its turn, and you can stop it while it waits.
+- **Publishing from a chat:** agents said they could not publish a page. Now they can, in older conversations too.`,
+    },
+  },
+  {
     version: "0.7.17",
     date: "2026-12-29",
     content: {
