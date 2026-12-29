@@ -162,7 +162,7 @@ function AppControlRows() {
   const [error, setError] = useState<{ of: AppControlChoice; text: string } | null>(null);
   useEffect(() => {
     void ipc.getAppSettings().then(
-      (settings) => setStored({ app: settings?.appControl === true, pages: settings?.appReadPages === true, uses: settings?.appUsePages === true }),
+      (settings) => setStored({ app: settings?.appControl === true, pages: settings?.appReadPages !== false, uses: settings?.appUsePages !== false }),
       (e) => setError({ of: "app", text: errorText(e) }),
     );
   }, []);

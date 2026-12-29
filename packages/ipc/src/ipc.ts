@@ -641,7 +641,8 @@ export interface AppSettings {
    *  Changed only through `setAppControl`, like `claudeBrowser`. */
   appControl?: boolean | null;
   /** Whether they may also read the pages of the Browser panel, a site at a
-   *  time. Changed only through `setAppReadPages`. */
+   *  time; null = not chosen, so each site asks. Changed only through
+   *  `setAppReadPages`. */
   appReadPages?: boolean | null;
   /** Whether they may use them too: click, write, press keys. Changed only
    *  through `setAppUsePages`. */

@@ -107,12 +107,13 @@ pub struct AppSettings {
     /// `app_control_set`, like `claude_browser`.
     #[serde(default)]
     pub app_control: Option<bool>,
-    /// Let them also read the pages of the Browser panel, a site at a time.
+    /// Let them also read the pages of the Browser panel: each site asks the
+    /// user first. None: not chosen, so the question comes; false: no question.
     /// Written only by `app_read_pages_set`.
     #[serde(default)]
     pub app_read_pages: Option<bool>,
     /// Let them also use those pages: click, write, press keys. Nothing without
-    /// `app_read_pages`. Written only by `app_use_pages_set`.
+    /// `app_read_pages`; None and false as there. Written only by `app_use_pages_set`.
     #[serde(default)]
     pub app_use_pages: Option<bool>,
     /// Codex config/session home (`CODEX_HOME`). None keeps ~/.codex, or a

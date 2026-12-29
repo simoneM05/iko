@@ -7,6 +7,7 @@
 //! not begin with a call that has the secret (a browser speaks HTTP) is closed
 //! without an answer.
 
+use crate::settings::AppSettings;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -33,10 +34,21 @@ fn is_on() -> bool {
     crate::settings::read_settings().is_ok_and(|settings| settings.app_control == Some(true))
 }
 
-/// Reading a page is a choice of its own: whoever turned the tools on before
-/// there was any does not get it with them.
-fn reads_pages() -> bool {
-    crate::settings::read_settings().is_ok_and(|settings| settings.app_read_pages == Some(true))
+/// Reading a page needs the user's yes for its site, asked in the Browser panel
+/// (`readers.ts`). Who never chose gets that question; who turned the reading
+/// off gets none.
+fn reads_pages(settings: &AppSettings) -> bool {
+    settings.app_control == Some(true) && settings.app_read_pages != Some(false)
+}
+
+/// Using it too (click, write, press keys): only with the reading on, and with
+/// a yes of its own for the site.
+fn uses_pages(settings: &AppSettings) -> bool {
+    reads_pages(settings) && settings.app_use_pages != Some(false)
+}
+
+fn may(allows: fn(&AppSettings) -> bool) -> bool {
+    crate::settings::read_settings().is_ok_and(|settings| allows(&settings))
 }
 
 /// The user's choice, from the question at the first start or from Settings.
@@ -59,13 +71,7 @@ pub fn app_read_pages_set(app: tauri::AppHandle, on: bool) -> Result<(), String>
     Ok(())
 }
 
-/// Whether they may use them too: click, write, press keys. Only with the
-/// reading on, a site at a time, with a yes of its own.
-fn uses_pages() -> bool {
-    crate::settings::read_settings().is_ok_and(|settings| settings.app_read_pages == Some(true) && settings.app_use_pages == Some(true))
-}
-
-/// Desktop only, like `app_control_set`.
+/// Whether they may use them too. Desktop only, like `app_control_set`.
 #[tauri::command(async)]
 pub fn app_use_pages_set(app: tauri::AppHandle, on: bool) -> Result<(), String> {
     save(|settings| settings.app_use_pages = Some(on))?;
@@ -73,7 +79,7 @@ pub fn app_use_pages_set(app: tauri::AppHandle, on: bool) -> Result<(), String> 
     Ok(())
 }
 
-fn save(change: impl FnOnce(&mut crate::settings::AppSettings)) -> Result<(), String> {
+fn save(change: impl FnOnce(&mut AppSettings)) -> Result<(), String> {
     let _guard = crate::settings::settings_write_lock();
     let mut settings = crate::settings::read_settings()?;
     change(&mut settings);
@@ -197,12 +203,12 @@ async fn run(app: &tauri::AppHandle, call: Call, gone: oneshot::Receiver<()>) ->
             args["message"] = call.args["message"].clone();
         }
         "reload_page" | "status" => {}
-        "read_page" | "page_image" if !reads_pages() => {
-            return Err("The user has not turned this on. If it would help, tell them where: Settings, General, Agents at work, \"Let agents read pages\".".into());
+        "read_page" | "page_image" if !may(reads_pages) => {
+            return Err("The user turned this off. If it would help, tell them where: Settings, General, Agents at work, \"Let agents read pages\".".into());
         }
         "read_page" | "page_image" => {}
-        "use_page" if !uses_pages() => {
-            return Err("The user has not turned this on. If it would help, tell them where: Settings, General, Agents at work, \"Let agents use pages\".".into());
+        "use_page" if !may(uses_pages) => {
+            return Err("The user turned this off. If it would help, tell them where: Settings, General, Agents at work, \"Let agents use pages\".".into());
         }
         // The window shows what is being done, so it is told: never the text.
         "use_page" => args["action"] = call.args["action"].clone(),
@@ -340,6 +346,29 @@ fn open_file_of(db: &crate::db::Db, workspace: &Path, written: &str) -> Result<(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Refused without a word on screen, an agent looked broken: a site is asked
+    /// for unless the user turned the reading off.
+    #[test]
+    fn pages_are_a_question_until_the_user_turns_them_off() {
+        let settings = |app, read, using| {
+            let mut all = AppSettings::default();
+            (all.app_control, all.app_read_pages, all.app_use_pages) = (app, read, using);
+            all
+        };
+        for (app, read, using, reads, uses) in [
+            (Some(true), None, None, true, true),
+            (Some(true), Some(true), None, true, true),
+            (Some(true), Some(true), Some(false), true, false),
+            (Some(true), Some(false), None, false, false),
+            (Some(true), Some(false), Some(true), false, false),
+            (None, None, None, false, false),
+            (Some(false), Some(true), Some(true), false, false),
+        ] {
+            let all = settings(app, read, using);
+            assert_eq!((reads_pages(&all), uses_pages(&all)), (reads, uses), "{app:?} {read:?} {using:?}");
+        }
+    }
 
     async fn exchange(sent: &str) -> (String, bool) {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

@@ -279,38 +279,37 @@ describe("agents opening things in Iko", () => {
     expect(row("appControl")!.textContent).toContain("disk full");
   });
 
-  it("lets them read pages only with the first one on, and by a choice of its own", async () => {
+  it("asks site by site until the user turns the pages off", async () => {
     await render(<AgentsWorkSection />);
     expect(toggle("appReadPages").hasAttribute("disabled")).toBe(true);
-    await click(toggle("appControl"));
-    expect(toggle("appReadPages").hasAttribute("disabled")).toBe(false);
     expect(toggle("appReadPages").getAttribute("aria-checked")).toBe("false");
-    await click(toggle("appReadPages"));
-    expect(mocks.setAppReadPages).toHaveBeenLastCalledWith(true);
-    expect(toggle("appReadPages").getAttribute("aria-checked")).toBe("true");
-  });
-
-  it("lets them use pages only where they read them, and by a choice of its own", async () => {
-    await render(<AgentsWorkSection />);
     await click(toggle("appControl"));
-    expect(toggle("appUsePages").hasAttribute("disabled")).toBe(true);
-    await click(toggle("appReadPages"));
-    expect(toggle("appUsePages").getAttribute("aria-checked")).toBe("false");
-    await click(toggle("appUsePages"));
-    expect(mocks.setAppUsePages).toHaveBeenLastCalledWith(true);
-    expect(toggle("appUsePages").getAttribute("aria-checked")).toBe("true");
+    for (const anchor of ["appReadPages", "appUsePages"]) {
+      expect(toggle(anchor).hasAttribute("disabled")).toBe(false);
+      expect(toggle(anchor).getAttribute("aria-checked")).toBe("true");
+    }
     useReaders.getState().answerUse("/ws", "https://example.com", true);
     await click(toggle("appUsePages"));
+    expect(mocks.setAppUsePages).toHaveBeenLastCalledWith(false);
     expect(useReaders.getState().uses).toEqual({});
     expect(useReaders.getState().byProject).not.toEqual({});
     await click(toggle("appReadPages"));
+    expect(mocks.setAppReadPages).toHaveBeenLastCalledWith(false);
     expect(toggle("appUsePages").hasAttribute("disabled")).toBe(true);
+  });
+
+  it("keeps them off for who turned them off", async () => {
+    stored = { ...stored, appControl: true, appReadPages: false, appUsePages: false };
+    await render(<AgentsWorkSection />);
+    expect(toggle("appReadPages").getAttribute("aria-checked")).toBe("false");
+    await click(toggle("appReadPages"));
+    expect(mocks.setAppReadPages).toHaveBeenLastCalledWith(true);
+    expect(toggle("appUsePages").getAttribute("aria-checked")).toBe("false");
   });
 
   it("forgets the sites the user answered for when they are turned off", async () => {
     await render(<AgentsWorkSection />);
     await click(toggle("appControl"));
-    await click(toggle("appReadPages"));
     useReaders.getState().answer("/ws", "https://example.com", true);
     mocks.setAppReadPages.mockRejectedValueOnce("disk full");
     await click(toggle("appReadPages"));
