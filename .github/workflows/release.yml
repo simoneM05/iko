@@ -570,14 +570,14 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           pattern: "{appimage,deb,rpm,pacman}-x86_64"
-          path: packages
+          path: built
           merge-multiple: true
 
       - name: Install and open Iko
         env:
           IMAGE: ${{ matrix.image }}
           PACKAGE: ${{ matrix.package }}
-        run: bash scripts/release/test-install.sh "$IMAGE" "$PACKAGE" packages
+        run: bash scripts/release/test-install.sh "$IMAGE" "$PACKAGE" built
 
   build_windows:
     name: windows (x64)
