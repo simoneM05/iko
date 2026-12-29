@@ -142,7 +142,7 @@ async fn run(
     assert_eq!(ready.await, Ok(true));
     let stopped = AtomicBool::new(false);
     let asked = request(Some("ses_1"), model);
-    let turn = compact(&asked, &handle, "/tmp", "ses_1", &mut events, &stopped);
+    let turn = compact(&asked, &handle, "/tmp", "ses_1", &mut events, &stopped, COMPACT_TIMEOUT);
     // The stop comes once the server has the request, as when someone presses it.
     let stop = async {
         if killed {
@@ -245,6 +245,57 @@ async fn a_stop_interrupts_the_summary() {
     let (result, seen) = run(ApiFlavor::V1, held, Some("a/b"), true).await;
     assert_eq!(result, Ok(()));
     assert!(seen.iter().any(|(path, _)| path == "POST /session/ses_1/abort"), "{seen:?}");
+}
+
+/// Nobody answers: the wait ends, and the server is told to stop as well.
+#[tokio::test]
+async fn a_summary_that_never_ends_is_interrupted() {
+    for (api, stop) in [
+        (ApiFlavor::V1, "POST /session/ses_1/abort"),
+        (ApiFlavor::V2, "POST /api/session/ses_1/interrupt"),
+    ] {
+        // v2 answers at once and then says nothing more.
+        let hold = api == ApiFlavor::V1;
+        let (mut handle, requests, task, _) = serve(Script { hold, ..script(vec![]) }).await;
+        handle.api = api;
+        let (mut events, ready) = spawn_event_stream(&handle, "/tmp", "ses_1".to_string());
+        assert_eq!(ready.await, Ok(true));
+        let result = compact(
+            &request(Some("ses_1"), Some("a/b")),
+            &handle,
+            "/tmp",
+            "ses_1",
+            &mut events,
+            &AtomicBool::new(false),
+            Duration::from_millis(300),
+        )
+        .await;
+        task.abort();
+        assert!(result.unwrap_err().contains("did not sum"));
+        let seen = requests.lock().unwrap().clone();
+        assert!(seen.iter().any(|(path, _)| path == stop), "{seen:?}");
+    }
+}
+
+/// The idle of the turn before says nothing about this compaction.
+#[tokio::test]
+async fn frames_from_before_the_request_do_not_end_it() {
+    let (mut handle, _, task, _) = serve(script(vec![])).await;
+    handle.api = ApiFlavor::V2;
+    let (_stream, ready) = spawn_event_stream(&handle, "/tmp", "ses_1".to_string());
+    assert_eq!(ready.await, Ok(true));
+    let (frames, mut events) = mpsc::channel(4);
+    frames.send(v2("session.idle", json!({}))).await.unwrap();
+    let asked = request(Some("ses_1"), None);
+    let stopped = AtomicBool::new(false);
+    let turn = compact(&asked, &handle, "/tmp", "ses_1", &mut events, &stopped, COMPACT_TIMEOUT);
+    let end = async {
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        frames.send(v2("session.compaction.ended", json!({}))).await.unwrap();
+    };
+    let (result, ()) = tokio::join!(turn, end);
+    task.abort();
+    assert_eq!(result, Ok(()));
 }
 
 struct Collected(StdMutex<Vec<String>>);

@@ -63,6 +63,7 @@ export function useComposerActions({
     interrupt,
     startNewChat,
     compactContext,
+    showSessionError,
   } = useChatStore(
     useShallow((s) => ({
       setDraft: s.setDraft,
@@ -72,6 +73,7 @@ export function useComposerActions({
       interrupt: s.interrupt,
       startNewChat: s.startNewChat,
       compactContext: s.compactContext,
+      showSessionError: s.showSessionError,
     })),
   );
 
@@ -89,17 +91,23 @@ export function useComposerActions({
         else reopenSideQuestions(active);
         return;
       }
-      // In the queue it stays what it is: the store runs it in its turn.
-      const keep = attached ? null : matchCompact(value, active.workspacePath);
-      if (keep !== null && !streaming && sendAt === undefined) {
-        // Refused, it stays in the composer under the reason.
-        if (!compactRefusal(useChatStore.getState().engines, active, keep)) {
+      const keep = matchCompact(value, active.workspacePath);
+      if (keep !== null) {
+        const later = streaming || sendAt !== undefined;
+        const refusal = compactRefusal(useChatStore.getState().engines, active, keep, { attached, later });
+        if (refusal) {
+          // It stays in the composer, under the reason.
+          showSessionError(sessionKey, t(refusal));
+          return;
+        }
+        // In the queue it stays what it is: the store runs it in its turn.
+        if (!later) {
           recordPrompt(value);
           setDraft(sessionKey, "");
           forgetCitedChats(sessionKey);
+          void compactContext(sessionKey, { keep });
+          return;
         }
-        void compactContext(sessionKey, { keep });
-        return;
       }
       const appCommand =
         attached || sendAt !== undefined
@@ -137,7 +145,7 @@ export function useComposerActions({
       }
       void send(message, images, undefined, active);
     },
-    [active, images, texts, refs, t, streaming, sessionKey, setDraft, clearImages, send, queueMessage, startNewChat, compactContext, model, provider],
+    [active, images, texts, refs, t, streaming, sessionKey, setDraft, clearImages, send, queueMessage, startNewChat, compactContext, showSessionError, model, provider],
   );
 
   // The file tree "+" pendingMention is a global signal: in split view only

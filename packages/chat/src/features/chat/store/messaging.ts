@@ -31,8 +31,7 @@ import {
 import { mergeUsage, parseUsage } from "../usage";
 import { moveComposerState } from "./attachments";
 import { compactCommand, isCompactCommandRow } from "../internal-rows";
-import { compactRefusal } from "../compaction";
-import { matchCompact } from "../../../components/application/ai-chat/app-commands";
+import { compactRefusal, compactRequest, type CompactRefusal } from "../compaction";
 import { useArtifacts } from "../artifact-panel/store";
 import { getContextOff } from "../context-off";
 import { compactAtOf } from "../auto-compact-context";
@@ -650,6 +649,18 @@ export function createMessagingActions(
     return id;
   };
 
+  const refusalOf = (tab: ActiveSession, item: QueuedMessage, later = false) => {
+    const asked = compactRequest(item.text, item.images, tab.workspacePath);
+    return asked && compactRefusal(get().engines, tab, asked.keep, { attached: asked.attached, later });
+  };
+
+  /** The row stays, with the reason: what was typed is not lost. */
+  function refuseQueued(key: string, id: string, refused: CompactRefusal) {
+    patchQueue(key, (queue) => queue.map((entry) =>
+      (entry.id === id ? { ...entry, refused, waits: undefined, sendAt: undefined } : entry)));
+    patchSession(set, key, { error: i18n.t(refused) });
+  }
+
   /** Send one queued message now, whoever else is working. False when it is
    *  gone, its chat is busy or its tab closed. */
   function sendQueued(key: string, id: string): boolean {
@@ -658,6 +669,13 @@ export function createMessagingActions(
     const item = session?.queue.find((entry) => entry.id === id);
     const tab = s.openTabs.find((t) => sessionKey(t.engine, t.sessionId, t.workspacePath) === key);
     if (!session || session.streaming || !item || item.editing !== undefined || !tab) return false;
+    const refusal = refusalOf(tab, item);
+    if (refusal) {
+      refuseQueued(key, id, refusal);
+      // Those behind do not wait for it.
+      queueMicrotask(() => drainIfIdle(key));
+      return true;
+    }
     patchQueue(key, (queue) => queue.filter((entry) => entry !== item));
     void start(tab, item.text, item.images);
     return true;
@@ -665,9 +683,9 @@ export function createMessagingActions(
 
   /** Ask the engine to sum the chat up; false when it cannot, and the chat
    *  says why. */
-  async function sendCompaction(tab: ActiveSession, trigger: "manual" | "threshold", keep?: string): Promise<boolean> {
+  async function sendCompaction(tab: ActiveSession, trigger: "manual" | "threshold", keep?: string, attached = false): Promise<boolean> {
     const key = sessionKey(tab.engine, tab.sessionId, tab.workspacePath);
-    const refusal = compactRefusal(get().engines, tab, keep);
+    const refusal = compactRefusal(get().engines, tab, keep, { attached });
     if (refusal) {
       patchSession(set, key, { error: i18n.t(refusal) });
       return false;
@@ -692,9 +710,9 @@ export function createMessagingActions(
     const key = sessionKey(tab.engine, tab.sessionId, tab.workspacePath);
     launching.add(key);
     try {
-      const keep = images.length === 0 ? matchCompact(prompt, tab.workspacePath) : null;
-      if (keep === null) await sendPrompt(tab, prompt, images);
-      else await sendCompaction(tab, "manual", keep);
+      const asked = compactRequest(prompt, images, tab.workspacePath);
+      if (asked) await sendCompaction(tab, "manual", asked.keep, asked.attached);
+      else await sendPrompt(tab, prompt, images);
     } finally {
       if (launching.delete(key)) {
         // It never became a turn: nothing else will look at the queue.
@@ -1218,7 +1236,7 @@ export function createMessagingActions(
       if (!key) return;
       patchQueue(key, (queue) => queue.flatMap((item) => {
         if (item.id !== id) return [item];
-        return text.trim() || item.images.length > 0 ? [{ ...item, text, editing: undefined }] : [];
+        return text.trim() || item.images.length > 0 ? [{ ...item, text, editing: undefined, refused: undefined }] : [];
       }));
       drainIfIdle(key);
     },
@@ -1253,6 +1271,13 @@ export function createMessagingActions(
       const item = session?.queue.find((entry) => entry.id === id);
       if (!item || !session) return;
       const running = session.streaming;
+      const tab = get().openTabs.find((t) => sessionKey(t.engine, t.sessionId, t.workspacePath) === targetKey);
+      const refusal = tab && refusalOf(tab, item, running);
+      if (refusal) {
+        // Not worth stopping a turn for.
+        refuseQueued(targetKey, id, refusal);
+        return;
+      }
       set((s) => {
         const prev = s.bySession[targetKey] ?? EMPTY_SESSION;
         return {
@@ -1260,7 +1285,7 @@ export function createMessagingActions(
             ...s.bySession,
             [targetKey]: {
               ...prev,
-              queue: [{ ...item, sendAt: undefined, waits: undefined }, ...prev.queue.filter((entry) => entry.id !== id)],
+              queue: [{ ...item, sendAt: undefined, waits: undefined, refused: undefined }, ...prev.queue.filter((entry) => entry.id !== id)],
               interrupted: false,
             },
           },
@@ -1275,17 +1300,20 @@ export function createMessagingActions(
       const targetKey = resolveKey(key, get().active);
       const session = get().bySession[targetKey];
       // Not something to read while working: it needs a turn of its own.
-      const isCommand = (entry: QueuedMessage) => isCompactCommandRow({ role: "user", text: entry.text });
-      const item = id === undefined
-        ? session?.queue.find((entry) => !entry.steerId && entry.editing === undefined && entry.sendAt === undefined && !isCommand(entry))
-        : session?.queue.find((entry) => entry.id === id);
       const tab = get().openTabs.find((t) => sessionKey(t.engine, t.sessionId, t.workspacePath) === targetKey);
-      if (!session || !item || item.steerId || !tab) return true;
+      if (!session || !tab) return true;
+      const isCommand = (entry: QueuedMessage) => compactRequest(entry.text, entry.images, tab.workspacePath) !== null;
+      const item = id === undefined
+        ? session.queue.find((entry) => !entry.steerId && entry.editing === undefined && entry.sendAt === undefined && !isCommand(entry))
+        : session.queue.find((entry) => entry.id === id);
+      if (!item || item.steerId) return true;
       if (!session.streaming) {
         await get().sendQueuedNow(item.id, targetKey);
         return true;
       }
-      if (!canSteer(tab.engine) || isCommand(item)) return false;
+      if (!canSteer(tab.engine)) return false;
+      // Left in its place: "without stopping" must not stop the turn.
+      if (isCommand(item)) return true;
       const runId = [...runRouting].findLast(([, routed]) => routed === targetKey)?.[0];
       if (!runId) return true;
       const steerId = crypto.randomUUID();

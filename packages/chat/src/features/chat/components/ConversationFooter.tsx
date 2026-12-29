@@ -16,7 +16,7 @@ import type { ContextSegment } from "../../../components/application/ai-chat/con
 import type { Artifact, BranchInfo, ContextTarget, Message } from "@thock/ipc";
 import type { ActiveSession, QueuedMessage, QueueMoveDirection } from "../store";
 import { useChatStore } from "../store";
-import { canCompactChats } from "../compaction";
+import { canCompactChats, compactRequest } from "../compaction";
 import { ContextMapDialog } from "../context-map/ContextMapDialog";
 import { showNewChat } from "../new-chat-cue";
 import { canSteer, STEER_KEYS } from "../steer";
@@ -372,6 +372,15 @@ function FooterStatusBar({
     attemptedAtPct: number | null;
   }>({ sessionKey: "", attemptedAtPct: null });
 
+  // Whoever asked for it (the queue too), a compaction is the attempt at this
+  // level: what is used is read again only a moment after it ends, and until
+  // then the old figure must not start another one.
+  const summingUp = useChatStore((s) => Boolean(s.bySession[sessionKeyValue]?.compaction));
+  useEffect(() => {
+    if (!summingUp || usage?.pct === undefined) return;
+    autoCompactLatch.current = { sessionKey: sessionKeyValue, attemptedAtPct: usage.pct };
+  }, [summingUp, sessionKeyValue, usage?.pct]);
+
   const compactSession = useCallback(
     async (trigger: "manual" | "threshold", keep?: string) => {
       const key = sessionKeyValue;
@@ -680,6 +689,7 @@ export function ConversationFooter({
               onRewrite={onRewriteQueued}
               onMove={onMoveQueued}
               onSendNow={onSendQueuedNow}
+              needsOwnTurn={(item) => compactRequest(item.text, item.images, active?.workspacePath ?? null) !== null}
               steerKeys={streaming && active && canSteer(active.engine) ? STEER_KEYS : undefined}
             />
             {pendingPlan ? (

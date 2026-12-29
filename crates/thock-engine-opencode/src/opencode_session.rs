@@ -190,7 +190,7 @@ async fn turn_inner(
         );
     }
     if req.is_compaction() {
-        return compact(req, &server, &directory, &session_id, &mut events, killed).await;
+        return compact(req, &server, &directory, &session_id, &mut events, killed, COMPACT_TIMEOUT).await;
     }
     prompt(&server, &directory, &session_id, req).await?;
 
@@ -237,6 +237,7 @@ async fn compact(
     session_id: &str,
     events: &mut mpsc::Receiver<Value>,
     killed: &AtomicBool,
+    limit: Duration,
 ) -> Result<(), String> {
     let (path, body) = match server.api {
         ApiFlavor::V1 => {
@@ -248,7 +249,12 @@ async fn compact(
         }
         ApiFlavor::V2 => (format!("/api/session/{session_id}/compact"), json!({})),
     };
-    let request = server.post_within(&path, directory, Some(body), COMPACT_TIMEOUT);
+    // What the stream said before the request is about the turn before: its
+    // idle must not pass for the end of this one.
+    while events.try_recv().is_ok() {}
+    let deadline = tokio::time::Instant::now() + limit;
+    // The deadline below settles first, and also stops the server.
+    let request = server.post_within(&path, directory, Some(body), limit + COMPACT_SETTLE);
     tokio::pin!(request);
     let mut kill_poll = tokio::time::interval(KILL_POLL);
     kill_poll.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -275,6 +281,13 @@ async fn compact(
                 },
                 None => listening = false,
             },
+            _ = tokio::time::sleep_until(deadline) => {
+                let _ = interrupt_session(server, directory, session_id).await;
+                return Err(format!(
+                    "opencode did not sum the conversation up within {} minutes",
+                    limit.as_secs() / 60
+                ));
+            }
             _ = kill_poll.tick() => {
                 if killed.load(Ordering::SeqCst) {
                     let _ = interrupt_session(server, directory, session_id).await;

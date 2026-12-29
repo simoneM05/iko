@@ -6,6 +6,8 @@ import { useChatStore } from "@thock/chat/features/chat/store";
 import { handleEngineEvents, type EngineEventDeps } from "@thock/chat/features/chat/store/engine-events";
 import { sessionKey } from "@thock/chat/features/chat/store/persistence";
 import { EMPTY_SESSION } from "@thock/chat/features/chat/store/stream";
+import { compactRequest } from "@thock/chat/features/chat/compaction";
+import { composePrompt } from "@thock/chat/features/chat/attachment-refs";
 import { useSlashCommandStore } from "./slash-commands";
 
 vi.mock("@thock/ipc", () => ({
@@ -18,6 +20,7 @@ vi.mock("@thock/ipc", () => ({
     updateAppSettings: vi.fn(async () => {}),
     rescanSessions: vi.fn(async () => {}),
     listSessionMessages: vi.fn(async () => []),
+    interruptSession: vi.fn(async () => true),
     refreshSessionUsage: vi.fn(async () => null),
   },
 }));
@@ -201,11 +204,68 @@ describe("compaction progress", () => {
     expect(ipc.sendMessage).not.toHaveBeenCalled();
   });
 
-  it("typed as a message, or sent from the queue, it is still a compaction", async () => {
+  it("typed as a message, it is still a compaction", async () => {
     const tab = chat();
     await useChatStore.getState().send("/compact the names", [], undefined, tab);
     expect(ipc.sendMessage).toHaveBeenCalledWith(expect.objectContaining({ prompt: "/compact the names", nativeCompact: true }));
     expect(useChatStore.getState().bySession[KEY].compaction).toMatchObject({ automatic: false, trigger: "manual" });
+  });
+
+  const sent = () => vi.mocked(ipc.sendMessage).mock.calls.map(([request]) => request as { prompt: string; nativeCompact?: boolean });
+  const row = (id: string, text: string, images: string[] = []) => ({ id, text, images, queuedAt: 1 });
+  const waiting = (key: string, queue: ReturnType<typeof row>[], streaming = false) =>
+    useChatStore.setState({
+      bySession: { [key]: { ...EMPTY_SESSION, streaming, queue } },
+      streamingByKey: streaming ? { [key]: true } : {},
+    });
+  const withFile = "/compact\n\n" + composePrompt("x", [{ kind: "file", id: "/tmp/a.txt", name: "a.txt", token: "@a.txt" }], []).split("\n\n").slice(1).join("\n\n");
+
+  it("sent from the queue, it is still a compaction", async () => {
+    chat();
+    waiting(KEY, [row("q-1", "/compact the names")]);
+    useChatStore.getState().resumeQueue(KEY);
+    await vi.waitFor(() => expect(sent()).toMatchObject([{ prompt: "/compact the names", nativeCompact: true }]));
+    expect(useChatStore.getState().bySession[KEY].queue).toEqual([]);
+  });
+
+  it("refused when its turn comes, it stays in the queue and the others go past", async () => {
+    chat();
+    useChatStore.setState({ engines: [engine("omp", { supportsCompact: false })] });
+    waiting(KEY, [row("q-1", "/compact the names"), row("q-2", "go on")]);
+    useChatStore.getState().resumeQueue(KEY);
+    await vi.waitFor(() => expect(sent()).toMatchObject([{ prompt: "go on" }]));
+    expect(useChatStore.getState().bySession[KEY].queue).toMatchObject([
+      { id: "q-1", text: "/compact the names", refused: "chat.compactUnsupported" },
+    ]);
+  });
+
+  it("changed after a refusal, it leaves", async () => {
+    chat();
+    waiting(KEY, [{ ...row("q-1", "/compact"), refused: "chat.compactUnsupported" } as never]);
+    useChatStore.getState().rewriteQueued("q-1", "go on");
+    await vi.waitFor(() => expect(sent()).toMatchObject([{ prompt: "go on" }]));
+  });
+
+  it("asked for now and refused, it stops nothing", async () => {
+    chat();
+    useChatStore.setState({ engines: [engine("omp", { supportsCompact: false })] });
+    waiting(KEY, [row("q-1", "/compact")], true);
+    await useChatStore.getState().sendQueuedNow("q-1", KEY);
+    expect(useChatStore.getState().bySession[KEY]).toMatchObject({
+      streaming: true, error: i18n.t("chat.compactUnsupported"), queue: [{ refused: "chat.compactUnsupported" }],
+    });
+    expect(ipc.interruptSession).not.toHaveBeenCalled();
+  });
+
+  it("never takes an attachment for what to keep", async () => {
+    const tab = chat();
+    expect(compactRequest(withFile, [], WS)).toEqual({ keep: "", attached: true });
+    for (const [text, images] of [[withFile, []], ["/compact", ["/tmp/a.png"]]] as [string, string[]][]) {
+      waiting(KEY, []);
+      await useChatStore.getState().send(text, images, undefined, tab);
+      expect(useChatStore.getState().bySession[KEY].error).toBe(i18n.t("chat.compactNoAttachments"));
+    }
+    expect(ipc.sendMessage).not.toHaveBeenCalled();
   });
 
   it("never enters the turn at work as a message", async () => {
@@ -216,7 +276,8 @@ describe("compaction progress", () => {
       bySession: { [key]: { ...EMPTY_SESSION, streaming: true, queue: [item] } },
       streamingByKey: { [key]: true },
     });
-    expect(await useChatStore.getState().steerQueued("q-1", key)).toBe(false);
+    // True: the caller stops the turn for what the engine cannot take.
+    expect(await useChatStore.getState().steerQueued("q-1", key)).toBe(true);
     expect(useChatStore.getState().bySession[key].queue).toEqual([item]);
     expect(tab.engine).toBe("claude");
   });

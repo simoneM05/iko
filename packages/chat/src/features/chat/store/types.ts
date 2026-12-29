@@ -234,6 +234,8 @@ export interface ChatStore {
   dismissActionError: () => void;
   /** Clear a session's turn/load error banner. */
   dismissSessionError: (key: string) => void;
+  /** Say in the chat why something asked for did not happen. */
+  showSessionError: (key: string, error: string) => void;
   loadEarlier: (key?: string) => Promise<void>;
   /** Refresh hidden delegation status deliveries from the latest history page. */
   refreshSubagentStatus: (key: string) => Promise<void>;
