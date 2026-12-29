@@ -25,7 +25,7 @@ export function SingleUseButton({ sessionKey, started }: { sessionKey: string; s
         <span className="whitespace-nowrap">{t(on && started ? "chat.singleUse.keep" : "chat.singleUse.label")}</span>
       </button>
       {on && !started && (
-        <span className="k-enter min-w-0 truncate text-[12.5px] leading-5 text-muted-foreground">{t("chat.singleUse.note")}</span>
+        <span title={t("chat.singleUse.note")} className="k-enter min-w-0 shrink-[999] truncate text-[12.5px] leading-5 text-muted-foreground">{t("chat.singleUse.note")}</span>
       )}
     </>
   );

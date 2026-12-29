@@ -101,3 +101,10 @@ export function splitPastedTexts(prompt: string): { text: string; texts: PastedT
   });
   return { text, texts };
 }
+
+/** A sent message as the index of all chats keeps it: everything but the
+ *  cited chats (`without_cited_chats` in thock-history). */
+export function indexedText(prompt: string): string {
+  if (!prompt.includes("<pasted_text id=")) return prompt;
+  return prompt.replace(BLOCK, (block, _id, _summary, session: string | undefined) => (session === undefined ? block : ""));
+}

@@ -34,7 +34,7 @@
   --k-glass-selected: rgb(255 255 255 / 0.12);
   --k-glass-line: rgb(255 255 255 / 0.1);
   --k-tray-bg: oklch(0.205 0 0);
-  --k-tray-shadow: 0 0 0 1px rgb(255 255 255 / 0.08), 0 10px 30px rgb(0 0 0 / 0.35);
+  --k-tray-shadow: 0 0 0 1px rgb(255 255 255 / 0.08), inset 0 1px 0 transparent, 0 10px 30px rgb(0 0 0 / 0.35);
   --k-tray-field: oklch(0.255 0 0);
   --k-tray-field-line: rgb(255 255 255 / 0.06);
   --k-tray-field-focus: rgb(255 255 255 / 0.18);
