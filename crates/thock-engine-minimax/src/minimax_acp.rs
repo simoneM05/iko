@@ -241,7 +241,7 @@ async fn attach_session(
         let load = acp
             .routed(
                 "session/load",
-                json!({ "cwd": cwd, "mcpServers": [], "sessionId": session_id }),
+                json!({ "cwd": cwd, "mcpServers": req.acp_servers(), "sessionId": session_id }),
                 SESSION_RESUME_TIMEOUT,
                 killed,
                 None,
@@ -262,7 +262,7 @@ async fn attach_session(
     let session_result = match loaded {
         Some(result) => result,
         None => {
-            let mut params = json!({ "cwd": cwd, "mcpServers": [] });
+            let mut params = json!({ "cwd": cwd, "mcpServers": req.acp_servers() });
             let additional = existing_dirs(&req.additional_dirs).await;
             if !additional.is_empty() {
                 params["additionalDirectories"] = json!(additional);

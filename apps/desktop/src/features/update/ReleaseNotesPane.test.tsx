@@ -69,6 +69,119 @@ describe("ReleaseNotesPane", () => {
     return [...container.querySelectorAll("span")].some((el) => el.textContent === label);
   }
 
+  function nav(label: string): HTMLElement | null {
+    return container.querySelector(`nav[aria-label="${i18n.t(label as never)}"]`);
+  }
+
+  const story = {
+    version: "8.8.8",
+    date: "2026-01-02",
+    content: {
+      en: [
+        "# Title", "Opening.",
+        "## First `story`", "![one](/release-notes/8.8.8/a.webp)", "It **does** v1.2 things. More of it.",
+        "## Second story", "Another sentence! And more.",
+        "## Fixes", "- **Area:** one.",
+      ].join("\n\n"),
+    },
+  };
+
+  /** jsdom has no layout: a view 500 tall, the parts 400 from each other,
+   *  starting at 300. */
+  function layout() {
+    const at = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const parts = [...container.querySelectorAll("[data-notes-section]")];
+      const index = parts.indexOf(this);
+      const scrolled = container.querySelector("[data-notes-view]")!.scrollTop;
+      return index < 0 ? new DOMRect(0, 0, 800, 500) : new DOMRect(0, 300 + index * 400 - scrolled, 800, 400);
+    });
+    const tall = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(1500);
+    const view = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(500);
+    return () => [at, tall, view].forEach((spy) => spy.mockRestore());
+  }
+
+  async function scrollTo(top: number) {
+    const view = container.querySelector("[data-notes-view]")!;
+    await act(async () => {
+      view.scrollTop = top;
+      view.dispatchEvent(new Event("scroll"));
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    });
+  }
+
+  async function withStory(run: () => Promise<void>) {
+    CHANGELOG_DATA.push(story);
+    useReleaseNotesTabStore.setState({ open: true, active: true, unreadVersion: story.version });
+    const restore = layout();
+    try {
+      await render();
+      await run();
+    } finally {
+      restore();
+      CHANGELOG_DATA.pop();
+    }
+  }
+
+  it("sums up the stories on top, each a way to its part", () => withStory(async () => {
+    const lines = [...nav("changelog.highlights")!.querySelectorAll("button")];
+    expect(lines.map((line) => line.querySelector("strong")!.textContent)).toEqual(["First story", "Second story"]);
+    expect(lines[0].textContent).toContain("It does v1.2 things.");
+    expect(lines[0].textContent).not.toContain("More of it");
+    expect(lines[1].textContent).toContain("Another sentence!");
+    await act(async () => lines[1].click());
+    expect(document.activeElement).toBe(container.querySelectorAll("[data-notes-section]")[1]);
+  }));
+
+  it("follows the reading: the part in front, the progress and the parts still to come", () => withStory(async () => {
+    const parts = [...container.querySelectorAll<HTMLElement>("[data-notes-section]")];
+    const waiting = () => parts.map((part) => part.hasAttribute("data-wait"));
+    const inFront = () => nav("changelog.contents")!.querySelector("[aria-current]")!.textContent;
+    const progress = () => container.querySelector<HTMLElement>("[data-notes-progress]")!.style.transform;
+    expect([...nav("changelog.contents")!.querySelectorAll("button")].map((b) => b.textContent)).toEqual([
+      "First story", "Second story", "Fixes",
+    ]);
+    // Only what is below the view waits.
+    expect(waiting()).toEqual([false, true, true]);
+    expect([inFront(), progress()]).toEqual(["First story", "scaleX(0)"]);
+
+    await scrollTo(600);
+    expect(waiting()).toEqual([false, false, true]);
+    expect([inFront(), progress()]).toEqual(["Second story", "scaleX(0.6)"]);
+
+    await scrollTo(1000);
+    expect(waiting()).toEqual([false, false, false]);
+    expect([inFront(), progress()]).toEqual(["Fixes", "scaleX(1)"]);
+
+    // Once in, a part stays.
+    await scrollTo(0);
+    expect(waiting()).toEqual([false, false, false]);
+  }));
+
+  it("keeps the chosen part in front until the reader scrolls by hand", () => withStory(async () => {
+    const buttons = [...nav("changelog.contents")!.querySelectorAll("button")];
+    const inFront = () => nav("changelog.contents")!.querySelector("[aria-current]")!.textContent;
+    await act(async () => buttons[1].click());
+    await scrollTo(1000);
+    expect(inFront()).toBe("Second story");
+    container.querySelector("article")!.dispatchEvent(new Event("wheel", { bubbles: true }));
+    await scrollTo(1000);
+    expect(inFront()).toBe("Fixes");
+  }));
+
+  it("goes on following after the language changes", () => withStory(async () => {
+    const entry = CHANGELOG_DATA.at(-1)!;
+    entry.content.it = `${entry.content.en.replace("## Second story", "## Seconda storia").replace("## Fixes", "## Terza storia\n\nAltro.\n\n## Fixes")}`;
+    const before = i18n.language;
+    try {
+      await act(async () => void (await i18n.changeLanguage("it")));
+      await scrollTo(1000);
+      expect(nav("changelog.contents")!.querySelector("[aria-current]")!.textContent).toBe("Fixes");
+    } finally {
+      delete entry.content.it;
+      await act(async () => void (await i18n.changeLanguage(before)));
+    }
+  }));
+
   it("shows the local version history when opened manually", async () => {
     await render();
 
@@ -76,15 +189,16 @@ describe("ReleaseNotesPane", () => {
     expect(container.textContent).toContain(newestMarker);
     // Opened manually (no upgrade announcement): no "New version" marker.
     expect(hasNewVersionPill()).toBe(false);
-    // No update entry point of any kind: the only buttons are the versions.
+    // No update entry point of any kind: the buttons choose a version or go
+    // to a part of these notes.
     expect([...container.querySelectorAll("button")].every((button) => button.closest("nav"))).toBe(true);
-    expect(container.querySelectorAll("button")).toHaveLength(CHANGELOG_DATA.length);
+    expect(nav("changelog.versions")!.querySelectorAll("button")).toHaveLength(CHANGELOG_DATA.length);
   });
 
   it("goes through the versions, and marks as new only the announced one", async () => {
     useReleaseNotesTabStore.setState({ open: true, active: true, unreadVersion: newest.version });
     await render();
-    const buttons = () => [...container.querySelectorAll<HTMLButtonElement>("nav button")];
+    const buttons = () => [...nav("changelog.versions")!.querySelectorAll("button")];
     const current = () => buttons().filter((button) => button.getAttribute("aria-current") === "true");
     expect(current()).toEqual([buttons()[0]]);
 
@@ -103,7 +217,7 @@ describe("ReleaseNotesPane", () => {
       await render();
       const written = entry.content.en;
       const changes = (written.match(/^ *- /gm) ?? []).length;
-      expect(container.querySelectorAll("article li"), entry.version).toHaveLength(changes);
+      expect([...container.querySelectorAll("article li")].filter((li) => !li.closest("nav")), entry.version).toHaveLength(changes);
       const headings = [...written.matchAll(/^## (.+)$/gm)].map((match) => match[1].replaceAll("`", "")).sort();
       if (headings.length) {
         expect([...container.querySelectorAll("h2")].map((el) => el.textContent).sort(), entry.version).toEqual(headings);

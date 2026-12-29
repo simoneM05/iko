@@ -7,6 +7,7 @@ import type { AiChatRepo } from "@thock/chat/components/application/ai-chat/ai-c
 import { ipc, type SessionMeta, type Workspace } from "@thock/ipc";
 import { useFilesStore } from "@thock/files/features/files/store";
 import { useGitStore } from "@thock/git/features/git/store";
+import { focusComposerWhenVisible } from "@thock/chat/features/chat/focus-composer";
 import { useChatStore } from "@thock/chat/features/chat/store";
 import { UNBOUND_DRAFT_KEY } from "@thock/chat/features/chat/store/persistence";
 import { EMPTY_SESSION } from "@thock/chat/features/chat/store/stream";
@@ -412,6 +413,19 @@ describe("session entry points switch back to the conversation center surface", 
       sidebar.handleThreadSelect("new:codex:/ws/a");
     });
     expectOnlyChatLeft();
+  });
+
+  it("clicking a chat puts the cursor in its composer, from another field too", async () => {
+    const field = document.createElement("input");
+    document.body.append(field);
+    field.focus();
+    vi.mocked(focusComposerWhenVisible).mockClear();
+    await act(async () => {
+      sidebar.handleThreadSelect("new:codex:/ws/a");
+    });
+    expect(document.activeElement).not.toBe(field);
+    expect(focusComposerWhenVisible).toHaveBeenCalledOnce();
+    field.remove();
   });
 });
 

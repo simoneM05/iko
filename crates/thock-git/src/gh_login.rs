@@ -1,16 +1,18 @@
 //! Tracker access through the GitHub CLI's own login: private repositories,
-//! organizations, relations between issues, and every edit.
+//! organizations, relations between issues, and every edit. The sidebar's panels
+//! read the user's pull requests and issues with it too.
 //!
 //! - Off until the desktop user agrees in a confirmation dialog that names the
 //!   command run and the only host the token goes to (AGENTS.md, rules on
 //!   other programs' credentials). The answer lives in
 //!   `<app home>/gh-login-consent.json`; the web bridge has no route to set it.
-//! - The token is asked from `gh auth token` each time the Tracker reads or edits
+//! - The token is asked from `gh auth token` each time one of them reads or edits
 //!   and is never stored, logged or returned to the frontend. An external
 //!   process is needed because `gh` keeps the token in the system keyring or in
 //!   its own config, and Thock must not open the keyring itself.
 //! - Nothing here runs on focus or a timer: only when the user opens, refreshes
-//!   or edits something in the Tracker.
+//!   or edits something in the Tracker, or opens or refreshes a sidebar panel (one
+//!   left open is read once when the app starts).
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;

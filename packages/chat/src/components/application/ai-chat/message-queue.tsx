@@ -79,7 +79,7 @@ export function MessageQueue({ queue, onRemove, onEdit, onRewrite, onMove, onSen
                 onEdit={onRewrite && onEdit}
                 actions={
                   <>
-                    {onEdit && onRewrite && (
+                    {onEdit && onRewrite && !readPrompt(item.text).from && (
                       <IconButton size="sm" icon="edit" label={t("chat.queueEdit")} onClick={() => onEdit(item.id, readPrompt(item.text).text)} />
                     )}
                     {onMove && queue.length > 1 && (
@@ -112,6 +112,7 @@ function Row({ item, position, actions, onEdit }: {
   const { t, i18n } = useTranslation();
   const sent = readPrompt(item.text);
   const text = withNames(sent.text, sentRefs(sent, item.images, attachmentLabels(t)));
+  const from = sent.from && t("chat.arrived.named.chat", { name: sent.from.name });
   const others = sent.texts.filter((pasted) => !pasted.chat).length + sent.files.length;
   const why = item.steerId
     ? t("chat.queueSteering")
@@ -136,6 +137,12 @@ function Row({ item, position, actions, onEdit }: {
           <Icon name="attach" size="inline" />
         </span>
       )}
+      {from && (
+        <span className="flex max-w-[40%] min-w-0 shrink-0 items-center gap-1 text-small text-fg-2">
+          <Icon name="conversation" size="inline" />
+          <span className="truncate">{from}</span>
+        </span>
+      )}
       <span className="min-w-0 flex-1 truncate">{preview(text)}</span>
       {why && (
         <span className="shrink-0 text-small text-fg-3" title={item.steerId ? t("chat.queueSteerHint") : item.refused ? t(item.refused) : item.sendAt !== undefined && !item.waits ? t("chat.sendAtHint") : undefined}>
@@ -148,7 +155,8 @@ function Row({ item, position, actions, onEdit }: {
   return (
     <div className="group/row flex h-8 items-center rounded-lg pr-1 transition-colors duration-(--k-dur-instant) hover:bg-(--k-tray-hover)">
       {/* Already handed over: it cannot be taken back, moved or changed. */}
-      {item.steerId || !onEdit ? (
+      {/* Nor are another agent's words changed: they would pass for its own. */}
+      {item.steerId || !onEdit || from ? (
         <span title={text} className={box}>{content}</span>
       ) : (
         <button

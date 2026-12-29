@@ -27,8 +27,8 @@ vi.mock("@/features/artifacts-panel/ArtifactsPanel", () => ({ ArtifactsPanel: st
 vi.mock("@/features/tasks/TasksGlass", () => ({ TasksGlass: stub("tasks", (fn, deps) => useEffect(fn, deps)) }));
 import { PanelHost } from "./PanelHost";
 import { PaneSwitches } from "./PaneSwitches";
-import { hasUnseen, useSites } from "@thock/workbench/features/site/store";
-import { useBrowserOfProject, usePanels, usePanelsStore, type Panels } from "./use-panels";
+import { browsedProject, hasUnseen, useSites } from "@thock/workbench/features/site/store";
+import { usePanels, usePanelsStore, type Panels } from "./use-panels";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let root: Root;
@@ -36,8 +36,8 @@ let host: HTMLDivElement;
 let panels: Panels;
 function Shell({ path }: { path: string | null }) {
   panels = usePanels();
-  const project = useBrowserOfProject(path);
-  const newPage = useSites((state) => hasUnseen(state, project));
+  const project = useSites((state) => browsedProject(state, path));
+  const newPage = useSites((state) => hasUnseen(state));
   return (
     <div className="k-root">
       <textarea aria-label="chat" />
@@ -223,50 +223,31 @@ it("without a project only the tasks are there", async () => {
   expect([panels.open, log]).toEqual([["tasks"], ["mount tasks"]]);
 });
 
-it("the Browser is open in the projects that opened it, the other panels in all of them", async () => {
+it("the Browser is the window's: another project neither closes it nor changes its page", async () => {
+  const project = () => region("site").querySelector("[data-project]")!.getAttribute("data-project");
   await render("/a");
+  await act(async () => void useSites.getState().open("5173", "/a"));
   await click(button("Browser"));
   await click(button("Files"));
   await render("/b");
-  expect(panels.open).toEqual(["files"]);
-  await render("/a");
   expect([...panels.open].sort()).toEqual(["files", "site"]);
-  // Closed in one, it stays as it is in the other.
-  await render("/b");
+  expect(project()).toBe("/a");
+  // Closed and opened from there, it is where it was left.
   await click(button("Browser"));
   await render("/a");
-  await click(button("Browser"));
   expect(panels.open).toEqual(["files"]);
   await render("/b");
-  expect(panels.open).toContain("site");
+  await click(button("Browser"));
+  expect(project()).toBe("/a");
   expect(log).toEqual(["mount site", "mount files"]);
 });
 
-it("a floating Browser comes back where it was left", async () => {
-  usePanelsStore.setState({ kept: {} });
+it("a Browser with no page is of the project on screen", async () => {
+  const project = () => region("site").querySelector("[data-project]")!.getAttribute("data-project");
   await render("/a");
   await click(button("Browser"));
-  await act(async () => usePanelsStore.getState().move("site", { x: 40, y: 90 }));
-  await render("/b");
-  await render("/a");
-  expect(usePanelsStore.getState().at.site).toEqual({ x: 40, y: 90 });
-});
-
-it("what is on screen does not move under a press: the Browser of the other project waits for its end", async () => {
-  await render("/a");
-  await click(button("Browser"));
-  // A press in the other half of a split gives it the focus.
-  await act(async () => void window.dispatchEvent(new Event("pointerup")));
-  await press(host.querySelector("textarea")!);
   await render("/b");
   expect(panels.open).toEqual(["site"]);
-  const project = () => region("site").querySelector("[data-project]")!.getAttribute("data-project");
-  expect(project()).toBe("/a");
-  await act(async () => {
-    window.dispatchEvent(new Event("pointerup"));
-    await new Promise((done) => setTimeout(done));
-  });
-  expect(panels.open).toEqual([]);
   expect(project()).toBe("/b");
 });
 
@@ -275,9 +256,11 @@ it("a page that came from behind marks the closed Browser until it is looked at"
   await act(async () => void useSites.getState().openBehind("5173", "/a"));
   expect(panels.open).toEqual([]);
   expect(button("Browser (new page)").querySelector(".bg-accent-solid")).not.toBeNull();
+  // Reachable from every project, so it is said in every project.
   await render("/b");
-  expect(button("Browser")).not.toBeNull();
-  await render("/a");
   await click(button("Browser (new page)"));
+  expect(region("site").querySelector("[data-project]")!.getAttribute("data-project")).toBe("/a");
+  await act(async () => useSites.getState().look(useSites.getState().byProject["/a"].list[0].id, "/a"));
+  await click(button("Browser"));
   expect(button("Browser").querySelector(".bg-accent-solid")).toBeNull();
 });

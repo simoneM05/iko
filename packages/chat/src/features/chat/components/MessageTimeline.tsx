@@ -39,6 +39,7 @@ import { forkOrigin, type ForkOrigin } from "../fork-origin";
 import { useAgentPanel } from "../agent-panel";
 import { AgentPanel } from "./AgentPanel";
 import { AnswerActions } from "./AnswerActions";
+import { openCitedChat } from "../handoff/cited-chat";
 import { ArrivalLine } from "./ArrivalLine";
 import { arrivalOf, isArrival } from "../arrivals";
 import { ChatMarkdown } from "./ChatMarkdown";
@@ -245,6 +246,20 @@ const TimelineRowView = memo(function TimelineRowView({
   }
   if (isArrival(row.message)) {
     return <ArrivalRow message={row.message} searched={searched} workspacePath={workspacePath} />;
+  }
+  const from = row.message.role === "user" ? readPrompt(stripAgentBlock(row.message.text).text) : null;
+  if (from?.from) {
+    // It opens a turn like a question, but nobody typed it here.
+    const { chat, name } = from.from;
+    return (
+      <ArrivalLine
+        message={{ ...row.message, text: from.text, args: { kind: "chat", name } }}
+        time={formatMessageTime(row.message.ts)}
+        searched={searched}
+        workspacePath={workspacePath}
+        onOpenChat={() => openCitedChat(chat, name)}
+      />
+    );
   }
   return (
     <MessageRow

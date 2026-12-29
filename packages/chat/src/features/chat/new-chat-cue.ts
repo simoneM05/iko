@@ -12,6 +12,18 @@ function cue(element: Element | null | undefined): void {
   );
 }
 
+/** On a touch screen the focus brings up the keyboard, over the chat to read. */
+const touchOnly = () => globalThis.matchMedia?.("(pointer: coarse)")?.matches === true;
+
+/** The user chose a chat: the cursor goes to its composer, also from another
+ *  field (the terminal, the composer of another pane). */
+export function focusChosenChat(ref: RefObject<ComposerInputHandle | null>): void {
+  if (touchOnly()) return;
+  const focused = document.activeElement;
+  if (focused instanceof HTMLElement) focused.blur();
+  focusComposerWhenVisible(ref);
+}
+
 /**
  * The answer to "New conversation": the cursor goes to the composer, even from
  * another field (the terminal). When the project already had an unused one,

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "@thock/i18n";
 import type { Arrival } from "@thock/chat/features/chat/arrivals";
 import { ARRIVAL_ROLE } from "@thock/chat/features/chat/arrivals";
@@ -22,7 +22,7 @@ afterEach(async () => {
   container.remove();
 });
 
-const show = (args: Arrival, text: string, props: { taskName?: string; searched?: boolean } = {}) =>
+const show = (args: Arrival, text: string, props: { taskName?: string; searched?: boolean; onOpenChat?: () => void } = {}) =>
   act(async () => root.render(
     <ArrivalLine message={{ role: ARRIVAL_ROLE, seq: 1, ts: null, text, args }} time="10:42" workspacePath="/ws" {...props} />,
   ));
@@ -43,6 +43,14 @@ describe("ArrivalLine", () => {
     expect(container.textContent).toContain("Another chat wrote this, not you.");
     await act(async () => head()!.click());
     expect(head()!.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("goes to the chat that wrote it, when it is known", async () => {
+    const onOpenChat = vi.fn();
+    await show({ kind: "chat", name: "Prices" }, "They changed.", { onOpenChat, searched: true });
+    const open = [...container.querySelectorAll("button")].find((button) => button.textContent === "Open the chat")!;
+    await act(async () => open.click());
+    expect(onOpenChat).toHaveBeenCalledOnce();
   });
 
   it("has nothing to open when the line says it all", async () => {

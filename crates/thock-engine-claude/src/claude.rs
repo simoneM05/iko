@@ -9,16 +9,14 @@ use std::sync::Mutex;
 /// Where pages made for the user go, so that the artifact panel can show them
 /// (packages/chat/src/features/chat/artifact-panel). The CLI records it on a
 /// conversation's first request: older conversations do not get it.
-const ARTIFACT_RULE: &str = "When the user asks for an artifact, or for a standalone page, \
-    small app, diagram or visual explanation to look at, write one self-contained HTML file \
-    (inline CSS and JavaScript, nothing loaded from the network) in the artifacts/ folder of the \
-    current project, creating it if needed, unless the user names another place. This app shows \
-    the page in the chat by itself, while you write it: do not open it in a browser. To change the page, edit \
-    that same file. When the page is finished, or a change to it is, publish it yourself with the \
-    publish_artifact tool, once and without asking, and give the user the link: it goes on their \
-    claude.ai, where only they see it until they share it. Do not publish when the user said not \
-    to. If you do not have that tool, say that the page is on this computer only and that \
-    the user can check Settings, General, Agents at work, where publishing is turned on.";
+const ARTIFACT_RULE: &str = "When the user asks for an artifact, or for a standalone page, small app, \
+    diagram or visual explanation to look at, write one self-contained HTML file (inline CSS and \
+    JavaScript, nothing from the network) in the artifacts/ folder of the project, unless the user \
+    names another place, and edit that same file to change it. This app shows it in the chat by \
+    itself: do not open it in a browser. When it is finished, or a change to it is, publish it once with \
+    the publish_artifact tool, without asking, and give the user the link: only they see it until they share it. \
+    Do not publish when the user said not to. Without that tool, say that the page is on this computer only \
+    and that publishing is turned on in Settings, General, Agents at work.";
 
 pub struct ClaudeEngine {
     /// Per-block partial JSON for tool_use inputs. Streamed as
@@ -2970,6 +2968,7 @@ mod tests {
                 memory_bot: None,
                 allowed_tools,
                 no_tools,
+                app_server: None,
             };
             let built = ClaudeEngine::new().build_command(&request, "claude").unwrap();
             let args: Vec<_> = built.command.as_std().get_args().map(|a| a.to_owned()).collect();
@@ -3000,6 +2999,7 @@ mod tests {
             memory_bot: None,
             allowed_tools: None,
             no_tools: false,
+            app_server: None,
         };
         let built = engine.build_command(&request, "claude").unwrap();
         let args: Vec<String> = built
@@ -3061,6 +3061,7 @@ mod tests {
             memory_bot: None,
             allowed_tools: Some(vec!["Read".into(), "Grep".into()]),
             no_tools: false,
+            app_server: None,
         };
         let built = engine.build_command(&request, "claude").unwrap();
         let args: Vec<String> = built

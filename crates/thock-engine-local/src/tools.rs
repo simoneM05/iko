@@ -21,20 +21,24 @@ const OVERVIEW_FILES: usize = 60;
 /// Folders made by tools: long, and never what the question is about.
 const SKIPPED: &[&str] = &["node_modules", "target", "dist", "build", "__pycache__", "venv"];
 
-pub fn definitions(italian: bool) -> Value {
+pub(crate) fn tool(name: &str, description: &str, properties: Value, required: &[&str]) -> Value {
+    json!({
+        "type": "function",
+        "function": {
+            "name": name,
+            "description": description,
+            "parameters": { "type": "object", "properties": properties, "required": required },
+        },
+    })
+}
+
+pub(crate) fn text(description: &str) -> Value {
+    json!({ "type": "string", "description": description })
+}
+
+pub fn definitions(italian: bool) -> Vec<Value> {
     let pick = |it: &'static str, en: &'static str| if italian { it } else { en };
-    let tool = |name: &str, description: &str, properties: Value, required: &[&str]| {
-        json!({
-            "type": "function",
-            "function": {
-                "name": name,
-                "description": description,
-                "parameters": { "type": "object", "properties": properties, "required": required },
-            },
-        })
-    };
-    let text = |description: &str| json!({ "type": "string", "description": description });
-    json!([
+    vec![
         tool(
             "list_files",
             pick("Elenca i file della cartella", "List the files of the folder"),
@@ -71,7 +75,7 @@ pub fn definitions(italian: bool) -> Value {
             }),
             &["path", "content"],
         ),
-    ])
+    ]
 }
 
 /// The open folder, resolved once: every path is checked against it.

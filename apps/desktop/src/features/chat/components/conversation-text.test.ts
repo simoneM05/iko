@@ -1,3 +1,4 @@
+import { agentMessage } from "@thock/chat/features/chat/handoff/agent-message";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ipc, type Message } from "@thock/ipc";
 import { ARRIVAL_ROLE } from "@thock/chat/features/chat/arrivals";
@@ -36,6 +37,11 @@ describe("what gets copied", () => {
   it("writes who said what in the whole chat, without tools", () => {
     expect(chatText(CHAT, "You", "Claude")).toBe(
       "**You**\n\nOlder\n\n**Claude**\n\nYes\n\n**You**\n\nFix it 🙂\n\n**Claude**\n\nI look\n\nIt was | a **pipe**.");
+  });
+
+  it("gives the words of another chat to that chat, not to the user", () => {
+    const sent = agentMessage("They changed.", { name: "Prices", chat: { engine: "codex", sessionId: "s-9", workspacePath: "/home/me/shop" } });
+    expect(chatText([m(1, "user", sent), m(2, "assistant", "Seen")], "You", "Claude")).toBe("**Prices**\n\nThey changed.\n\n**Claude**\n\nSeen");
   });
 
   it("reads the older pages in order and stops when they do not go back", async () => {

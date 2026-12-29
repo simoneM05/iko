@@ -28,7 +28,6 @@ pub use thock_engine_api::events;
 pub use thock_engine_grok::grok;
 use thock_engine_grok::grok_acp;
 pub mod claude_context;
-pub mod side_question;
 pub mod images;
 #[cfg(windows)]
 pub use thock_core::process::job;
@@ -68,7 +67,7 @@ pub use reader::sweep_staging_dirs;
 pub(crate) use reader::{
     run_process_reader,
     spawn_stderr_capture, spawn_stdin_writer,
-    RunContext, TurnCore, TurnState, VirtualRunGuard, MAX_LINE_BYTES,
+    RunContext, TurnCore, TurnState,
 };
 
 use serde::Serialize;
@@ -368,7 +367,7 @@ fn prepare_launch(
             "engine {engine} cannot sum up a conversation on request"
         ));
     }
-    let req = SendRequest {
+    let mut req = SendRequest {
         session_id: session_id.filter(|s| !s.trim().is_empty()),
         workspace: PathBuf::from(workspace_path),
         // A compaction is the command alone: anything the app puts around a
@@ -414,7 +413,19 @@ fn prepare_launch(
             .filter(|_| engine_impl.supports_memory()),
         allowed_tools,
         no_tools,
+        app_server: None,
     };
+    // Read-only and tool-less turns get no server at all.
+    let unrestricted =
+        req.allowed_tools.is_none() && !req.no_tools && !codex_read_only::requested(&req);
+    // What lets the agent show a page or a file in Iko's window, if the user
+    // turned it on.
+    if unrestricted && settings.app_control == Some(true) {
+        match thock_engine_api::app_mcp::server(&req.workspace) {
+            Ok(server) => req.app_server = Some(server),
+            Err(error) => eprintln!("[app-mcp] {engine}: {error}"),
+        }
+    }
     let bin = engine_bin(&settings, engine);
     // Host-transport engines spawn through their driver instead: codex/grok
     // hand back the real app-server / ACP command the driver spawns verbatim
@@ -432,20 +443,11 @@ fn prepare_launch(
     // (read-only/plan isolation requires zero MCP).
     // When going through the resident OMP ACP daemon, on-demand MCP is wrapped directly in ACP `mcpServers`
     // with `--mcp-lazy --`, and `.omp/mcp.json` in the workspace is no longer written. On failure it keeps starting with the session.
-    if req.allowed_tools.is_none()
-        && !req.no_tools
-        && !codex_read_only::requested(&req)
-        && !omp_daemon::should_use_daemon(engine, &req)
-    {
+    if unrestricted && !omp_daemon::should_use_daemon(engine, &req) {
         let mut servers = crate::mcp::launch::on_demand_servers(engine, &req.workspace);
-        // What lets the agent show a page or a file in Iko's window, if the
-        // user turned it on. Not to omp here: outside its daemon it would mean
-        // writing in the project.
-        if settings.app_control == Some(true) && engine != "omp" {
-            match thock_engine_api::app_mcp::server(&req.workspace) {
-                Ok(server) => servers.push(server),
-                Err(error) => eprintln!("[app-mcp] {engine}: {error}"),
-            }
+        // Not to omp here: outside its daemon it would mean writing in the project.
+        if engine != "omp" {
+            servers.extend(req.app_server.clone());
         }
         if !servers.is_empty() {
             if let Err(error) = engine_impl.mount_on_demand(&mut built, &servers, &req.workspace) {
@@ -2283,6 +2285,7 @@ mod permission_tests {
             memory_bot: None,
             allowed_tools: None,
             no_tools: false,
+            app_server: None,
         }
     }
 

@@ -116,7 +116,6 @@ describe("the Browser panel", () => {
   let container: HTMLDivElement;
   const render = (visible = true, workspacePath = "/ws") =>
     act(async () => {
-      useSites.getState().setOpen(workspacePath, visible);
       root.render(<SitePanel workspacePath={workspacePath} visible={visible} onClose={() => {}} />);
     });
   const frame = () => container.querySelector("iframe");
@@ -131,7 +130,7 @@ describe("the Browser panel", () => {
     host.external = [];
     container = document.body.appendChild(document.createElement("div"));
     root = createRoot(container);
-    useSites.setState({ byProject: {}, requests: 0, shown: null });
+    useSites.setState({ byProject: {}, project: null, requests: 0, shown: null });
   });
   afterEach(() => {
     act(() => root.unmount());
@@ -239,6 +238,31 @@ describe("the Browser panel", () => {
     useSites.getState().open("1111", "/ws");
     useSites.getState().open("2222", "/other");
     expect(tabsOf(useSites.getState(), "/ws").list.map((tab) => tab.url)).toEqual(["http://localhost:1111/"]);
+  });
+
+  it("has a section for each project with pages, reachable from any of them", async () => {
+    const sections = () => [...container.querySelectorAll('[role="group"][aria-label="Projects"] button')];
+    const show = (project: string) => act(async () => root.render(<SitePanel workspacePath="/code/shop" browserProject={project} visible onClose={() => {}} />));
+    useSites.getState().open("1111", "/code/shop");
+    await show("/code/shop");
+    expect(sections()).toEqual([]);
+    await act(async () => void useSites.getState().openBehind("2222", "/code/blog"));
+    expect(sections().map((each) => [each.textContent, each.getAttribute("aria-pressed")])).toEqual([["shop", "true"], ["blog", "false"]]);
+    expect(sections()[1].querySelector('[role="img"][aria-label="New page"]')).not.toBeNull();
+    const first = frame();
+    await press(sections()[1]);
+    expect(useSites.getState().project).toBe("/code/blog");
+    await show("/code/blog");
+    expect(shownTab()).toBe("localhost:2222");
+    // The page of the other project goes on, out of sight.
+    expect(first!.isConnected).toBe(true);
+    expect(hasUnseen(useSites.getState())).toBe(false);
+  });
+
+  it("the project on screen has its section also with no page yet", async () => {
+    useSites.getState().open("1111", "/code/shop");
+    await act(async () => root.render(<SitePanel workspacePath="/code/blog" browserProject="/code/shop" visible onClose={() => {}} />));
+    expect([...container.querySelectorAll('[role="group"][aria-label="Projects"] button')].map((each) => each.textContent)).toEqual(["shop", "blog"]);
   });
 
   describe("with a page of the web (Linux)", () => {
@@ -358,6 +382,79 @@ describe("the Browser panel", () => {
       expect(button(/agents can read claude\.ai/i)!.getAttribute("aria-pressed")).toBe("true");
       await news({ url: "https://example.com/" });
       expect(button(/agents can/i)).toBeUndefined();
+    });
+
+    it("an agent uses its site only after a yes of its own, in place of the one to read", async () => {
+      useReaders.setState({ byProject: {}, uses: {}, acting: {}, stopped: {} });
+      useSites.getState().open(page, "/ws");
+      await render();
+      await news({});
+      const site = "https://claude.ai";
+      const questions = () => [...container.querySelectorAll('[role="group"][aria-label*="claude.ai"]')].map((each) => each.getAttribute("aria-label"));
+      await act(async () => {
+        useReaders.getState().ask("/ws", site);
+        useReaders.getState().askUse("/ws", site);
+      });
+      expect(questions()).toEqual([expect.stringMatching(/use claude\.ai/i)]);
+      await press(button(/^allow$/i));
+      expect(questions()).toEqual([]);
+      expect([useReaders.getState().uses["/ws"][site], consentOf(useReaders.getState(), "/ws", site)]).toEqual(["allowed", "allowed"]);
+      expect(document.activeElement).toBe(button(/agents can use claude\.ai/i));
+      await press(button(/agents can use claude\.ai/i));
+      expect(useReaders.getState().uses["/ws"][site]).toBe("denied");
+      expect(button(/agents can read claude\.ai/i)).toBeDefined();
+    });
+
+    it("a yes taken back stops what is being done", async () => {
+      const stopped = vi.spyOn(ipc, "stopSiteAct").mockResolvedValue();
+      stopped.mockClear();
+      const site = "https://claude.ai";
+      const readers = () => useReaders.getState();
+      const back = [() => readers().answerUse("/ws", site, false), () => readers().answer("/ws", site, false), () => readers().forget(), () => readers().forgetUses()];
+      for (const [at, takeBack] of back.entries()) {
+        useReaders.setState({ byProject: {}, uses: {}, acting: {}, stopped: {} });
+        readers().answerUse("/ws", site, true);
+        expect(stopped).toHaveBeenCalledTimes(at);
+        takeBack();
+        expect(stopped).toHaveBeenCalledTimes(at + 1);
+      }
+      // A no to a question stops nothing: nothing was allowed.
+      readers().askUse("/ws", site);
+      readers().answerUse("/ws", site, false);
+      readers().forget();
+      expect(stopped).toHaveBeenCalledTimes(back.length);
+    });
+
+    it("shows what an agent does in the page, with a way to stop it", async () => {
+      const stopped = vi.spyOn(ipc, "stopSiteAct").mockResolvedValue();
+      useReaders.setState({ byProject: {}, uses: {}, acting: {}, stopped: {} });
+      useSites.getState().open(page, "/ws");
+      await render();
+      await news({});
+      expect(button(/^stop$/i)).toBeUndefined();
+      vi.useFakeTimers();
+      try {
+        await act(async () => useReaders.getState().act("/ws", "https://claude.ai", "type"));
+        expect(container.textContent).toContain("An agent is writing on claude.ai");
+        await act(async () => vi.advanceTimersByTime(20_000));
+        await act(async () => useReaders.getState().act("/ws", "https://claude.ai", "click"));
+        await act(async () => vi.advanceTimersByTime(20_000));
+        expect(container.textContent).toContain("clicking");
+        await act(async () => vi.advanceTimersByTime(11_000));
+        expect(button(/^stop$/i)).toBeUndefined();
+        await act(async () => useReaders.getState().act("/ws", "https://claude.ai", "click"));
+      } finally {
+        vi.useRealTimers();
+      }
+      button(/^stop$/i)!.focus();
+      await press(button(/^stop$/i));
+      expect(stopped).toHaveBeenCalledTimes(1);
+      expect(useReaders.getState().stopped["/ws"]).toBe(true);
+      expect(document.activeElement).toBe(button(/let it go on/i));
+      await press(button(/let it go on/i));
+      expect(useReaders.getState().stopped["/ws"]).toBeUndefined();
+      expect(button(/let it go on/i)).toBeUndefined();
+      stopped.mockRestore();
     });
 
     it("another address in its tab closes it, and never before the next one opens", async () => {
@@ -558,25 +655,6 @@ describe("the Browser panel", () => {
       await press(strip()[0]);
       expect(siteOf()).toBe(page);
       expect(hasUnseen(useSites.getState(), "/ws")).toBe(false);
-    });
-
-    it("on the way to a project with the Browser closed nothing of it loads, nor is it looked at", async () => {
-      useSites.getState().open(page, "/ws");
-      useSites.getState().openBehind("https://example.com/new", "/b");
-      await render();
-      await news({});
-      calls.length = 0;
-      // The project changes first, then the panel closes (use-panels.ts).
-      const show = (project: string) => act(async () => root.render(<SitePanel workspacePath="/x" browserProject={project} visible onClose={() => {}} />));
-      await show("/b");
-      expect(calls.some((call) => call.startsWith("open"))).toBe(false);
-      expect(hasUnseen(useSites.getState(), "/b")).toBe(true);
-      expect(useSites.getState().shown).toBeNull();
-      // Nor does it take the place of a project that keeps its pages.
-      for (const other of ["", "/c", "/d", "/e"]) await show(other);
-      expect(closed).toEqual([]);
-      await show("/ws");
-      expect(calls.some((call) => /^(open|close)/.test(call))).toBe(false);
     });
 
     it("remembers what Claude published, once and by its own name", async () => {

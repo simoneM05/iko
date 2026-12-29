@@ -39,7 +39,7 @@ export function PanelHost({ panels, workspacePath, lookedPath = workspacePath, c
   lookedPath?: string | null;
   /** The conversation on screen, by session key. */
   chat?: string;
-  /** The project of the Browser (`useBrowserOfProject`). */
+  /** The project of the Browser (`browsedProject`). */
   browserProject?: string;
   /** Where the conversation starts; null in a window too narrow to share. */
   left?: number | null;

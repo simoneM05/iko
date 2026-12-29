@@ -78,6 +78,8 @@ fn for_the_agent(page: &Page, from: usize, loading: bool, mark: &str) -> String 
     told
 }
 
+#[cfg(target_os = "linux")]
+pub use platform::origin;
 pub use platform::{image, text};
 
 #[cfg(not(target_os = "linux"))]
@@ -140,7 +142,7 @@ mod platform {
         }
     }
 
-    fn origin(web: &WebView) -> Option<String> {
+    pub fn origin(web: &WebView) -> Option<String> {
         Some(tauri::Url::parse(&web.uri()?).ok()?.origin().ascii_serialization())
     }
 
@@ -176,6 +178,9 @@ mod platform {
     }
 
     pub async fn image(app: &tauri::AppHandle, allowed: Allowed) -> Result<(String, Picture), String> {
+        if crate::site_act::reveals_a_secret(app, allowed.clone()).await? {
+            return Err("The page shows a password or a code of the user's now, so there is no picture of it. read_page gives its text without that.".into());
+        }
         let site = allowed.origin.clone();
         let pixels = on_page(app, allowed, |web, allowed, reply| {
             if !web.is_mapped() {

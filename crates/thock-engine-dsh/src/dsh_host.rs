@@ -718,6 +718,30 @@ fn normalize_describe(value: &Value) -> Value {
     Value::Object(view)
 }
 
+/// Overlay that adds the server for Iko's window to the host we spawn; the
+/// user's own profile is not touched. One host serves every project, so the
+/// server starts without a folder and each of its tools asks for it.
+fn app_tools_patch() -> Result<PathBuf, String> {
+    let path = crate::paths::app_home().join("dsh-app-tools.yml");
+    std::fs::write(&path, app_tools_rows()?.to_string()).map_err(|e| format!("write {}: {e}", path.display()))?;
+    Ok(path)
+}
+
+fn app_tools_rows() -> Result<Value, String> {
+    let app = thock_engine_api::app_mcp::server_for_any_project()?;
+    // JSON is YAML too, with nothing left to quote.
+    Ok(json!([{ "insert": [{
+        "id": format!("mcp-server-{}", app.name),
+        "name": "@deepseek-ai/dsh-mcp-manager/server",
+        "config": {
+            "serverName": app.name,
+            "transport": "stdio",
+            "command": app.command,
+            "args": app.args,
+        },
+    }] }]))
+}
+
 /// `dsh` binary: settings `dshBin` override (validated) else PATH resolution.
 fn dsh_bin(settings: &AppSettings) -> String {
     if let Some(custom) = settings.bin_override("dsh") {
@@ -996,8 +1020,16 @@ pub async fn ensure_host(
 
     let bin = dsh_bin(settings);
     let mut command = command_for_binary(&bin);
+    command.arg("web");
+    if settings.app_control == Some(true) {
+        match app_tools_patch() {
+            Ok(patch) => {
+                command.arg("--patch").arg(patch);
+            }
+            Err(error) => eprintln!("[app-mcp] dsh: {error}"),
+        }
+    }
     command
-        .arg("web")
         .arg("--host")
         .arg(&cfg.host)
         .arg("--port")
@@ -1356,6 +1388,16 @@ mod tests {
 
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn the_app_tools_are_one_row_of_an_overlay() {
+        let patch = app_tools_rows().unwrap();
+        let row = &patch[0]["insert"][0];
+        assert_eq!(row["name"], "@deepseek-ai/dsh-mcp-manager/server");
+        assert_eq!(row["config"]["serverName"], "iko-app");
+        // The host serves every project: the folder comes with each call.
+        assert_eq!(row["config"]["args"], json!(["--app-mcp"]));
+    }
 
     #[test]
     fn autostart_needs_the_switch_the_enabled_engine_and_a_binary() {

@@ -10,6 +10,7 @@
  */
 
 import type { TFunction } from "i18next";
+import { readAgentMessage, type Sender } from "./handoff/agent-message.ts";
 import { splitPastedTexts, withPastedTexts, type CitedChat, type PastedText } from "./pasted-text.ts";
 
 export interface AttachmentRef {
@@ -231,10 +232,15 @@ export interface SentPrompt {
   /** Name of each image, by position. */
   names: (string | undefined)[];
   files: string[];
+  /** The chat whose agent wrote it, when the user did not. */
+  from?: Sender;
 }
 
 /** A sent message back into what was typed and what was attached. */
 export function readPrompt(prompt: string): SentPrompt {
+  const written = readAgentMessage(prompt);
+  // Its words as they are: nothing in them is an attachment.
+  if (written) return { ...written, texts: [], names: [], files: [] };
   const { text, texts } = splitPastedTexts(prompt);
   const names: (string | undefined)[] = [];
   const files: string[] = [];

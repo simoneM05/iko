@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useReducedMotion } from "motion/react";
 import type { Message } from "@thock/ipc";
 import { Collapsible } from "@thock/ui/components/application/collapsible/collapsible";
-import { Icon, kx } from "@thock/ui/kit/primitives";
+import { Button, Icon, kx } from "@thock/ui/kit/primitives";
 import { arrivalOf, arrivalPreview, type Arrival } from "../arrivals";
 import { ChatMarkdown } from "./ChatMarkdown";
 
@@ -23,13 +23,15 @@ function titleKey({ kind, status }: Arrival, named: boolean): string {
 /** Something that came in from outside: who or what in the first words, what
  *  it says beside them, the rest under them. `taskName`: what the task was
  *  started for, when the arrival does not say. */
-export function ArrivalLine({ message, time, taskName, searched = false, workspacePath }: {
+export function ArrivalLine({ message, time, taskName, searched = false, workspacePath, onOpenChat }: {
   message: Message;
   time: string | null;
   taskName?: string;
   /** A search stopped on it: what it found is in the open part. */
   searched?: boolean;
   workspacePath: string;
+  /** Goes to the chat that wrote it, when it is known. */
+  onOpenChat?: () => void;
 }) {
   const { t } = useTranslation();
   const seconds = useReducedMotion() ? 0 : 0.2;
@@ -82,7 +84,12 @@ export function ArrivalLine({ message, time, taskName, searched = false, workspa
             {asked && (written
               ? <pre className="font-mono text-small whitespace-pre-wrap text-fg-1 [overflow-wrap:anywhere]">{message.text}</pre>
               : <ChatMarkdown text={message.text} workspacePath={workspacePath} />)}
-            {arrival.kind === "chat" && <p className="mt-2 text-small text-fg-3">{t("chat.arrived.notYou")}</p>}
+            {arrival.kind === "chat" && (
+              <div className="mt-2 flex items-center gap-2 text-small text-fg-3">
+                <p>{t("chat.arrived.notYou")}</p>
+                {onOpenChat && <Button size="sm" variant="ghost" onClick={onOpenChat}>{t("chat.arrived.openChat")}</Button>}
+              </div>
+            )}
           </div>
         </Collapsible>
       )}

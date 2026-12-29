@@ -15,6 +15,7 @@ import type {
   ComposerAttachments,
   ComposerAttachmentsByKey,
 } from "./attachments";
+import type { Delivery } from "../handoff/message-chat";
 import type { QueueMoveDirection, SessionState } from "./stream";
 
 /** Result of a plan-decision submit. `applied`/`conflict` come from the
@@ -33,6 +34,8 @@ export interface SendOptions {
   nativeCompact?: boolean;
   /** Internal: host capabilities (plugin session-run bridge) use it to get the
    *  runId / native sessionId after a successful spawn, to report the turn back to the caller. Chat sends don't pass it. */
+  /** Internal: told once whether the message reached the engine. */
+  onOutcome?: (error: string | null) => void;
   onStarted?: (info: { runId: string; sessionId: string | null }) => void;
 }
 
@@ -135,6 +138,9 @@ export interface ChatStore {
   /** Icon name from project-icons (null = default folder). */
   setWorkspaceIcon: (id: string, icon: string | null) => Promise<void>;
   removeWorkspace: (id: string) => Promise<void>;
+  /** A chat on screen was opened while its turn ran, so without what came
+   *  before: read it now. Nothing to do when it is there. */
+  readMissedPast: (engine: string, sessionId: string, workspacePath: string) => Promise<void>;
   selectSession: (
     engine: string,
     sessionId: string,
@@ -150,7 +156,10 @@ export interface ChatStore {
     sessionId: string,
     workspacePath: string,
     anchor?: { userTextSha256: string; seqHint?: number; tailOccurrence?: number } | null,
-  ) => Promise<void>;
+    /** `beforeOpen` runs right before the copy becomes the active tab. `quiet`: the caller has
+     *  something else to do when there is no copy, so a failure is not said. */
+    how?: { beforeOpen?: () => void; quiet?: boolean },
+  ) => Promise<ActiveSession | null>;
   closeTab: (
     engine: string,
     sessionId: string | null,
@@ -282,6 +291,9 @@ export interface ChatStore {
     /** Hold it until then, while the app stays open. */
     sendAt?: number,
   ) => void;
+  /** Give a chat the message another chat's agent wrote (`message-chat.ts`),
+   *  without showing it: at once when it is still, else in its queue. */
+  sendFromChat: (target: ActiveSession, text: string, hop: number, overStop: boolean) => Promise<Delivery>;
   /** Drop a queued message (default: the active session). */
   removeQueued: (id: string, key?: string) => void;
   /** Move a queued message one step: "up" sends it sooner, "down" later. */

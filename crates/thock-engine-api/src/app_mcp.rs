@@ -1,7 +1,7 @@
 //! The server that lets an agent act on Iko's window (`<exe> --app-mcp`,
 //! thock-agents `app_control`): its name, its tools and how an engine starts
-//! it. It rides the channel of the "start on demand" entries, so every engine
-//! that has one gets it.
+//! it. Every engine gets it: on its command line where it takes servers there
+//! (`Engine::mount_on_demand`), else from `SendRequest::app_server`.
 
 use crate::request::BuiltCommand;
 use crate::on_demand::OnDemandServer;
@@ -29,6 +29,14 @@ pub fn server(workspace: &std::path::Path) -> Result<OnDemandServer, String> {
         tool_timeout_sec: Some(300),
         ..Default::default()
     })
+}
+
+/// The entry for a host that serves every project at once (dsh): each call
+/// names its folder, and the app refuses one that is not an open project.
+pub fn server_for_any_project() -> Result<OnDemandServer, String> {
+    let mut server = server(std::path::Path::new(""))?;
+    server.args.truncate(1);
+    Ok(server)
 }
 
 /// How claude and codebuddy take `servers`: ours on the command line, as it

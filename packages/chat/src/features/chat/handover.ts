@@ -69,7 +69,9 @@ export function handoverParts(
       continue;
     }
     if (message.role !== "user" || isCompactCommandRow(message) || isResumeNudgeRow(message)) continue;
-    const { text, texts } = readPrompt(message.text);
+    const { text, texts, from } = readPrompt(message.text);
+    // Not something the user asked for.
+    if (from) continue;
     // This chat began from another one itself: the thread is not lost.
     const before = texts.find((pasted) => pasted.summary);
     if (before) earlier = before.text;
