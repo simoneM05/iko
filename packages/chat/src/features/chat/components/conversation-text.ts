@@ -53,7 +53,7 @@ export function chatText(messages: readonly Message[], you: string, engine: stri
     if (row.kind !== "msg") continue;
     const { role, text } = row.message;
     if (role !== "user" && role !== "assistant") continue;
-    const name = role === "user" ? you : engine;
+    const name = role === "user" ? readPrompt(stripAgentBlock(text).text).from?.name ?? you : engine;
     if (name !== speaker) out.push(`**${name}**`);
     speaker = name;
     out.push(role === "user" ? questionText(row.message) : text.trim());

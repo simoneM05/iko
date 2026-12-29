@@ -2,6 +2,7 @@ import { ipc, type Message } from "@thock/ipc";
 import { filterEngineOptions } from "../components/engine-options";
 import { writeStored } from "@thock/ipc/storage";
 import { readUiPrefs } from "@thock/ui/kit/ui-prefs";
+import { moveChatGrants } from "../handoff/chat-grants";
 import { migrateSingleUse } from "../single-use";
 import { carryLook, dropLook } from "@thock/workbench/looking";
 import {
@@ -586,6 +587,7 @@ export function createTabActions(
         const oldKey = sessionKey(beforeActive.engine, null, beforeActive.workspacePath);
         const newKey = sessionKey(engine, null, beforeActive.workspacePath);
         migrateSingleUse(oldKey, newKey);
+        moveChatGrants(oldKey, newKey);
         carryLook(oldKey, newKey);
         const nextActive = get().active;
         if (nextActive) prewarmOmpSession(nextActive);

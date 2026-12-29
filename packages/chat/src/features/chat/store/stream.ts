@@ -28,6 +28,9 @@ export interface QueuedMessage {
   /** The user is changing it: what is written so far. Neither this nor what
    *  is behind it leaves meanwhile. */
   editing?: string;
+  /** The agent of another chat wrote it: how many agents are between it and
+   *  the user (`chat-grants.ts`). */
+  hop?: number;
 }
 
 /** One step of queue reorder, as on screen: the first to leave is on top, so

@@ -1,3 +1,4 @@
+import { agentMessage } from "@thock/chat/features/chat/handoff/agent-message";
 import { useFilesStore } from "@thock/files/features/files/store";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -412,6 +413,16 @@ describe("user bubble copy affordance", () => {
     } finally {
       openFile.mockRestore();
     }
+  });
+
+  it("draws what another chat wrote as its line, never as the user's bubble", async () => {
+    const sent = agentMessage("The prices changed.", { name: "Prices", chat: { engine: "codex", sessionId: "s-9", workspacePath: "/home/me/shop" } });
+    await act(async () => root.render(
+      <MessageTimeline session={{ ...EMPTY_SESSION, messages: [userMessage(sent)] }} streaming={false} onLoadEarlier={() => {}} workspacePath="/ws" />,
+    ));
+    expect(container.querySelector(".bg-bubble-user")).toBeNull();
+    expect(container.textContent).toContain("Prices");
+    expect(container.textContent).not.toContain("message_from_chat");
   });
 
   it("renders the copy button as a footer after the bubble, not at its left edge", async () => {

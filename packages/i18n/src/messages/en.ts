@@ -790,6 +790,7 @@ export const en = {
       other: "Notice from the engine",
       exit: "exit {{code}}",
       notYou: "Another chat wrote this, not you.",
+      openChat: "Open the chat",
     },
     photoName: "Photo {{n}}",
     textName: "Text {{n}}",

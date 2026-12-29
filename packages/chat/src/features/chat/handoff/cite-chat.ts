@@ -3,6 +3,7 @@ import { handoverName, handoverParts, handoverText } from "../handover";
 import type { CitedChat } from "../pasted-text";
 import { useChatStore } from "../store";
 import { NOT_READ_YET, NOT_READABLE } from "./cited-chat";
+import { newChatGrant } from "./chat-grants";
 import { attachText } from "./deliver";
 import i18n from "@thock/i18n";
 import { fold, handoffGroups, type HandoffTarget } from "./targets";
@@ -51,7 +52,7 @@ export function namesChat(key: string, query: string): boolean {
 }
 
 /** Read by a model, whatever the language of the interface. */
-function card(target: HandoffTarget, working: boolean): string {
+function card(target: HandoffTarget, working: boolean, handle: string): string {
   return [
     "Another chat of the user, with another agent. You see only what is written here:",
     `- Title: ${target.title.replace(/\s+/g, " ")}`,
@@ -59,6 +60,7 @@ function card(target: HandoffTarget, working: boolean): string {
     `- Session id: ${target.sessionId}`,
     `- Project: ${target.workspacePath}`,
     `- State: ${working ? "working" : "not working"} when it was cited`,
+    `- To write to its agent, if the user wants that: the tool message_chat of iko-app, with chat "${handle}". It reaches the chat at once, working or not; there is nothing to look up first.`,
   ].join("\n");
 }
 
@@ -68,7 +70,7 @@ function card(target: HandoffTarget, working: boolean): string {
 export function citeChat(key: string, target: HandoffTarget): string {
   const store = useChatStore.getState();
   const chat = { engine: target.engine, sessionId: target.sessionId ?? "", workspacePath: target.workspacePath };
-  const intro = card(target, Boolean(store.streamingByKey[target.key]));
+  const intro = card(target, Boolean(store.streamingByKey[target.key]), newChatGrant(chat));
   const { id, token } = attachText(key, handoverName(target.title), `${intro}\n\n${NOT_READ_YET}`, chat);
   const write = (text: string) => {
     const { composerAttachments, setComposerAttachments } = useChatStore.getState();

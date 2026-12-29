@@ -27,6 +27,7 @@ import { planRevisionStatus, turnAwaitsUser, turnReplyText } from "./turn-notice
 import { moveComposerState } from "./attachments";
 import { migrateAutoCompactSettings } from "../auto-compact-context";
 import { migrateContextOff } from "../context-off";
+import { moveChatGrants } from "../handoff/chat-grants";
 import { migrateSingleUse } from "../single-use";
 import { carryLook } from "@thock/workbench/looking";
 import { withArrival } from "../arrivals";
@@ -889,6 +890,7 @@ function onSession(
   );
   migrateContextOff(sessionKey(event.engine, null, workspacePath), newKey);
   migrateSingleUse(sessionKey(event.engine, null, workspacePath), newKey);
+  moveChatGrants(sessionKey(event.engine, null, workspacePath), newKey);
   carryLook(sessionKey(event.engine, null, workspacePath), newKey);
   // Sidebar row + tab title pick the new session up immediately instead of
   // waiting for the post-turn rescan.

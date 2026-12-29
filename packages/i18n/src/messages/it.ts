@@ -791,6 +791,7 @@ export const it: Messages = {
       other: "Avviso del motore",
       exit: "uscita {{code}}",
       notYou: "L'ha scritto un'altra chat, non tu.",
+      openChat: "Apri la chat",
     },
     photoName: "Foto {{n}}",
     textName: "Testo {{n}}",

@@ -176,6 +176,10 @@ async fn run(app: &tauri::AppHandle, call: Call, gone: oneshot::Receiver<()>) ->
             args["line"] = call.args["line"].clone();
         }
         "show_panel" => args["panel"] = call.args["panel"].clone(),
+        "message_chat" => {
+            args["chat"] = call.args["chat"].clone();
+            args["message"] = call.args["message"].clone();
+        }
         "reload_page" | "status" => {}
         "read_page" | "page_image" if !reads_pages() => {
             return Err("The user has not turned this on. If it would help, tell them where: Settings, General, Agents at work, \"Let agents read pages\".".into());

@@ -1,3 +1,4 @@
+import { agentMessage } from "@thock/chat/features/chat/handoff/agent-message";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -142,6 +143,16 @@ describe("MessageQueue", () => {
       await render({ onEdit, onRewrite: () => {} });
       await act(async () => container.querySelector<HTMLButtonElement>("button[title='first']")!.click());
       expect(onEdit).toHaveBeenCalledWith("q-1", "first");
+    });
+
+    it("names the chat a message is from, and leaves its words as they are", async () => {
+      const text = agentMessage("They changed.", { name: "Prices", chat: { engine: "codex", sessionId: "s-9", workspacePath: "/home/me/shop" } });
+      await render({ queue: [{ ...QUEUE[0], text }], onEdit: vi.fn(), onRewrite: () => {} });
+      expect(container.textContent).toContain("Prices");
+      expect(container.textContent).toContain("They changed.");
+      expect(container.textContent).not.toContain("message_from_chat");
+      expect(container.querySelector("button[title='They changed.']")).toBeNull();
+      expect(container.querySelector("button[aria-label^='Edit']")).toBeNull();
     });
 
     it("Enter keeps the change, Shift+Enter and an input method do not", async () => {
