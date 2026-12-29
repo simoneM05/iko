@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 // only those built from the very same files may be reused.
 const repo = fileURLToPath(new URL("../../../", import.meta.url));
 const tree = execFileSync("git", ["rev-parse", "HEAD^{tree}"], { cwd: repo, encoding: "utf8" }).trim();
-const ALL = ["appimage-x86_64", "deb-x86_64", "rpm-x86_64"];
+const ALL = ["appimage-x86_64", "deb-x86_64", "rpm-x86_64", "pacman-x86_64"];
 
 type Run = { id: number; status: string; conclusion: string | null; tree: string };
 
@@ -63,8 +63,9 @@ test("waits for a build still going, and builds again when it fails or never end
   assert.equal(find([{ ...done, id: 4, conclusion: "cancelled" }]), "");
 });
 
-test("a run that lost a package is not reused; a pre-release has no rpm", () => {
-  const noRpm = ["appimage-x86_64", "deb-x86_64"];
-  assert.equal(find([{ ...done, id: 1 }], { artifacts: noRpm }), "");
-  assert.equal(find([{ ...done, id: 1 }], { artifacts: noRpm, version: "0.4.0-rc.1" }), "run=1");
+test("a run that lost a package is not reused; a pre-release has only the AppImage and the deb", () => {
+  const onlyTwo = ["appimage-x86_64", "deb-x86_64"];
+  assert.equal(find([{ ...done, id: 1 }], { artifacts: onlyTwo }), "");
+  assert.equal(find([{ ...done, id: 1 }], { artifacts: [...onlyTwo, "rpm-x86_64"] }), "");
+  assert.equal(find([{ ...done, id: 1 }], { artifacts: onlyTwo, version: "0.4.0-rc.1" }), "run=1");
 });

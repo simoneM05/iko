@@ -14,7 +14,7 @@ export type UpdateChannel = "stable" | "prerelease";
 export interface AppUpdateInfo {
   currentVersion: string;
   channel: UpdateChannel;
-  /** false: this install (rpm, development build, …) cannot replace itself;
+  /** false: this install (development build, macOS, …) cannot replace itself;
    *  a newer version is shown with a link to its release page instead. */
   supported: boolean;
 }

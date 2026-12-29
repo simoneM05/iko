@@ -35,7 +35,7 @@ Ordine di lavoro: 1) aggiungere `--bundles deb` alla CI, 2) mettere in `latest.j
 - L'AppImage viene ripulita dalle `libwayland-*` incluse con `apps/desktop/scripts/prune-appimage-wayland-libs.mjs`, perché sugli host con una libwayland diversa va in crash. Poi viene rifirmata con `tauri signer sign`.
 - `latest.json` (circa riga 690 di `release.yml`) mette solo la chiave generica `linux-<arch>`, che punta all'AppImage.
 - **Il plugin updater oggi non c'è nell'app**: `tauri-plugin-updater` non compare in `src-tauri/Cargo.toml` né in `package.json`. La parte di release che produce `latest.json` è un'eredità della base. La compatibilità con l'aggiornamento automatico conta solo quando si deciderà di rimetterlo.
-- Attenzione: il job compila su **ubuntu-24.04**, quindi i binari richiedono la glibc di Ubuntu 24.04. Su 22.04 e Debian 12 non partono (vedi §3).
+- Il programma si compila dentro un container Ubuntu 22.04 (`scripts/release/build-linux.sh`, glibc 2.35), quindi parte anche su 22.04 e Debian 12. L'AppImage si impacchetta su ubuntu-24.04 e chiede glibc 2.38.
 
 ## 3. Cosa produce Tauri e cosa serve, formato per formato
 

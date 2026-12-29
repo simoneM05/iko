@@ -32,6 +32,34 @@ export function changelogEntryFor(version: string): ChangelogEntry | undefined {
 
 export const CHANGELOG_DATA: ChangelogEntry[] = [
   {
+    version: "0.7.17",
+    date: "2026-12-29",
+    content: {
+      en: `# Install Iko on any Linux with one command
+
+One command installs Iko, brings in what it needs and picks the right package for your system.
+
+## One command
+
+\`curl -fsSL https://github.com/simoneM05/iko/releases/latest/download/install.sh | sh\` installs the package of your system: Debian, Ubuntu, Fedora, openSUSE or Arch. It is about a fifth of the AppImage's download, because it uses the web engine of your system. Where no package fits, you get the AppImage, with its menu entry and icon.
+
+Run it again to update. Your settings and conversations stay, and it asks before touching another copy of Iko.
+
+## Updates for every package
+
+"Update and restart" now works for the \`.rpm\` and for the new Arch package too.
+
+## Improvements
+
+- **Sound in the Browser:** the packages now recommend the audio plugins that pages with sound need, so installing them brings those in too.
+
+## Fixes
+
+- **openSUSE:** the \`.rpm\` asked for packages that only Fedora has, so it could not be installed.
+- **Recent Fedora:** the \`.rpm\` did not start where the system has moved to a newer OpenSSL. Iko now brings its own.`,
+    },
+  },
+  {
     version: "0.7.16",
     date: "2026-12-29",
     content: {
