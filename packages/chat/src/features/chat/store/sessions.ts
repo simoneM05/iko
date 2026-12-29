@@ -538,6 +538,8 @@ export function createSessionActions(
   | "loadEarlier"
   | "archiveSession"
   | "deleteSession"
+  | "forgetArchivedSession"
+  | "forgetDeletedSession"
   | "pinSession"
   | "renameSession"
 > {
@@ -1487,6 +1489,12 @@ export function createSessionActions(
         set({ actionError: errorText(error) });
         return;
       }
+      get().forgetArchivedSession(session);
+    },
+
+    forgetArchivedSession: (session) => {
+      const { engine, sessionId, workspacePath } = session;
+      const key = sessionKey(engine, sessionId, workspacePath);
       set((s) => {
         const bySession = { ...s.bySession };
         const drafts = { ...s.drafts };
@@ -1519,6 +1527,10 @@ export function createSessionActions(
         set({ actionError: errorText(error) });
         return;
       }
+      get().forgetDeletedSession(engine, sessionId);
+    },
+
+    forgetDeletedSession: (engine, sessionId) => {
       set({ actionError: null });
       const key = sessionKey(engine, sessionId, "");
       setSingleUse(key, false);

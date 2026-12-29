@@ -7,6 +7,9 @@
   "exports": {
     "./components/application/window-controls": "./src/components/application/window-controls.tsx",
     "./features/chat/center-surfaces": "./src/features/chat/center-surfaces.ts",
+    "./features/select/PickBox": "./src/features/select/PickBox.tsx",
+    "./features/select/selection": "./src/features/select/selection.ts",
+    "./features/select/SelectionBar": "./src/features/select/SelectionBar.tsx",
     "./features/settings/font": "./src/features/settings/font.ts",
     "./features/settings/interface-typography": "./src/features/settings/interface-typography.ts",
     "./features/settings/titlebar": "./src/features/settings/titlebar.ts",

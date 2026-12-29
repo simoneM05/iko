@@ -35,6 +35,15 @@ function invokePersisted<T>(
 
 // ==================== Shared types (mirror Rust serde camelCase) ====================
 
+/** What can be done to a group of conversations at once. */
+export type SessionAction = "delete" | "archive" | "restore";
+export interface SessionOutcome {
+  engine: string;
+  sessionId: string;
+  /** Why it was not done; missing = done. */
+  error?: string;
+}
+
 export interface SessionMeta {
   engine: string;
   sessionId: string;
@@ -1887,6 +1896,10 @@ export const ipc = {
     invoke<MessageSearchPage>("search_messages", { query, limit, offset, near }),
   deleteSession: (engine: string, sessionId: string) =>
     invoke<void>("delete_session", { engine, sessionId }),
+  /** A small group of conversations, each with how it went. The lists refresh
+   *  only after the call with `last`, which may carry none. */
+  applyToSessions: (action: SessionAction, sessions: SessionMeta[], last: boolean) =>
+    invoke<SessionOutcome[]>("apply_to_sessions", { action, sessions, last }),
   pinSession: (engine: string, sessionId: string, pinned: boolean) =>
     invoke<void>("pin_session", { engine, sessionId, pinned }),
   renameSession: (engine: string, sessionId: string, title: string) =>

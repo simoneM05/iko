@@ -122,6 +122,11 @@ pub mod reader {
     }
 
     #[tauri::command]
+    pub async fn apply_to_sessions(state: State<'_, HistoryState>, action: SessionAction, sessions: Vec<SessionMeta>, last: bool) -> Result<Vec<SessionOutcome>, String> {
+        thock_history::reader::apply_to_sessions(&state, action, sessions, last).await
+    }
+
+    #[tauri::command]
     pub async fn pin_session(state: State<'_, HistoryState>, engine: String, session_id: String, pinned: bool) -> Result<(), String> {
         thock_history::reader::pin_session(&state, engine, session_id, pinned).await
     }

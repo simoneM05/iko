@@ -306,6 +306,10 @@ export interface ChatStore {
   interrupt: (target?: ActiveSession | null, runId?: string) => Promise<void>;
   archiveSession: (session: SessionMeta) => Promise<void>;
   deleteSession: (engine: string, sessionId: string) => Promise<void>;
+  /** What the window does once a conversation is archived or deleted: its tab,
+   *  draft, attachments and marks go. The list is not read again. */
+  forgetArchivedSession: (session: SessionMeta) => void;
+  forgetDeletedSession: (engine: string, sessionId: string) => void;
   pinSession: (
     engine: string,
     sessionId: string,

@@ -7,6 +7,7 @@ import FolderOpen from "@thock/ui/icons/folder-open";
 import FolderPlus from "@thock/ui/icons/folder-plus";
 import GitBranchPlus from "@thock/ui/icons/git-branch-plus";
 import Link from "@thock/ui/icons/link";
+import ListChecks from "@thock/ui/icons/list-checks";
 import Cpu from "@thock/ui/icons/cpu";
 import Pencil from "@thock/ui/icons/pencil";
 import Smile from "@thock/ui/icons/smile-plus";
@@ -60,6 +61,8 @@ interface WorkspaceMenuEntriesOptions {
   onSetIcon?: (workspaceId: string, icon: string | null) => void;
   onNewWorktree?: (workspaceId: string) => void;
   onDeleteWorktree?: (workspaceId: string) => void;
+  /** Starts choosing many conversations. */
+  onSelectMany?: () => void;
 }
 
 /** The row menu in three groups: how the project looks and starts, its
@@ -77,6 +80,7 @@ function buildWorkspaceMenuEntries({
   onSetIcon,
   onNewWorktree,
   onDeleteWorktree,
+  onSelectMany,
 }: WorkspaceMenuEntriesOptions): ContextMenuItems {
   const id = menu.workspaceId;
   const project: ContextMenuEntry[] = [];
@@ -122,6 +126,14 @@ function buildWorkspaceMenuEntries({
       label: t("chat.workspaceDefaultEngine"),
       icon: <Cpu className="size-4" aria-hidden />,
       submenu: { items: engines },
+    });
+  }
+  if (onSelectMany && !menu.archived) {
+    project.push({
+      id: "select-many",
+      label: t("chat.select.startMany"),
+      icon: <ListChecks className="size-4" aria-hidden />,
+      onSelect: onSelectMany,
     });
   }
   if (onNewWorktree && workspace) {
@@ -222,6 +234,7 @@ export function WorkspaceContextMenu({
   onSetIcon,
   onNewWorktree,
   onDeleteWorktree,
+  onSelectMany,
 }: {
   menu: WorkspaceMenuState;
   onClose: () => void;
@@ -232,6 +245,8 @@ export function WorkspaceContextMenu({
   onSetIcon?: (workspaceId: string, icon: string | null) => void;
   onNewWorktree?: (workspaceId: string) => void;
   onDeleteWorktree?: (workspaceId: string) => void;
+  /** Starts choosing many conversations. */
+  onSelectMany?: () => void;
 }) {
   const { t } = useTranslation();
   // Worktree child rows share this menu with regular rows: worktree rows add
@@ -258,6 +273,7 @@ export function WorkspaceContextMenu({
     onSetIcon,
     onNewWorktree,
     onDeleteWorktree,
+    onSelectMany,
   });
   // Nothing to show: close instead of leaving an empty popover.
   useEffect(() => {
