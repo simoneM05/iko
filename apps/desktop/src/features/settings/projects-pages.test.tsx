@@ -17,6 +17,7 @@ const ipc = vi.hoisted(() => ({
   listArchivedSessions: vi.fn(),
   restoreSession: vi.fn(),
   deleteSession: vi.fn(),
+  applyToSessions: vi.fn(),
   listGrantedRoots: vi.fn(),
   revokeGrantedRoot: vi.fn(),
 }));
@@ -394,6 +395,52 @@ describe("archive", () => {
     expect(box.textContent).not.toContain("Archivio vuoto");
     await click(button("Riprova"));
     expect(box.textContent).toContain("Archivio vuoto");
+  });
+
+  it("deletes many at once: all those of the filter, unseen ones too, and nothing else", async () => {
+    let list = [...Array.from({ length: 70 }, (_, i) => chat(`${i}`, "/p/shop", `Chat ${i}`)), chat("other", "/gone/x", "Idee")];
+    ipc.listArchivedSessions.mockImplementation(async () => list);
+    ipc.applyToSessions.mockImplementation(async (_action: string, sessions: SessionMeta[]) => {
+      const failed = (id: string) => (id === "3" ? { error: "bloccato" } : {});
+      list = list.filter((s) => s.sessionId === "3" || !sessions.some((x) => x.sessionId === s.sessionId));
+      return sessions.map(({ engine, sessionId }) => ({ engine, sessionId, ...failed(sessionId) }));
+    });
+    await show(<ArchivedSessionsSection />);
+    await click(button("Seleziona conversazioni"));
+    await click(one('[role="radio"][title="shop"]'));
+    await click(button("Seleziona tutte e 70"));
+    const bar = () => one('[aria-label="Conversazioni scelte"]');
+    expect(bar().textContent).toContain("70 selezionate");
+    // One more is archived meanwhile: nobody chose it.
+    list = [...list, chat("late", "/p/shop", "Tardi")];
+    await click(button("Elimina", bar()));
+    expect(ipc.applyToSessions).not.toHaveBeenCalled();
+    await click(button("Elimina 70"));
+    const calls = ipc.applyToSessions.mock.calls as [string, SessionMeta[], boolean][];
+    expect(calls.flatMap(([, sessions]) => sessions.map((s) => s.sessionId))).toEqual(Array.from({ length: 70 }, (_, i) => `${i}`));
+    expect(calls.filter(([, , last]) => last)).toHaveLength(1);
+    expect(bar().textContent).toContain("Chat 3: bloccato");
+    expect(cards()[0].textContent).toContain("Ferma da");
+    expect(document.querySelectorAll("li [role=checkbox]")).toHaveLength(1);
+  });
+
+  it("brings many back, and leaving the page ends the choice", async () => {
+    ipc.listArchivedSessions.mockResolvedValue([chat("a", "/p/shop", "Carrello"), chat("b", "/p/shop", "Menu"), chat("c", "/p/shop", "Prezzi")]);
+    ipc.applyToSessions.mockImplementation(async (_action: string, sessions: SessionMeta[]) => sessions.map(({ engine, sessionId }) => ({ engine, sessionId })));
+    await show(<ArchivedSessionsSection />);
+    await click(button("Seleziona conversazioni"));
+    await click(cards()[1].querySelector<HTMLElement>('[role="checkbox"]')!);
+    await click(button("Ripristina"));
+    expect(ipc.applyToSessions.mock.calls[0]).toEqual(["restore", [expect.objectContaining({ sessionId: "b" })], false]);
+    await click(button("Seleziona conversazioni"));
+    // Esc ends the choice, and Settings, which closes on Esc, does not see it.
+    const esc = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    await act(async () => void document.body.dispatchEvent(esc));
+    expect([esc.defaultPrevented, document.querySelector('[role="checkbox"]')]).toEqual([true, null]);
+    await click(button("Seleziona conversazioni"));
+    await show(null);
+    await show(<ArchivedSessionsSection />);
+    expect(document.querySelector('[role="checkbox"]')).toBeNull();
   });
 
   it("draws hundreds of chats a part at a time", async () => {

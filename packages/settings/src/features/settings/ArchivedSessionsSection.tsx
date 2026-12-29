@@ -8,16 +8,17 @@ import { RadioGroup, RadioGroupOption } from "@thock/ui/shadcn/radio-group";
 import { cn } from "@thock/ui/shadcn/utils";
 import { errorText } from "@thock/ipc/errors";
 import { listenSessionsChanged } from "@thock/ipc/events";
-import { ipc, type SessionMeta } from "@thock/ipc";
+import { ipc, type SessionAction, type SessionMeta } from "@thock/ipc";
 import { sessionTitle } from "@thock/ipc/session-title";
+import { PickBox } from "@thock/workbench/features/select/PickBox";
+import { selectionId as keyOf, useArchiveSelection } from "@thock/workbench/features/select/selection";
+import { SelectionBar } from "@thock/workbench/features/select/SelectionBar";
 import { daysSince, folderName, projectColor, useProjects } from "./project-look";
 import { SecondPressPill, Swap, useSecondPress } from "./second-press";
 
 const ALL = "*";
 /** Cards drawn at once; an archive can hold hundreds. */
 const STEP = 60;
-
-const keyOf = (session: SessionMeta) => `${session.engine}/${session.sessionId}`;
 
 /** Where archived chats come from: a project, or a folder that is not one. */
 interface Origin {
@@ -27,7 +28,7 @@ interface Origin {
   color: string;
 }
 
-const ArchivedChat = memo(function ArchivedChat({ session, title, origin, when, busy, error, onRestore, onDelete }: {
+const ArchivedChat = memo(function ArchivedChat({ session, title, origin, when, busy, error, picked, onPick, onRestore, onDelete }: {
   session: SessionMeta;
   title: string;
   origin: Origin;
@@ -35,6 +36,9 @@ const ArchivedChat = memo(function ArchivedChat({ session, title, origin, when, 
   when: string;
   busy: boolean;
   error: string | null;
+  /** Null while nothing is being chosen. */
+  picked: boolean | null;
+  onPick: (session: SessionMeta, range: boolean) => void;
   onRestore: (session: SessionMeta) => void;
   onDelete: (session: SessionMeta) => void;
 }) {
@@ -42,6 +46,32 @@ const ArchivedChat = memo(function ArchivedChat({ session, title, origin, when, 
   const second = useSecondPress(() => onDelete(session));
   const days = session.updatedAt ? daysSince(session.updatedAt) : null;
   const idle = days === null ? "" : days === 0 ? t("pages.projects.archive.idleToday") : t("pages.projects.archive.idle", { count: days });
+  if (picked !== null) {
+    return (
+      <li style={toneStyle(origin.color)}>
+        <button
+          type="button"
+          role="checkbox"
+          aria-checked={picked}
+          title={title}
+          onMouseDown={(event) => event.shiftKey && event.preventDefault()}
+          onClick={(event) => onPick(session, event.shiftKey)}
+          className={cn(
+            "flex min-h-[148px] w-full cursor-pointer flex-col rounded-2xl px-4 pt-4 pb-3.5 text-left transition-colors duration-150 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
+            picked ? LIT : [OFF, OFF_HOVER],
+          )}
+        >
+          <span className="flex w-full items-center gap-2 text-small text-muted-foreground">
+            <ProjectIcon icon={origin.icon} size={18} className={cn("shrink-0", INK)} />
+            <span className="min-w-0 flex-1 truncate">{origin.name}</span>
+            <PickBox picked={picked} />
+          </span>
+          <span className="mt-3 w-full truncate text-[15px] leading-5 font-medium">{title}</span>
+          <span className="mt-0.5 text-small text-muted-foreground">{idle}</span>
+        </button>
+      </li>
+    );
+  }
   return (
     <li style={toneStyle(origin.color)} className={cn("flex min-h-[148px] flex-col rounded-2xl px-4 pt-4 pb-3.5", OFF)}>
       <span className="flex items-center gap-2 text-small text-muted-foreground">
@@ -173,6 +203,45 @@ export function ArchivedSessionsSection() {
   const matching = filter === ALL ? cards : cards.filter(({ origin }) => origin.key === filter);
   const total = sessions?.length ?? 0;
 
+  const selection = useArchiveSelection();
+  const choosing = selection.on || selection.run !== null;
+  const chosen = useMemo(() => (sessions ?? []).filter((session) => selection.picked.has(keyOf(session))), [sessions, selection.picked]);
+  // Leaving the page ends the choice; work under way goes on.
+  useEffect(() => () => {
+    useArchiveSelection.getState().leave();
+    useArchiveSelection.getState().dismiss();
+  }, []);
+  // Esc ends the choice first; on the document, before Settings closes on it.
+  useEffect(() => {
+    if (!selection.on) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      event.preventDefault();
+      useArchiveSelection.getState().leave();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [selection.on]);
+  const order = useRef<string[]>([]);
+  order.current = matching.slice(0, shown).map(({ session }) => keyOf(session));
+  const pick = useCallback((session: SessionMeta, range: boolean) => {
+    const { extend, toggle } = useArchiveSelection.getState();
+    if (range) extend(order.current, keyOf(session));
+    else toggle(keyOf(session));
+  }, []);
+  const originOf = useMemo(() => new Map(cards.map(({ session, origin }) => [keyOf(session), origin.name])), [cards]);
+  const actOnChosen = (action: SessionAction, picked: readonly SessionMeta[]) => {
+    setSaid("");
+    setErrors({});
+    void selection.carryOut({
+      action,
+      sessions: picked,
+      name: (session) => sessionTitle(session, untitled),
+      onDone: (session) => setSessions((list) => list?.filter((item) => keyOf(item) !== keyOf(session)) ?? null),
+    });
+  };
+  const allPicked = matching.length > 0 && matching.every(({ session }) => selection.picked.has(keyOf(session)));
+
   return (
     <div className="pb-14">
       {unread ? (
@@ -216,6 +285,18 @@ export function ArchivedSessionsSection() {
           ))}
         </RadioGroup>
       ) : null}
+      {total > 1 && !selection.run ? (
+        <div className="mb-4 flex flex-wrap gap-1.5">
+          {selection.on ? (
+            // Every one of the filter, those not drawn yet too.
+            <button type="button" aria-pressed={allPicked} className={PILL} onClick={() => selection.set(matching.map(({ session }) => keyOf(session)), !allPicked)}>
+              {t("chat.select.all", { count: matching.length })}
+            </button>
+          ) : (
+            <button type="button" className={PILL} onClick={() => selection.start()}>{t("chat.select.startMany")}</button>
+          )}
+        </div>
+      ) : null}
       <ul className={TILE_GRID}>
         {matching.slice(0, shown).map(({ session, origin }) => {
           const key = keyOf(session);
@@ -228,6 +309,8 @@ export function ArchivedSessionsSection() {
               when={session.updatedAt ? date.format(session.updatedAt) : ""}
               busy={busy.has(key)}
               error={errors[key] ?? null}
+              picked={choosing ? selection.picked.has(key) : null}
+              onPick={pick}
               onRestore={restore}
               onDelete={remove}
             />
@@ -241,6 +324,14 @@ export function ArchivedSessionsSection() {
           </button>
         </div>
       ) : null}
+      <SelectionBar
+        selection={selection}
+        sessions={chosen}
+        projectOf={(session) => originOf.get(keyOf(session)) ?? folderName(session.workspacePath)}
+        other="restore"
+        onAct={actOnChosen}
+        className="k-enter sticky bottom-4 z-10 mt-6 rounded-2xl border border-border bg-popover p-3.5 text-popover-foreground shadow-lg"
+      />
     </div>
   );
 }

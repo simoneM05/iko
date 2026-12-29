@@ -11,6 +11,7 @@ import Copy from "@thock/ui/icons/copy";
 import FilePenLine from "@thock/ui/icons/file-pen-line";
 import FolderOpen from "@thock/ui/icons/folder-open";
 import Link from "@thock/ui/icons/link";
+import ListChecks from "@thock/ui/icons/list-checks";
 import RefreshCw from "@thock/ui/icons/refresh-cw";
 import Palette from "@thock/ui/icons/palette";
 import Pencil from "@thock/ui/icons/pencil";
@@ -62,6 +63,7 @@ function buildHostSections({
   t,
   onThreadAction,
   onCopyId,
+  onSelectMany,
 }: {
   threadId: string;
   isDraft: boolean;
@@ -69,6 +71,7 @@ function buildHostSections({
   t: TFunction;
   onThreadAction?: (id: string, action: ThreadAction) => void;
   onCopyId?: (id: string) => void;
+  onSelectMany?: (id: string) => void;
 }): MenuEntry[][] {
   const actions: MenuEntry[] = [];
   const more: MenuEntry[] = [];
@@ -130,6 +133,14 @@ function buildHostSections({
       label: t("chat.archiveSession"),
       icon: <Archive className="size-4" aria-hidden />,
       onSelect: () => onThreadAction(threadId, "archive"),
+    });
+  }
+  if (onSelectMany && !isDraft) {
+    actions.push({
+      id: "select-many",
+      label: t("chat.select.start"),
+      icon: <ListChecks className="size-4" aria-hidden />,
+      onSelect: () => onSelectMany(threadId),
     });
   }
   if (onCopyId && !isDraft) {
@@ -259,6 +270,7 @@ export function ThreadContextMenu({
   onThreadAction,
   onCopyId,
   onOpenWith,
+  onSelectMany,
 }: {
   menu: ThreadMenuState;
   onClose: () => void;
@@ -266,6 +278,8 @@ export function ThreadContextMenu({
   onCopyId?: (id: string) => void;
   /** Tab-aware open (new window); without it the menu offers the classic split entries. */
   onOpenWith?: (id: string, mode: OpenMode) => void;
+  /** Starts choosing many conversations, this one first. */
+  onSelectMany?: (id: string) => void;
 }) {
   const { t } = useTranslation();
   const isDraft = menu.threadId.startsWith("new:");
@@ -278,6 +292,7 @@ export function ThreadContextMenu({
     t,
     onThreadAction,
     onCopyId,
+    onSelectMany,
   });
   const entries = joinSections([
     buildSplitEntries(menu.threadId, t, onOpenWith),

@@ -30,6 +30,8 @@ export const answers = {
   list_archived_sessions: () => archived,
   restore_session: take,
   delete_session: take,
+  apply_to_sessions: ({ sessions: chosen }: Record<string, unknown>) =>
+    (chosen as { engine: string; sessionId: string }[]).map((one) => { take(one); return { engine: one.engine, sessionId: one.sessionId }; }),
   list_granted_roots: () => granted,
   revoke_granted_root: ({ path, dir }: Record<string, unknown>) => { granted = granted.filter((item) => item !== (path ?? dir)); return null; },
   set_workspace_default_engine: ({ workspaceId, engine }: Record<string, unknown>) => ({ ...projectState.workspaceDefaultEngines, [workspaceId as string]: engine }),
