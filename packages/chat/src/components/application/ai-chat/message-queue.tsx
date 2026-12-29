@@ -197,6 +197,7 @@ function Editor({ item, onEdit, onRewrite }: { item: QueuedMessage; onEdit: NonN
     left.current = null;
     end();
   };
+  const empty = !text.trim() && beside.length === 0;
   const cancel = () => done(() => onEdit(item.id, null));
   const save = () => done(() => {
     if (text === sent.text) onEdit(item.id, null);
@@ -210,7 +211,7 @@ function Editor({ item, onEdit, onRewrite }: { item: QueuedMessage; onEdit: NonN
       cancel();
     } else if (event.key === "Enter" && !event.shiftKey && !event.altKey) {
       event.preventDefault();
-      save();
+      if (!empty) save();
     }
   };
 
@@ -228,7 +229,7 @@ function Editor({ item, onEdit, onRewrite }: { item: QueuedMessage; onEdit: NonN
       <div className="flex items-center justify-end gap-1.5 pl-2">
         {beside.length > 0 && <span className="min-w-0 flex-1 truncate text-small text-fg-2">{beside.map((ref) => ref.name).join(", ")}</span>}
         <Button size="sm" variant="ghost" shortcut="Esc" onClick={cancel}>{t("common.cancel")}</Button>
-        <Button size="sm" variant="primary" disabled={!text.trim() && refs.length === 0} onClick={save}>{t("common.save")}</Button>
+        <Button size="sm" variant="primary" disabled={empty} onClick={save}>{t("common.save")}</Button>
       </div>
     </div>
   );

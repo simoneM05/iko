@@ -429,6 +429,7 @@ export const it: Messages = {
     working: "lavora",
     told: '{{name}} è in "{{title}}"',
     gone: '"{{name}}" non c\'è più',
+    archived: '"{{name}}" è archiviata: ripristinala per aprirla',
   },
   shell: {
     toolRail: "Strumenti",
@@ -607,6 +608,7 @@ export const it: Messages = {
       label: "Monouso",
       make: "Rendi monouso",
       keep: "Mantieni questa chat",
+      note: "Si elimina quando la chiudi",
       offHint: "Per un solo compito: quando la chiudi, questa chat si elimina",
       onHint: "Si elimina quando la chiudi. Clicca per mantenerla",
       closing_one: "Questa chat è monouso: se la chiudi, andrà persa per sempre.",

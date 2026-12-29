@@ -92,9 +92,12 @@ export function useMentionPicker({
     updateMentionTrigger: useCallback(() => {
       const el = editableRef.current;
       const caret = el ? getCaretOffset(el) : -1;
-      const found = el && caret >= 0 ? findMention(extractText(el), caret) : null;
+      const text = el ? extractText(el) : "";
+      const found = el && caret >= 0 ? findMention(text, caret) : null;
       if (found && found.start === dismissed) return true;
-      setDismissed(null);
+      // Out of it for a moment (the caret moved, no chat has these words):
+      // still closed on the way back, until its `@` is gone.
+      if (found || dismissed === null || text[dismissed] !== "@") setDismissed(null);
       return updateTrigger();
     }, [editableRef, findMention, dismissed, updateTrigger]),
     dismissMention: useCallback(() => {

@@ -1,5 +1,6 @@
 import { ipc, type Message } from "@thock/ipc";
 import { handoverName, handoverParts, handoverText } from "../handover";
+import type { CitedChat } from "../pasted-text";
 import { useChatStore } from "../store";
 import { NOT_READ_YET, NOT_READABLE } from "./cited-chat";
 import { attachText } from "./deliver";
@@ -14,16 +15,23 @@ const PAGE = 100;
 
 /** The chats `@` can cite in the conversation `key`: never itself, nor one
  *  not started yet. Those at work come first, then this project's; while
- *  typing, the titles that start with the text or contain it do. */
+ *  typing, only the titles with every word of it, best match first. Without
+ *  `cited`, the ones the message already has. */
 export function citableChats(
   input: Parameters<typeof handoffGroups>[0],
   key: string,
   query: string,
   untitled: string,
+  cited: readonly (CitedChat | undefined)[] = [],
 ): HandoffTarget[] {
+  const words = fold(query).split(/\s+/).filter(Boolean);
+  const isCited = (target: HandoffTarget) =>
+    cited.some((chat) => chat?.engine === target.engine && chat.sessionId === target.sessionId);
   const targets = handoffGroups(input, query, { untitled, newChat: "" })
     .flatMap((group) => group.targets)
-    .filter((target) => target.sessionId && target.key !== key);
+    .filter((target) => target.sessionId && target.key !== key && !isCited(target))
+    // The groups also match on the project, which is not the name of a chat.
+    .filter((target) => words.every((word) => fold(target.title).includes(word)));
   const typed = fold(query).trim().replace(/\s+/g, " ");
   const rank = (target: HandoffTarget) => {
     const at = typed ? fold(target.title).replace(/\s+/g, " ").indexOf(typed) : 0;
@@ -32,7 +40,8 @@ export function citableChats(
   return targets.sort((a, b) => rank(a) - rank(b)).slice(0, query ? SHOWN_MATCHING : SHOWN);
 }
 
-/** Whether `query` names a chat that can be cited in the conversation `key`. */
+/** Whether `query` names a chat that can be cited in the conversation `key`,
+ *  again too: the list then has it among the attachments. */
 export function namesChat(key: string, query: string): boolean {
   const { active, sessions, workspaces, archivedWorkspaces, streamingByKey } = useChatStore.getState();
   return citableChats(

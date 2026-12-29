@@ -51,14 +51,19 @@ A cited chat is now a chip with its name. What the agent needs travels with it, 
 
 Double-click a chat's tab and write the new name. Enter saves it, Esc leaves it as it was. "Rename" is in the tab's menu too.
 
+## Single-use chats in amber
+
+The hourglass turns over when you switch it on, and the message box takes an amber edge. The same hourglass marks the chat in its tab and in the sidebar.
+
 ## New release notes
 
 All the versions are on the left, the news in cards, and every improvement and fix has its own row.
 
 ## Improvements
 
-- **Cited chats:** when the messages of a chat could not be read, its chip says so, and if the chat no longer exists a click tells you.
+- **Cited chats:** when the messages of a chat could not be read, its chip says so, and if the chat is archived or no longer exists a click tells you.
 - **@ list:** Tab takes the first row, and Esc keeps the list closed until the next \`@\`.
+- **Search:** it finds what you wrote, not the hidden data of a cited chat.
 
 ## Fixes
 

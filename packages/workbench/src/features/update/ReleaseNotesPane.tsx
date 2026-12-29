@@ -43,7 +43,7 @@ const NOTES: Components = {
       <img
         src={src}
         alt={alt ?? ""}
-        className="mt-4 block h-auto w-full rounded-lg shadow-[0_0_0_1px_var(--k-line)]"
+        className="mt-4 mb-4 block h-auto w-full rounded-lg shadow-[0_0_0_1px_var(--k-line)]"
       />
     ) : null,
 };

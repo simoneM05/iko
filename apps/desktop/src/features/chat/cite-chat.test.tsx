@@ -10,7 +10,10 @@ import { attachmentRefs, composePrompt, readPrompt } from "@thock/chat/features/
 import { questionText } from "@thock/chat/features/chat/components/conversation-text";
 import { MessageAttachments } from "@thock/chat/features/chat/components/MessageAttachments";
 import { openCitedChat, useCitedChat } from "@thock/chat/features/chat/handoff/cited-chat";
-import { citableChats, citeChat } from "@thock/chat/features/chat/handoff/cite-chat";
+import { MessageQueue } from "@thock/chat/components/application/ai-chat/message-queue";
+import { useComposerActions } from "@thock/chat/features/chat/components/use-composer-actions";
+import { rowSearchText } from "@thock/chat/features/chat/components/timeline-search";
+import { citableChats, citeChat, namesChat } from "@thock/chat/features/chat/handoff/cite-chat";
 import { useChatStore } from "@thock/chat/features/chat/store";
 import { useMentionIndexStore } from "@thock/files/features/files/mention-files";
 
@@ -41,6 +44,11 @@ describe("which chats can be cited", () => {
     expect(ids()).toEqual(["b1", "a2", "a3"]);
     expect(ids("", "claude/a2")).toEqual(["b1", "a1", "a3"]);
     expect(ids("a3")).toEqual(["a3"]);
+  });
+  it("not by the name of their project, and once in the list when the message has it", () => {
+    expect(ids("alfa")).toEqual([]);
+    expect(namesChat(KEY, "alfa")).toBe(false);
+    expect(citableChats(input, KEY, "", "?", [{ engine: "claude", sessionId: "a2", workspacePath: "/a" }]).map((chat) => chat.sessionId)).toEqual(["b1", "a3"]);
   });
 });
 
@@ -77,7 +85,14 @@ describe("a cited chat, sent", () => {
   it("leaves nothing behind once its name is taken away", () => {
     citeChat(KEY, target());
     expect(composePrompt("never mind", refsOf(), attached())).toBe("never mind");
-    expect(composePrompt("", refsOf(), attached())).toContain("Another chat of the user");
+    expect(composePrompt("", refsOf(), attached())).toBe("");
+    const summary = [...attached(), { id: "s", text: "where it got", summary: true }];
+    expect(composePrompt("", refsOf(summary), summary, "Go on")).not.toContain("Another chat of the user");
+  });
+  it("is searched by what shows of it", () => {
+    citeChat(KEY, target());
+    const row = { kind: "msg", message: message("user", composePrompt("see [chat a2]", refsOf(), attached())) } as never;
+    expect(rowSearchText(row)).toBe("see chat a2");
   });
   it("two chats with one title stay apart, and pastes keep their numbers", () => {
     citeChat(KEY, target());
@@ -133,7 +148,11 @@ describe("a cited chat, sent", () => {
       useChatStore.setState({ sessions: [] });
       await act(async () => chip().click());
       expect(selectSession).toHaveBeenCalledTimes(1);
-      expect(useCitedChat.getState().gone).toEqual({ name: "chat a2" });
+      expect(useCitedChat.getState().gone).toEqual({ name: "chat a2", archived: false });
+      useChatStore.setState({ archivedSessionKeys: { "claude/a2": true } });
+      await act(async () => chip().click());
+      expect(useCitedChat.getState().gone).toEqual({ name: "chat a2", archived: true });
+      useChatStore.setState({ archivedSessionKeys: {} });
     });
   });
   it("opens any engine's chat", () => {
@@ -266,9 +285,70 @@ describe("from the message box", () => {
     await type("ask @");
     expect(rows()).not.toHaveLength(0);
   });
+  it("closed with Esc, it stays closed after words no chat has", async () => {
+    title("a2", "Fix the icons");
+    await type("ask @fix the");
+    await key("Escape");
+    await type("ask @fix the zebra");
+    await type("ask @fix the");
+    expect(rows()).toHaveLength(0);
+  });
   it("while typing a file name the file stays first", async () => {
     await type("ask @chat");
     expect(rows()[0].textContent).toContain("chat.ts");
     expect(rows()).toHaveLength(4);
+  });
+});
+
+describe("a cited chat that is nowhere in the text", () => {
+  const labels = { image: (n: number) => `Photo ${n}`, text: (n: number) => `Text ${n}`, summary: "Summary" };
+  const refs = () => attachmentRefs({ images: [], texts: attached(), files: [] }, labels);
+  let root: Root;
+  beforeEach(() => {
+    vi.spyOn(ipc, "loadSessionPage").mockResolvedValue(page(null));
+    root = createRoot(document.body.appendChild(document.createElement("div")));
+    citeChat(KEY, target());
+  });
+  afterEach(() => {
+    act(() => root.unmount());
+    document.body.replaceChildren();
+  });
+  const submit = async (text: string) => {
+    let actions!: ReturnType<typeof useComposerActions>;
+    const Probe = () => {
+      actions = useComposerActions({
+        active, sessionKey: KEY, streaming: false, images: [], texts: attached(), refs: refs(), clearImages: () => {},
+        importImageFiles: () => {}, supportsImages: true, composerInputRef: { current: null },
+      });
+      return null;
+    };
+    await act(async () => root.render(<HashRouter><Probe /></HashRouter>));
+    await act(async () => actions.submit(text));
+  };
+
+  it("sends nothing by itself, and commands stay commands", async () => {
+    const send = vi.fn(async () => {});
+    const startNewChat = vi.fn();
+    useChatStore.setState({ send, startNewChat } as never);
+    await submit(" ");
+    await submit("/new");
+    expect(startNewChat).toHaveBeenCalledTimes(1);
+    expect(send).not.toHaveBeenCalled();
+  });
+  it("goes away with a /btw that cites it", async () => {
+    vi.spyOn(ipc, "sideQuestion").mockResolvedValue("Because.");
+    await submit("/btw what is [chat a2]?");
+    expect(attached()).toEqual([]);
+  });
+  it("does not make an emptied waiting message worth saving", async () => {
+    const onRewrite = vi.fn();
+    const text = composePrompt("[chat a2]", refs(), attached());
+    await act(async () => root.render(
+      <MessageQueue queue={[{ id: "q", text, images: [], queuedAt: 0, editing: "" }]} onRemove={() => {}} onEdit={() => {}} onRewrite={onRewrite} />,
+    ));
+    const save = [...document.querySelectorAll("button")].find((button) => button.textContent?.startsWith("Save"))!;
+    expect(save.disabled).toBe(true);
+    await act(async () => document.querySelector("textarea")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
+    expect(onRewrite).not.toHaveBeenCalled();
   });
 });

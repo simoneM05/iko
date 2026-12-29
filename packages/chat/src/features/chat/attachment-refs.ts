@@ -143,6 +143,13 @@ export function splitReferences(text: string, refs: readonly AttachmentRef[]): T
   return pieces;
 }
 
+/** What leaves with `text`. A chat shows nowhere but in the sentence: once its
+ *  name is gone from there, nothing of it may leave unseen. */
+export function sentWith(text: string, refs: readonly AttachmentRef[]): AttachmentRef[] {
+  const named = new Set(splitReferences(text, refs).map((piece) => piece.ref?.id));
+  return refs.filter((ref) => !ref.chat || named.has(ref.id));
+}
+
 /** The text without the references to a removed attachment, and without the
  *  double space each would leave. */
 export function withoutReference(text: string, ref: AttachmentRef): string {
@@ -195,11 +202,9 @@ export function composePrompt(
   lead?: string,
 ): string {
   if (refs.length === 0) return typed;
-  const body = typed.trim() ? typed : (lead ?? refs.map((ref) => ref.token).join(" "));
-  // A chat shows nowhere but in the sentence: once its name is gone from
-  // there, nothing of it may leave unseen.
-  const named = new Set(splitReferences(body, refs).map((piece) => piece.ref?.id));
-  const sent = lead === undefined ? texts.filter((text) => !text.chat || named.has(text.id)) : texts;
+  const body = typed.trim() ? typed : (lead ?? refs.filter((ref) => !ref.chat).map((ref) => ref.token).join(" "));
+  const leaving = new Set(sentWith(body, refs).map((ref) => ref.id));
+  const sent = texts.filter((text) => !text.chat || leaving.has(text.id));
   const images = refs.filter((ref) => ref.kind === "image");
   const files = refs.filter((ref) => ref.kind === "file");
   const cited = splitReferences(body, images).some((piece) => piece.ref);

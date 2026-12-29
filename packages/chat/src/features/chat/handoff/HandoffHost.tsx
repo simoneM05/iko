@@ -69,7 +69,7 @@ export function HandoffHost({ onOpenConversation, onShowConversation }: {
   return createPortal(
     <>
       {request && <Picker key={`${request.at.x},${request.at.y}`} request={request} onPick={give} onNew={giveToNew} />}
-      {gone && <GoneBar name={gone.name} />}
+      {gone && <GoneBar {...gone} />}
       {!gone && told && <ToldBar told={told} onOpen={() => {
         setTold(null);
         const { target } = told;
@@ -83,12 +83,12 @@ export function HandoffHost({ onOpenConversation, onShowConversation }: {
 
 const BAR = "k-glass fixed bottom-6 left-1/2 z-[80] flex h-10 max-w-[calc(100vw-32px)] -translate-x-1/2 items-center gap-2 rounded-2xl pr-2 pl-3.5 text-[13px]";
 
-/** A cited chat that is not there any more. */
-function GoneBar({ name }: { name: string }) {
+/** A cited chat that cannot be opened. */
+function GoneBar({ name, archived }: { name: string; archived?: boolean }) {
   const { t } = useTranslation();
   return (
     <div role="status" className={BAR}>
-      <span className="min-w-0 truncate pr-1.5">{t("handoff.gone", { name })}</span>
+      <span className="min-w-0 truncate pr-1.5">{t(archived ? "handoff.archived" : "handoff.gone", { name })}</span>
     </div>
   );
 }

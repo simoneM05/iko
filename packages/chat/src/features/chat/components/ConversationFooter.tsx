@@ -1,4 +1,5 @@
 import { SingleUseButton } from "./SingleUseButton";
+import { useSingleUse } from "../single-use";
 import { ClearedNotice } from "./ClearedNotice";
 import { SideQuestionPanel } from "./SideQuestionPanel";
 import { closeSideQuestions, useSideQuestions } from "../side-question";
@@ -238,7 +239,7 @@ function FooterComposer({
       sendShortcut={sendShortcut === "cmdEnter" ? "cmdEnter" : "enter"}
       onStop={onStop}
       streaming={streaming}
-      disabled={!active || noEnabledEngines || (!draft.trim() && references.length === 0)}
+      disabled={!active || noEnabledEngines || (!draft.trim() && references.every((ref) => ref.chat))}
       disabledReason={blockedReason}
       placeholder={blockedPlaceholder}
       inputRef={composerInputRef}
@@ -622,6 +623,8 @@ export function ConversationFooter({
   // backend serializes native waiting points, so at most one is pending.
   const pendingPlan = usePendingPlanReview();
 
+  const singleUse = useSingleUse(active ? sessionKey(active.engine, active.sessionId, active.workspacePath) : "");
+
   const { t } = useTranslation();
   // OS file drop target: the whole footer column (composer + status bar).
   // What is dropped is attached and cited at the caret.
@@ -660,7 +663,7 @@ export function ConversationFooter({
         <div className={centerColumnClass(wideLayout)}>
           <SideQuestionPanel session={active} />
           <ClearedNotice session={active} />
-          <div data-composer-tray className="k-tray">
+          <div data-composer-tray data-single-use={singleUse || undefined} className="k-tray">
             {/* The strip opens its panels as wide as the tray. */}
             <div className="relative flex h-9 items-center px-1.5 pb-1 empty:hidden">
               <ActiveRunStatus active={active} />

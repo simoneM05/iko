@@ -428,6 +428,7 @@ export const en = {
     working: "working",
     told: '{{name}} is in "{{title}}"',
     gone: '"{{name}}" is no longer there',
+    archived: '"{{name}}" is archived: restore it to open it',
   },
   shell: {
     toolRail: "Tools",
@@ -606,6 +607,7 @@ export const en = {
       label: "Single use",
       make: "Make it single use",
       keep: "Keep this chat",
+      note: "Deleted when you close it",
       offHint: "For one task: when you close it, this chat is deleted",
       onHint: "Deleted when you close it. Click to keep it",
       closing_one: "This chat is single use: if you close it, it is lost for good.",

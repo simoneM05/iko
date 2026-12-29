@@ -146,9 +146,9 @@ export function FileMentionMenu({
   const chats = useMemo(
     () =>
       conversationKey
-        ? citableChats({ active, openTabs: [], sessions, workspaces, archived, streaming }, conversationKey, query, t("chat.untitledSession"))
+        ? citableChats({ active, openTabs: [], sessions, workspaces, archived, streaming }, conversationKey, query, t("chat.untitledSession"), references.map((ref) => ref.chat))
         : [],
-    [conversationKey, active, sessions, workspaces, archived, streaming, query, t],
+    [conversationKey, active, sessions, workspaces, archived, streaming, query, references, t],
   );
   const items = useMemo((): Item[] => {
     const attached = new Set(references.map((ref) => ref.id));
@@ -158,9 +158,7 @@ export function FileMentionMenu({
     const files = spaced ? [] : matchMentionEntries(entries ?? [], root, query)
       .filter((entry) => !attached.has(joinPath(root, entry.rel)))
       .map((entry) => ({ entry }));
-    const isCited = (chat: HandoffTarget) =>
-      references.some((ref) => ref.chat?.engine === chat.engine && ref.chat.sessionId === chat.sessionId);
-    const others = chats.filter((chat) => !isCited(chat)).map((chat) => ({ chat }));
+    const others = chats.map((chat) => ({ chat }));
     if (query && others.length > 0) {
       // Typing a name is mostly for a file: Enter takes the best one, unless
       // only a chat has that name.

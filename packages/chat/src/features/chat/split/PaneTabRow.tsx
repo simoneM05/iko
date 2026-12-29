@@ -92,7 +92,8 @@ function useStoredChat(item: TabItem) {
  *  a selection with the mouse drag it. */
 function TabNameField({ session, onDone }: { session: SessionMeta; onDone: () => void }) {
   const { t } = useTranslation();
-  const before = sessionTitle(session, "");
+  // As it was at the start: a title that arrives meanwhile is not a change.
+  const [before] = useState(() => sessionTitle(session, ""));
   const [name, setName] = useState(before);
   const field = useRef<HTMLInputElement>(null);
   // Enter also leaves the field: only the first of the two counts.
@@ -386,7 +387,7 @@ const PaneTab = memo(function PaneTab({
       ) : (
         <span className="min-w-0 truncate">{label}</span>
       )}
-      {singleUse && <Icon name="singleUse" size="inline" className="size-3 shrink-0" />}
+      {singleUse && <Icon name="singleUse" size="inline" className="k-single-use-mark size-3 shrink-0" />}
       {busy && <span aria-hidden className="size-[7px] shrink-0 rounded-full bg-diff-add-mark" />}
       {status === "waiting" && <span aria-hidden className="size-[7px] shrink-0 rounded-full bg-waiting-solid" />}
       {status === "unseen" && <span aria-hidden className="size-[7px] shrink-0 rounded-full bg-accent-solid" />}
