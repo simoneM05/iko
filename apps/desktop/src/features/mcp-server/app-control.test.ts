@@ -45,7 +45,7 @@ beforeEach(() => {
   session.openTabs = [session.active, { engine: "claude", sessionId: "s2", workspacePath: "/w" }, { engine: "claude", sessionId: "o", workspacePath: "/other" }];
   session.sessions = [];
   session.streamingByKey = { "claude:s1": true };
-  useSites.setState({ byProject: {}, requests: 0, shown: null });
+  useSites.setState({ byProject: {}, project: null, requests: 0, shown: null });
   useReaders.setState({ byProject: {} });
   usePanelsStore.setState({ open: [] });
   openFile.mockReset();
@@ -137,6 +137,17 @@ describe("open_page", () => {
     ask("open_page", { url: "https://example.com/" });
     expect(pages()).toEqual(["https://example.com/form", "https://example.com/"]);
     expect(tabs().active).toBe(id);
+  });
+
+  it("another conversation does not turn the open Browser to its project", () => {
+    useSites.getState().open("https://example.com/theirs", "/other");
+    usePanelsStore.setState({ open: ["site"] });
+    session.streamingByKey = { "claude:s2": true };
+    expect(() => ask("show_panel", { panel: "browser" })).toThrow("was not opened");
+    expect(useSites.getState().project).toBe("/other");
+    session.streamingByKey = { "claude:s1": true };
+    ask("show_panel", { panel: "browser" });
+    expect(useSites.getState().project).toBe("/w");
   });
 
   it("another conversation neither opens the closed panel nor reloads the page being looked at", () => {

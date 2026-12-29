@@ -2,7 +2,7 @@ import { isArtifactPage, useArtifacts } from "@thock/chat/features/chat/artifact
 import { parseDraftSessionKey } from "@thock/chat/features/chat/store/persistence";
 import { useFilesStore } from "@thock/files/features/files/store";
 import { useReaders, viewOfTab } from "@thock/workbench/features/site/readers";
-import { activeTab, tabsOf, useSites } from "@thock/workbench/features/site/store";
+import { activeTab, browsedProject, tabsOf, useSites } from "@thock/workbench/features/site/store";
 import { isWebPage, webPagesOpenHere } from "@thock/workbench/features/site/web-page";
 import { sessionKey, workbenchSession } from "@thock/workbench/session";
 import { readUiMode, type PaneId } from "../../shell/layout-state";
@@ -43,10 +43,10 @@ export function controlApp(args: Record<string, unknown>): string | PageToRead {
           throw new Error("The user is looking at that page while another conversation works, so it was not reloaded. Tell them to reload it.");
         }
         sites.reload(tab.id, workspace);
-        return `Reloading ${withoutQuery(tab.url)}. The Browser panel is closed.`;
+        return `Reloading ${withoutQuery(tab.url)}. It is not on screen.`;
       }
       sites.reload(tab.id, workspace);
-      usePanelsStore.getState().show("site");
+      showBrowser(workspace);
       return `Reloading ${withoutQuery(tab.url)}.`;
     }
     case "open_file":
@@ -54,15 +54,22 @@ export function controlApp(args: Record<string, unknown>): string | PageToRead {
     case "show_panel": {
       const panel = String(args.panel);
       if (!Object.hasOwn(PANELS, panel)) throw new Error(`panel must be one of: ${Object.keys(PANELS).join(", ")}`);
-      if (panel === "browser" && !panelIsOpen("site") && asksFromBehind(workspace)) {
+      if (panel !== "browser") usePanelsStore.getState().show(PANELS[panel]);
+      else if (!asksFromBehind(workspace)) showBrowser(workspace);
+      else if (!panelIsOpen("site") || browsedProject(useSites.getState(), workspace) !== workspace) {
         throw new Error("The user may be looking at another conversation, so the browser panel was not opened. Tell them to open it.");
       }
-      usePanelsStore.getState().show(PANELS[panel]);
       return `The ${panel} panel is open.`;
     }
     default:
       throw new Error(`unknown tool: ${String(args.tool)}`);
   }
+}
+
+/** The panel, on the pages of this project: it may be on those of another. */
+function showBrowser(workspace: string) {
+  useSites.getState().browse(workspace);
+  usePanelsStore.getState().show("site");
 }
 
 const panelIsOpen = (id: PaneId) => usePanelsStore.getState().open.includes(id);
@@ -130,7 +137,7 @@ function pageToRead(workspace: string): PageToRead {
     const seen = sites.shown === workspace;
     if (!seen) {
       if (asksFromBehind(workspace)) sites.openBehind(tab.url, workspace);
-      else usePanelsStore.getState().show("site");
+      else showBrowser(workspace);
     }
     throw new Error(`Nothing was read: the user has to allow ${origin} first, with "Allow" in the Browser panel of this project. Tell them, end your turn, and try again after they answer.`);
   }

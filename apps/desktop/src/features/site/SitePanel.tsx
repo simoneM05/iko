@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { useShallow } from "zustand/react/shallow";
+import { useChatStore } from "@thock/chat/features/chat/store";
 import type { SiteViewState } from "@thock/ipc";
 import { openExternal } from "@thock/ipc/platform";
 import { GlassPanel, PanelTools, type GlassPanelContent } from "@thock/ui/kit/glass-panel";
@@ -7,7 +9,7 @@ import { Button, Icon, IconButton, kx } from "@thock/ui/kit/primitives";
 import { siteName } from "@thock/workbench/features/site/local-site";
 import { consentOf, setViewOfTab, useReaders } from "@thock/workbench/features/site/readers";
 import { warmSiteView, type SiteView } from "@thock/workbench/features/site/site-view";
-import { activeTab, tabsOf, useSites, type SiteTab } from "@thock/workbench/features/site/store";
+import { activeTab, hasUnseen, tabsOf, useSites, type SiteTab } from "@thock/workbench/features/site/store";
 import { isWebPage, webPagesOpenHere } from "@thock/workbench/features/site/web-page";
 import { WebPage, type WebPageStatus } from "./WebPage";
 
@@ -22,17 +24,14 @@ const NO_ANSWER_MS = 6000;
 const KEPT_PROJECTS = 4;
 
 /** The Browser panel: sites served by this computer, beside the chat that works
- *  on them, and pages of the web (WebPage.tsx), in tabs. Each project has its
- *  own, whichever of its chats is on screen. Nothing loads before it is looked
- *  at; after that the pages stay open, out of sight and silent, while the panel
- *  is hidden or another project is on screen, so coming back does not load them
- *  again. Closing its tab ends a page. */
+ *  on them, and pages of the web (WebPage.tsx), in tabs. There is one for the
+ *  window, with a section for each project, and changing chat leaves it as it
+ *  is. Nothing loads before it is looked at; after that the pages stay open,
+ *  out of sight and silent, while the panel is hidden or shows another section,
+ *  so coming back does not load them again. Closing its tab ends a page. */
 export function SitePanel({ workspacePath, browserProject, visible: panelOpen }: GlassPanelContent) {
   const project = browserProject ?? workspacePath;
-  // The panel follows the project one step later (use-panels.ts): on the way to
-  // one that has it closed, nothing of it is on screen.
-  const open = useSites((s) => tabsOf(s, project).open);
-  const visible = panelOpen && open && project !== "";
+  const visible = panelOpen && project !== "";
   const [kept, setKept] = useState<string[]>([]);
   // The last one looked at first.
   const projects = visible && kept[0] !== project ? [project, ...kept.filter((other) => other !== project)].slice(0, KEPT_PROJECTS) : kept;
@@ -42,13 +41,13 @@ export function SitePanel({ workspacePath, browserProject, visible: panelOpen }:
     const shown = visible && each === project;
     return (
       <div key={each} hidden={!shown} className={shown ? "contents" : undefined}>
-        <ProjectSites project={each} visible={shown} />
+        <ProjectSites project={each} onScreen={workspacePath} visible={shown} />
       </div>
     );
   });
 }
 
-function ProjectSites({ project, visible }: { project: string; visible: boolean }) {
+function ProjectSites({ project, onScreen, visible }: { project: string; onScreen: string; visible: boolean }) {
   const { t } = useTranslation();
   const tabs = useSites((s) => tabsOf(s, project));
   const { go, moved, openTab, newTab, reload, look, setShown } = useSites.getState();
@@ -150,6 +149,7 @@ function ProjectSites({ project, visible }: { project: string; visible: boolean 
         <IconButton icon="external" label={t("files.openInBrowser")} disabled={!url} onClick={() => url && openExternal(url)} />
         <PanelTools />
       </header>
+      {visible && <Sections project={project} onScreen={onScreen} />}
       {tabs.list.length > 0 && (
         <div className="flex h-10 shrink-0 items-center gap-1 px-2 pb-1">
           <div role="tablist" aria-label={t("site.tabs")} className="flex min-w-0 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]">
@@ -218,6 +218,49 @@ function ProjectSites({ project, visible }: { project: string; visible: boolean 
         })}
       </div>
     </GlassPanel>
+  );
+}
+
+/** The projects with pages, and the one of the chat on screen: with only one
+ *  there is nothing to choose. A row and not a menu, which the page would cover. */
+function Sections({ project, onScreen }: { project: string; onScreen: string }) {
+  const { t } = useTranslation();
+  const withPages = useSites(useShallow((s) => Object.keys(s.byProject).filter((each) => tabsOf(s, each).list.length > 0)));
+  const projects = [...new Set([...withPages, project, onScreen])].filter(Boolean);
+  if (projects.length < 2) return null;
+  return (
+    <div role="group" aria-label={t("site.projects")} className="flex h-9 shrink-0 items-center gap-1 overflow-x-auto px-3 pb-1 [scrollbar-width:none]">
+      {projects.map((each) => <SectionButton key={each} path={each} shown={each === project} />)}
+    </div>
+  );
+}
+
+function SectionButton({ path, shown }: { path: string; shown: boolean }) {
+  const { t } = useTranslation();
+  const button = useRef<HTMLButtonElement>(null);
+  const news = useSites((s) => !shown && hasUnseen(s, path));
+  const name = useChatStore((s) => {
+    const workspace = s.workspaces.find((each) => each.path === path);
+    return (workspace && (s.workspaceAliases[workspace.id]?.trim() || workspace.name)) || path.split(/[\\/]/).filter(Boolean).at(-1) || path;
+  });
+  useEffect(() => {
+    if (shown) button.current?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [shown]);
+  return (
+    <button
+      ref={button}
+      type="button"
+      aria-pressed={shown}
+      title={path}
+      onClick={() => useSites.getState().browse(path)}
+      className={kx(
+        "flex h-7 max-w-[160px] shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/60",
+        shown ? "bg-(--k-glass-selected) font-medium text-foreground" : "text-muted-foreground hover:bg-(--k-glass-hover) hover:text-foreground",
+      )}
+    >
+      {news && <span role="img" aria-label={t("site.unseen")} className="k-enter size-1.5 shrink-0 rounded-full bg-accent-solid" />}
+      <span className="truncate">{name}</span>
+    </button>
   );
 }
 

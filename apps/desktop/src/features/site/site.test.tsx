@@ -116,7 +116,6 @@ describe("the Browser panel", () => {
   let container: HTMLDivElement;
   const render = (visible = true, workspacePath = "/ws") =>
     act(async () => {
-      useSites.getState().setOpen(workspacePath, visible);
       root.render(<SitePanel workspacePath={workspacePath} visible={visible} onClose={() => {}} />);
     });
   const frame = () => container.querySelector("iframe");
@@ -131,7 +130,7 @@ describe("the Browser panel", () => {
     host.external = [];
     container = document.body.appendChild(document.createElement("div"));
     root = createRoot(container);
-    useSites.setState({ byProject: {}, requests: 0, shown: null });
+    useSites.setState({ byProject: {}, project: null, requests: 0, shown: null });
   });
   afterEach(() => {
     act(() => root.unmount());
@@ -239,6 +238,31 @@ describe("the Browser panel", () => {
     useSites.getState().open("1111", "/ws");
     useSites.getState().open("2222", "/other");
     expect(tabsOf(useSites.getState(), "/ws").list.map((tab) => tab.url)).toEqual(["http://localhost:1111/"]);
+  });
+
+  it("has a section for each project with pages, reachable from any of them", async () => {
+    const sections = () => [...container.querySelectorAll('[role="group"][aria-label="Projects"] button')];
+    const show = (project: string) => act(async () => root.render(<SitePanel workspacePath="/code/shop" browserProject={project} visible onClose={() => {}} />));
+    useSites.getState().open("1111", "/code/shop");
+    await show("/code/shop");
+    expect(sections()).toEqual([]);
+    await act(async () => void useSites.getState().openBehind("2222", "/code/blog"));
+    expect(sections().map((each) => [each.textContent, each.getAttribute("aria-pressed")])).toEqual([["shop", "true"], ["blog", "false"]]);
+    expect(sections()[1].querySelector('[role="img"][aria-label="New page"]')).not.toBeNull();
+    const first = frame();
+    await press(sections()[1]);
+    expect(useSites.getState().project).toBe("/code/blog");
+    await show("/code/blog");
+    expect(shownTab()).toBe("localhost:2222");
+    // The page of the other project goes on, out of sight.
+    expect(first!.isConnected).toBe(true);
+    expect(hasUnseen(useSites.getState())).toBe(false);
+  });
+
+  it("the project on screen has its section also with no page yet", async () => {
+    useSites.getState().open("1111", "/code/shop");
+    await act(async () => root.render(<SitePanel workspacePath="/code/blog" browserProject="/code/shop" visible onClose={() => {}} />));
+    expect([...container.querySelectorAll('[role="group"][aria-label="Projects"] button')].map((each) => each.textContent)).toEqual(["shop", "blog"]);
   });
 
   describe("with a page of the web (Linux)", () => {
@@ -558,25 +582,6 @@ describe("the Browser panel", () => {
       await press(strip()[0]);
       expect(siteOf()).toBe(page);
       expect(hasUnseen(useSites.getState(), "/ws")).toBe(false);
-    });
-
-    it("on the way to a project with the Browser closed nothing of it loads, nor is it looked at", async () => {
-      useSites.getState().open(page, "/ws");
-      useSites.getState().openBehind("https://example.com/new", "/b");
-      await render();
-      await news({});
-      calls.length = 0;
-      // The project changes first, then the panel closes (use-panels.ts).
-      const show = (project: string) => act(async () => root.render(<SitePanel workspacePath="/x" browserProject={project} visible onClose={() => {}} />));
-      await show("/b");
-      expect(calls.some((call) => call.startsWith("open"))).toBe(false);
-      expect(hasUnseen(useSites.getState(), "/b")).toBe(true);
-      expect(useSites.getState().shown).toBeNull();
-      // Nor does it take the place of a project that keeps its pages.
-      for (const other of ["", "/c", "/d", "/e"]) await show(other);
-      expect(closed).toEqual([]);
-      await show("/ws");
-      expect(calls.some((call) => /^(open|close)/.test(call))).toBe(false);
     });
 
     it("remembers what Claude published, once and by its own name", async () => {

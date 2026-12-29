@@ -368,6 +368,7 @@ export const it: Messages = {
     onlySecure: "Qui si aprono i siti di questo computer, come localhost:5173, e le pagine https.",
     back: "Indietro",
     tabs: "Schede",
+    projects: "Progetti",
     newTab: "Nuova scheda",
     closeTab: "Chiudi {{name}}",
     unseen: "Pagina nuova",

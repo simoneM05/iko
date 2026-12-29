@@ -367,6 +367,7 @@ export const en = {
     onlySecure: "Sites on this computer, like localhost:5173, and https pages open here.",
     back: "Back",
     tabs: "Tabs",
+    projects: "Projects",
     newTab: "New tab",
     closeTab: "Close {{name}}",
     unseen: "New page",
