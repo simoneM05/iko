@@ -246,17 +246,22 @@ describe("the Browser panel", () => {
     const calls: string[] = [];
     const places: [number, boolean][] = [];
     const closed: number[] = [];
+    const warm: boolean[] = [];
     const place = () => container.querySelector<HTMLElement>("[data-web-page]");
     let id = 0;
     const news = (state: Partial<SiteViewState>) =>
-      act(async () => host.news.forEach((tell) => tell({ view: id, url: page, title: "", loading: false, ready: true, failed: false, canGoBack: false, ...state })));
+      act(async () => host.news.forEach((tell) => tell({ view: id, url: page, title: "", loading: false, ready: true, failed: false, canGoBack: false, progress: 100, ...state })));
     const asksForTab = (url: string, front: boolean, view = id) => act(async () => host.tabs.forEach((tell) => tell({ view, url, front })));
     beforeEach(() => {
       host.linux = true;
-      calls.length = places.length = closed.length = 0;
+      calls.length = places.length = closed.length = warm.length = 0;
       vi.spyOn(ipc, "siteViewOpen").mockImplementation(async (view, url) => {
         id = view;
         calls.push(`open ${url}`);
+      });
+      vi.spyOn(ipc, "siteViewWarm").mockImplementation(async (on) => {
+        warm.push(on);
+        calls.push(`warm ${on}`);
       });
       vi.spyOn(ipc, "siteViewPlace").mockImplementation(async (view, area, inFront) => {
         places.push([view, area !== null]);
@@ -283,10 +288,38 @@ describe("the Browser panel", () => {
       await go("claude.ai/artifact/abc");
       expect(frame()).toBeNull();
       await news({ ready: false, loading: true });
-      expect(calls).toEqual([`open ${page}`]);
+      expect(calls).toEqual(["warm true", `open ${page}`]);
       await news({});
-      expect(calls).toEqual([`open ${page}`, "place 600x500 0"]);
+      expect(calls).toEqual(["warm true", `open ${page}`, "place 600x500 0"]);
       expect(container.querySelector('[role="status"]')).toBeNull();
+    });
+
+    it("says how much of the page has arrived, also when it is loaded again", async () => {
+      const bar = () => container.querySelector('[role="progressbar"]');
+      await render();
+      expect(bar()).toBeNull();
+      await go("claude.ai/artifact/abc");
+      await news({ ready: false, loading: true, progress: 40 });
+      expect(bar()!.getAttribute("aria-valuenow")).toBe("40");
+      expect(bar()!.getAttribute("aria-label")).toContain("claude.ai");
+      await news({});
+      expect(bar()).toBeNull();
+      await news({ loading: true, progress: 0 });
+      expect(bar()).not.toBeNull();
+      await news({ loading: true, failed: true });
+      expect(bar()).toBeNull();
+    });
+
+    it("keeps an engine ready only while an empty tab is on screen", async () => {
+      await render();
+      expect(warm).toEqual([true]);
+      await go("localhost:5173");
+      expect(warm.at(-1)).toBe(false);
+      await press(button(/new tab|nuova scheda/i));
+      expect(warm.at(-1)).toBe(true);
+      await act(async () => root.unmount());
+      expect(warm.at(-1)).toBe(false);
+      root = createRoot(container);
     });
 
     it("an agent reads its site only after a yes, which the header takes back", async () => {
@@ -504,7 +537,7 @@ describe("the Browser panel", () => {
       await act(async () => void useSites.getState().openBehind(page, "/ws"));
       expect(siteOf()).toBeUndefined();
       expect(container.querySelector("input")!.value).toBe("");
-      expect(calls).toEqual([]);
+      expect(calls).toEqual(["warm true"]);
       expect(hasUnseen(useSites.getState(), "/ws")).toBe(true);
       await press(strip()[0]);
       expect(siteOf()).toBe(page);

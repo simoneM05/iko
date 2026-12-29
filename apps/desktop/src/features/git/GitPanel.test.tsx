@@ -128,7 +128,9 @@ describe("the Git panel", () => {
     expect(diff()).toBeNull();
     await act(async () => container.querySelector<HTMLElement>('button[title="src/x.ts"]')!.click());
     expect(read.mock.calls).toEqual([["/repo", id, "src/x.ts"]]);
-    expect(diff()!.textContent).toContain("new line");
+    // Its colours are loaded with the first diff.
+    await act(async () => void (await import("@thock/files/features/files/code-colors")));
+    await vi.waitFor(() => act(async () => expect(diff()!.textContent).toContain("new line")));
     expect(diff()!.textContent).toContain("1,590 lines");
     expect(container.querySelector("[aria-current]")!.getAttribute("title")).toBe("src/x.ts");
     await click("Show diff");

@@ -379,6 +379,7 @@ export const it: Messages = {
     readYes: "Consenti",
     noAnswer: "{{site}} non risponde. È avviato?",
     noPage: "{{site}} non si apre. Controlla la connessione.",
+    loading: "Caricamento di {{site}}",
   },
   projectIcon: {
     names: {
@@ -2334,6 +2335,11 @@ export const it: Messages = {
       autoSaveDesc: "Quando smetti di scrivere.",
       terminal: "Terminale",
       terminalSystem: "Quello del sistema",
+      browserCache: "Cache del Browser",
+      browserCacheDesc: "Copie delle pagine web. Resti collegato ai siti.",
+      browserCacheDo: "Svuota",
+      browserCacheSure: "Sì, svuota",
+      browserCacheDone: "Cache svuotata.",
       timeTitle: "Ora",
       clock: "Formato dell’ora",
       clock24: "24 ore",

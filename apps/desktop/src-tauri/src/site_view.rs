@@ -18,7 +18,8 @@
 //! - camera, microphone, position and notifications are refused, and so are
 //!   downloads.
 //!
-//! Nothing loads before someone asks for an address. Every tab of the panel has
+//! Nothing loads before someone asks for an address: with an empty tab on
+//! screen the engine is started, without a page (`site_view_warm`). Every tab of the panel has
 //! a view of its own and only the one in front has a place. While the panel is
 //! hidden, or shows another project, they stay open without a place and muted:
 //! coming back does not load them again. They end with their tab.
@@ -82,6 +83,15 @@ pub struct SiteViewState {
     pub ready: bool,
     pub failed: bool,
     pub can_go_back: bool,
+    /// How much of it has arrived, 0 to 100 in steps of [`PROGRESS_STEP`].
+    pub progress: u8,
+}
+
+/// A page says how far it is at every piece that arrives.
+const PROGRESS_STEP: f64 = 5.0;
+
+fn progress(loaded: f64) -> u8 {
+    ((loaded.clamp(0.0, 1.0) * 100.0 / PROGRESS_STEP).floor() * PROGRESS_STEP) as u8
 }
 
 /// A link of `view` that belongs in a tab of its own.
@@ -160,6 +170,22 @@ pub fn site_view_close(view: u32) -> Result<(), String> {
     platform::close(view)
 }
 
+/// Start the engine for the page about to be asked for, or let it go: it takes
+/// half the wait off the first page, and about 110 MB. No request leaves.
+#[tauri::command]
+pub fn site_view_warm(on: bool) -> Result<(), String> {
+    platform::warm(on)
+}
+
+/// Forget the copies of pages kept on this computer. Cookies, and so the
+/// sign-ins, stay.
+#[tauri::command]
+pub async fn site_view_clear_cache(app: tauri::AppHandle) -> Result<(), String> {
+    let (done, cleared) = tokio::sync::oneshot::channel();
+    app.run_on_main_thread(move || platform::clear_cache(done)).map_err(|error| error.to_string())?;
+    cleared.await.map_err(|_| "the cache was not cleared".to_string())?
+}
+
 #[cfg(target_os = "linux")]
 pub use platform::{page_to_read, prepare};
 
@@ -181,12 +207,18 @@ mod platform {
     pub fn close(_: u32) -> Result<(), String> {
         Ok(())
     }
+    pub fn warm(_: bool) -> Result<(), String> {
+        Ok(())
+    }
+    pub fn clear_cache(done: tokio::sync::oneshot::Sender<Result<(), String>>) {
+        let _ = done.send(Err(ONLY_LINUX.into()));
+    }
 }
 
 #[cfg(target_os = "linux")]
 mod platform {
-    use super::{target, Area, NewTab, Place, SiteViewState, Step, Target, CHANGED_EVENT, MAX_TITLE, NEW_TAB_EVENT};
-    use gtk::{cairo, gdk, prelude::*};
+    use super::{progress, target, Area, NewTab, Place, SiteViewState, Step, Target, CHANGED_EVENT, MAX_TITLE, NEW_TAB_EVENT};
+    use gtk::{cairo, gdk, gio, glib, prelude::*};
     use std::cell::{Cell, RefCell};
     use std::collections::BTreeMap;
     use std::rc::Rc;
@@ -195,7 +227,7 @@ mod platform {
         ContextMenuAction, ContextMenuExt, ContextMenuItemExt, CookieAcceptPolicy, CookieManager, CookieManagerExt, CookiePersistentStorage, DownloadExt, LoadEvent,
         NavigationAction, NavigationPolicyDecision, NavigationPolicyDecisionExt, NavigationType, NetworkError, PermissionRequestExt, PolicyDecisionExt,
         PolicyDecisionType, PolicyError, ResponsePolicyDecision, ResponsePolicyDecisionExt, URIRequestExt, WebContext, WebContextExt,
-        WebView, WebViewExt, WebsiteDataManager, WebsiteDataManagerExt,
+        WebView, WebViewExt, WebsiteDataManager, WebsiteDataManagerExt, WebsiteDataManagerExtManual, WebsiteDataTypes,
     };
 
     /// The windows a page opened to sign in, closed together with it.
@@ -219,6 +251,8 @@ mod platform {
         /// One for the life of the app: cookies and cache are shared by the
         /// pages opened one after the other.
         static CONTEXT: RefCell<Option<WebContext>> = const { RefCell::new(None) };
+        /// A view with its engine started and no page: the next one opened.
+        static READY: RefCell<Option<WebView>> = const { RefCell::new(None) };
     }
 
     fn on_main_thread() -> Result<(), String> {
@@ -238,7 +272,10 @@ mod platform {
             close_all()?;
         }
         let overlay = layers(app)?;
-        let web = WebView::with_context(&context()?);
+        let web = match READY.with(|ready| ready.borrow_mut().take()) {
+            Some(ready) => ready,
+            None => WebView::with_context(&context()?),
+        };
         let failed = Rc::new(Cell::new(false));
         let popups = Popups::default();
         guard(app, &web, &popups, Some(view));
@@ -255,6 +292,45 @@ mod platform {
         let opened = SiteView { web, overlay, place: Rc::default(), visible, asked: url.to_string(), failed, popups };
         OPEN.with(|open| open.borrow_mut().insert(view, opened));
         Ok(())
+    }
+
+    pub fn warm(on: bool) -> Result<(), String> {
+        on_main_thread()?;
+        if !on {
+            READY.with(|ready| ready.replace(None));
+            return Ok(());
+        }
+        if READY.with(|ready| ready.borrow().is_some()) {
+            return Ok(());
+        }
+        let web = WebView::with_context(&context()?);
+        // Something to run starts the engine. An empty page would do it too,
+        // but it would stay in the history and "back" would lead there.
+        web.evaluate_javascript("0", None, None, gio::Cancellable::NONE, |_| {});
+        // Ended while it waited: the next page starts its own.
+        web.connect_web_process_terminated(|web, _| {
+            let _ = READY.try_with(|ready| {
+                if let Ok(mut ready) = ready.try_borrow_mut() {
+                    if ready.as_ref() == Some(web) {
+                        ready.take();
+                    }
+                }
+            });
+        });
+        READY.with(|ready| ready.replace(Some(web)));
+        Ok(())
+    }
+
+    pub fn clear_cache(done: tokio::sync::oneshot::Sender<Result<(), String>>) {
+        let data = on_main_thread().and_then(|()| context()).and_then(|context| context.website_data_manager().ok_or_else(|| "the Browser keeps no data".into()));
+        match data {
+            Ok(data) => data.clear(WebsiteDataTypes::MEMORY_CACHE | WebsiteDataTypes::DISK_CACHE, glib::TimeSpan(0), gio::Cancellable::NONE, move |result| {
+                let _ = done.send(result.map_err(|error| error.to_string()));
+            }),
+            Err(error) => {
+                let _ = done.send(Err(error));
+            }
+        }
     }
 
     pub fn place(view: u32, area: Option<Area>, in_front: &[Area]) -> Result<(), String> {
@@ -576,6 +652,7 @@ mod platform {
                     ready: ready.get(),
                     failed: failed.get(),
                     can_go_back: web.can_go_back(),
+                    progress: progress(web.estimated_load_progress()),
                 };
                 if last.borrow().as_ref() == Some(&state) {
                     return;
@@ -620,6 +697,10 @@ mod platform {
             move |web| tell(web)
         });
         web.connect_title_notify({
+            let tell = Rc::clone(&tell);
+            move |web| tell(web)
+        });
+        web.connect_estimated_load_progress_notify({
             let tell = Rc::clone(&tell);
             move |web| tell(web)
         });
@@ -704,6 +785,13 @@ mod tests {
     }
 
     #[test]
+    fn progress_goes_in_steps_and_never_past_its_ends() {
+        for (loaded, said) in [(0.0, 0), (0.1, 10), (0.449, 40), (0.999, 95), (1.0, 100), (1.7, 100), (-1.0, 0), (f64::NAN, 0)] {
+            assert_eq!(progress(loaded), said, "{loaded}");
+        }
+    }
+
+    #[test]
     fn only_https_pages_can_be_asked_for() {
         assert_eq!(page_address("https://claude.ai/artifact/abc#page-x").unwrap(), "https://claude.ai/artifact/abc#page-x");
         for url in [
@@ -732,9 +820,9 @@ mod tests {
 
     #[test]
     fn the_panel_reads_the_state_in_camel_case() {
-        let state = SiteViewState { view: 3, url: "https://claude.ai/".into(), title: "Claude".into(), loading: true, ready: false, failed: false, can_go_back: true };
+        let state = SiteViewState { view: 3, url: "https://claude.ai/".into(), title: "Claude".into(), loading: true, ready: false, failed: false, can_go_back: true, progress: 40 };
         let json = serde_json::to_value(state).unwrap();
-        assert_eq!(json, serde_json::json!({ "view": 3, "url": "https://claude.ai/", "title": "Claude", "loading": true, "ready": false, "failed": false, "canGoBack": true }));
+        assert_eq!(json, serde_json::json!({ "view": 3, "url": "https://claude.ai/", "title": "Claude", "loading": true, "ready": false, "failed": false, "canGoBack": true, "progress": 40 }));
         let tab = NewTab { view: 3, url: "https://claude.ai/new".into(), front: true };
         assert_eq!(serde_json::to_value(tab).unwrap(), serde_json::json!({ "view": 3, "url": "https://claude.ai/new", "front": true }));
         let place: Area = serde_json::from_str(r#"{"x":1,"y":2,"width":3,"height":4,"pageWidth":5}"#).unwrap();

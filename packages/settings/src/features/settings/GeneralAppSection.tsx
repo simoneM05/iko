@@ -7,6 +7,7 @@ import { normalizeLanguagePreference } from "@thock/i18n";
 import { SettingsRow } from "@thock/ui/components/application/settings/settings-rows";
 import { PILL } from "@thock/ui/components/application/settings/page-kit";
 import { setUiPref, useUiPrefs, type UiPrefs } from "@thock/ui/kit/ui-prefs";
+import { webPagesOpenHere } from "@thock/workbench/features/site/web-page";
 import { setTray, useTrayAvailable } from "@thock/workbench/features/tray/tray";
 import { ConfirmButton } from "./ConfirmButton";
 import { FileTreeHideIgnoredRow } from "./FileTreeHideIgnoredRow";
@@ -168,6 +169,7 @@ function GeneralAppRows({ note, onReplaced }: { note: string | null; onReplaced:
             path={settings.terminalShellPath}
             onChange={(terminalShellPath) => app.onPatch({ terminalShellPath })}
           />
+          {webPagesOpenHere() && <BrowserCacheRow />}
         </PrefCard>
       </PrefGroup>
 
@@ -210,6 +212,29 @@ function AutostartRow() {
         });
       }}
     />
+  );
+}
+
+/** Only where the Browser opens pages of the web, and so keeps copies of them. */
+function BrowserCacheRow() {
+  const { t } = useTranslation();
+  const [state, setState] = useState<"idle" | "busy" | "done" | { error: string }>("idle");
+  const said = typeof state === "object" ? state.error : t(state === "done" ? "prefs.app.browserCacheDone" : "prefs.app.browserCacheDesc");
+  return (
+    <SettingsRow anchor="browserCache" label={t("prefs.app.browserCache")} description={said}>
+      <ConfirmButton
+        label={t("prefs.app.browserCacheDo")}
+        sure={t("prefs.app.browserCacheSure")}
+        disabled={state === "busy"}
+        onConfirm={() => {
+          setState("busy");
+          ipc.siteViewClearCache().then(
+            () => setState("done"),
+            (e: unknown) => setState({ error: errorText(e) }),
+          );
+        }}
+      />
+    </SettingsRow>
   );
 }
 

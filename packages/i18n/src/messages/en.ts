@@ -378,6 +378,7 @@ export const en = {
     readYes: "Allow",
     noAnswer: "{{site}} does not answer. Is it running?",
     noPage: "{{site}} does not open. Check the connection.",
+    loading: "Loading {{site}}",
   },
   projectIcon: {
     names: {
@@ -2334,6 +2335,11 @@ export const en = {
       autoSaveDesc: "When you stop typing.",
       terminal: "Terminal",
       terminalSystem: "The system's",
+      browserCache: "Browser cache",
+      browserCacheDesc: "Copies of web pages. You stay signed in.",
+      browserCacheDo: "Clear",
+      browserCacheSure: "Yes, clear",
+      browserCacheDone: "Cache cleared.",
       timeTitle: "Time",
       clock: "Time format",
       clock24: "24 hours",

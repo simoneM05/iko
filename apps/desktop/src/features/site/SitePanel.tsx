@@ -6,7 +6,7 @@ import { GlassPanel, PanelTools, type GlassPanelContent } from "@thock/ui/kit/gl
 import { Button, Icon, IconButton, kx } from "@thock/ui/kit/primitives";
 import { siteName } from "@thock/workbench/features/site/local-site";
 import { consentOf, setViewOfTab, useReaders } from "@thock/workbench/features/site/readers";
-import type { SiteView } from "@thock/workbench/features/site/site-view";
+import { warmSiteView, type SiteView } from "@thock/workbench/features/site/site-view";
 import { activeTab, tabsOf, useSites, type SiteTab } from "@thock/workbench/features/site/store";
 import { isWebPage, webPagesOpenHere } from "@thock/workbench/features/site/web-page";
 import { WebPage, type WebPageStatus } from "./WebPage";
@@ -86,6 +86,18 @@ function ProjectSites({ project, visible }: { project: string; visible: boolean 
     setShown(project);
     return () => setShown(null);
   }, [project, visible, setShown]);
+  // An empty tab is about to become a page: its engine starts now. Let go when
+  // it was not needed, and never on the way to a page of the web, which takes it.
+  const local = url !== null && !web;
+  useEffect(() => {
+    if (!visible || !webPagesOpenHere()) return;
+    if (!url) warmSiteView(true);
+    else if (local) warmSiteView(false);
+  }, [visible, url === null, local]);
+  useEffect(() => {
+    if (!visible || !webPagesOpenHere()) return;
+    return () => warmSiteView(false);
+  }, [visible]);
   // Asked for from the chat or the terminal, also when it is the same address.
   useEffect(() => {
     setTyped(url ? siteName(url) : "");
@@ -150,6 +162,7 @@ function ProjectSites({ project, visible }: { project: string; visible: boolean 
           <IconButton icon="add" label={t("site.newTab")} disabled={!url} onClick={() => newTab(project)} />
         </div>
       )}
+      {origin && !refused && <LoadingLine site={siteName(origin)} state={pages[tab!.id]} />}
       {refused ? (
         <p role="alert" className="px-4 py-3 text-muted-foreground">{t(webPagesOpenHere() ? "site.onlySecure" : "site.onlyLocal")}</p>
       ) : !url ? (
@@ -207,6 +220,31 @@ function ProjectSites({ project, visible }: { project: string; visible: boolean 
         })}
       </div>
     </GlassPanel>
+  );
+}
+
+/** How much of the page has arrived. Between the tabs and the page, because the
+ *  page is drawn by the system over anything Iko puts there; it takes no room. */
+function LoadingLine({ site, state }: { site: string; state: SiteViewState | null | undefined }) {
+  const { t } = useTranslation();
+  if (!state?.loading || state.failed) return null;
+  return (
+    <div className="relative h-0 shrink-0">
+      <div
+        role="progressbar"
+        aria-label={t("site.loading", { site })}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={state.progress}
+        className="absolute inset-x-3 bottom-px h-0.5 overflow-hidden rounded-full"
+      >
+        <div
+          className="h-full rounded-full bg-accent-solid transition-[width] duration-240 ease-[var(--k-ease)] motion-reduce:transition-none"
+          // Never empty: the wait for the first answer is seen too.
+          style={{ width: `${Math.max(state.progress, 5)}%` }}
+        />
+      </div>
+    </div>
   );
 }
 

@@ -463,6 +463,8 @@ pub fn run() {
             site_view::site_view_place,
             site_view::site_view_go,
             site_view::site_view_close,
+            site_view::site_view_warm,
+            site_view::site_view_clear_cache,
             tray::tray_available,
             tray::tray_show,
             tray::tray_hide,
