@@ -5,11 +5,12 @@ import type { ComposerInputHandle } from "../../../components/application/ai-cha
 import { pickDirectories, pickFiles } from "@thock/ipc/platform";
 import { useChatStore, sessionKey as toSessionKey, type ActiveSession } from "../store";
 import { matchAppCommand, matchSideQuestion } from "../../../components/application/ai-chat/app-commands";
-import { askSideQuestion, reopenSideQuestions } from "../side-question";
+import { answersSideQuestions, askSideQuestion, reopenSideQuestions } from "../side-question";
 import { useSplitStore } from "../split/store";
 import { openMcpSettings } from "@thock/mcp/features/mcp/labels";
 import { recordPrompt } from "../prompt-history";
-import { composePrompt, historyText, mentionToken, type AttachmentRef } from "../attachment-refs";
+import { composePrompt, historyText, mentionToken, sentWith, type AttachmentRef } from "../attachment-refs";
+import { forgetCitedChats } from "../handoff/cited-chat";
 import type { PastedText } from "../pasted-text";
 import { IMAGE_EXTENSIONS } from "./use-composer-images";
 
@@ -75,14 +76,15 @@ export function useComposerActions({
 
   const submit = useCallback(
     (value: string, sendAt?: number) => {
-      const attached = refs.length > 0;
+      const attached = sentWith(value, refs).length > 0;
       if (!active || (!value.trim() && !attached)) return;
       // Never in the queue, whatever is attached: it is not a message.
-      const aside = matchSideQuestion(value, active.engine, active.workspacePath);
+      const aside = matchSideQuestion(value, active.workspacePath);
       if (aside !== null) {
         recordPrompt(value);
         setDraft(sessionKey, "");
-        if (aside) void askSideQuestion(active, { model: model ?? null, providerId: provider ?? null }, aside);
+        forgetCitedChats(sessionKey);
+        if (aside || !answersSideQuestions(active.engine)) void askSideQuestion(active, { model: model ?? null, providerId: provider ?? null }, aside || value.trim());
         else reopenSideQuestions(active);
         return;
       }
@@ -101,6 +103,7 @@ export function useComposerActions({
       if (appCommand === "clear") {
         recordPrompt(value);
         setDraft(sessionKey, "");
+        forgetCitedChats(sessionKey);
         useSplitStore.getState().clearChat(active);
         return;
       }

@@ -88,22 +88,19 @@ describe("matchAppCommand", () => {
 describe("matchSideQuestion", () => {
   beforeEach(() => useSlashCommandStore.setState({ byRoot: {} }));
 
-  it("takes the question of a Claude chat, over several lines too", () => {
-    expect(matchSideQuestion("/btw why this file?", "claude", WS)).toBe("why this file?");
-    expect(matchSideQuestion("  /btw\nwhy\nthis?  ", "claude", WS)).toBe("why\nthis?");
-    expect(matchSideQuestion("/btw", "claude", WS)).toBe("");
-    for (const other of ["/btwx why", "say /btw why", "btw why"]) expect(matchSideQuestion(other, "claude", WS)).toBeNull();
+  it("takes the question, over several lines too", () => {
+    expect(matchSideQuestion("/btw why this file?", WS)).toBe("why this file?");
+    expect(matchSideQuestion("  /btw\nwhy\nthis?  ", WS)).toBe("why\nthis?");
+    expect(matchSideQuestion("/btw", WS)).toBe("");
+    for (const other of ["/btwx why", "say /btw why", "btw why"]) expect(matchSideQuestion(other, WS)).toBeNull();
   });
 
-  it("is a message like any other for the engines that cannot answer it", () => {
-    expect(matchSideQuestion("/btw why?", "codex", WS)).toBeNull();
-  });
 
   it("gives way to a command of the user with the same name", () => {
     useSlashCommandStore.setState({
       byRoot: { [WS]: { entries: [{ name: "btw", description: null, source: "global", kind: "command" }], status: "ready", fetchedAt: Date.now() } },
     });
-    expect(matchSideQuestion("/btw why?", "claude", WS)).toBeNull();
+    expect(matchSideQuestion("/btw why?", WS)).toBeNull();
   });
 });
 

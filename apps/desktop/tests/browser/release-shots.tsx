@@ -2,7 +2,7 @@
 // The real AppShell filled with invented projects and conversations, no
 // backend: where the pictures of the release notes come from (never from a
 // real account; docs/release-notes.md). ?dark, ?rail, ?drawer (use a narrow
-// viewport), ?lang=it, ?notes opens the release notes tab, ?limits the panel of
+// viewport), ?lang=it, ?notes opens the release notes tab (?notes=0.6.0: announcing that version), ?limits the panel of
 // the plan limits, ?new a conversation that has not started, ?context the
 // panel of the context, ?map its map, ?fresh the summary for a new chat, ?out
 // a used-up limit with a message that waits, ?paste a long paste attached,
@@ -131,6 +131,7 @@ const [{ createRoot }, { MemoryRouter }, { useChatStore }, { EMPTY_SESSION }, { 
     import("../../src/index.css"),
     import("@thock/i18n"),
   ]);
+const { setSingleUse } = await import("@thock/chat/features/chat/single-use");
 const { newPastedText } = await import("@thock/chat/features/chat/pasted-text");
 
 const workspace = (id: string, name: string, extra: object = {}) => ({
@@ -289,7 +290,8 @@ setTimeout(() => {
       kimi: { engine: "kimi", receivedAt: now, windows: [{ id: "seven_day", usedPercent: 100, resetsAt: (now + 90 * HOUR) / 1000 }] },
     },
   });
-  if (q.has("notes")) useReleaseNotesTabStore.getState().openTab();
+  if (q.get("notes")) useReleaseNotesTabStore.getState().announceNewVersion(q.get("notes")!);
+  else if (q.has("notes")) useReleaseNotesTabStore.getState().openTab();
   // Folds the list on a wide window, opens it as a drawer on a narrow one.
   if (q.has("rail") || q.has("drawer")) document.querySelector<HTMLElement>('button[aria-label*="sidebar" i], button[aria-label*="barra laterale" i]')?.click();
   const key = sessionKey(active.engine, active.sessionId, active.workspacePath);
@@ -304,6 +306,18 @@ setTimeout(() => {
   if (q.has("out")) {
     useChatStore.getState().queueMessage("Then add the same link to the invoice email", [], active, now + 2.4 * HOUR);
     useChatStore.getState().setDraft(key, "Write the text of the expired link page");
+  }
+  // ?single a single-use chat (with ?new: one not started).
+  if (q.has("single")) {
+    setSingleUse(key, true);
+    if (q.has("new")) useChatStore.setState((s) => ({ bySession: { ...s.bySession, [key]: { ...s.bySession[key], messages: [] } } }));
+  }
+  // ?cited a sent message that cites two chats.
+  if (q.has("cited")) {
+    const cited = (id: string, name: string, text: string) =>
+      `<pasted_text id="${id}" lines="1" kind="chat" chat="codex/${id}" project="/home/ada/storefront" name="${name}">\n${text}\n</pasted_text id="${id}">`;
+    const text = ["Do it like in [Faster product search], then check [Translate the order emails].", cited("c1", "Faster product search", "Invented."), cited("c2", "Translate the order emails", "Invented.")].join("\n\n");
+    useChatStore.setState((s) => ({ bySession: { ...s.bySession, [key]: { ...s.bySession[key], messages: [...messages, message(5, "user", text)] } } }) as never);
   }
   if (q.has("paste")) {
     const log = Array.from({ length: 214 }, (_, i) => `12:04:${String(i % 60).padStart(2, "0")} checkout step ${i} ok`).join("\n");

@@ -6,6 +6,7 @@ import { joinPath, useFilesStore } from "@thock/files/features/files/store";
 import { attachmentLabels, pathName, sentRefs, splitReferences, type SentPrompt, type TextPiece } from "../attachment-refs";
 import { describeRefs } from "./attachment-items";
 import { AttachmentPile, type AttachmentItem } from "./AttachmentPile";
+import { openCitedChat } from "../handoff/cited-chat";
 import { AttachmentPreview } from "./AttachmentPreview";
 import { CollapsibleMessage } from "./CollapsibleMessage";
 import { useImageUrls } from "./message-image-urls";
@@ -27,9 +28,11 @@ export function MessageAttachments({ sent, images = NO_IMAGES, workspacePath }: 
   const imageIds = useMemo(() => refs.filter((ref) => ref.kind === "image").map((ref) => ref.id), [refs]);
   const urls = useImageUrls(imageIds);
   const items = useMemo(
-    () => describeRefs(refs, { texts: sent.texts, workspacePath, t, urlOf: (id) => urls[id] }),
+    () => describeRefs(refs, { texts: sent.texts, workspacePath, t, urlOf: (id) => urls[id], sent: true }),
     [refs, sent, workspacePath, t, urls],
   );
+  // A cited chat is its name in the sentence, and nothing beside it.
+  const sheets = useMemo(() => items.filter((item) => !item.chat), [items]);
   const [lit, setLit] = useState<string | null>(null);
   const [opened, setOpened] = useState<{ item: AttachmentItem; anchor: HTMLElement } | null>(null);
   // A kept-alive timeline hides with visibility: what floats would stay on
@@ -46,14 +49,16 @@ export function MessageAttachments({ sent, images = NO_IMAGES, workspacePath }: 
       token: piece.text,
       detail: "",
     };
-    const open = (chip: HTMLElement) => setOpened({ item, anchor: chip });
+    const open = (chip: HTMLElement) => (item.chat ? openCitedChat(item.chat, item.name) : setOpened({ item, anchor: chip }));
     return (
       // Not a <button>: its name must stay selectable with the sentence.
       <span
         key={key}
         role="button"
         tabIndex={0}
-        title={item.kind === "file" ? item.id : undefined}
+        title={item.kind === "file" ? item.id : item.hint}
+        data-chat={item.chat ? "" : undefined}
+        data-unread={item.unread}
         onClick={(event) => open(event.currentTarget)}
         onKeyDown={(event) => {
           if (event.key !== "Enter" && event.key !== " ") return;
@@ -103,10 +108,10 @@ export function MessageAttachments({ sent, images = NO_IMAGES, workspacePath }: 
       onClose={() => setOpened(null)}
     />
   );
-  if (items.length === 0) return <>{content}{preview}</>;
+  if (sheets.length === 0) return <>{content}{preview}</>;
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-[18px] gap-y-3 py-1 sm:flex-nowrap">
-      <AttachmentPile items={items} lit={lit} onOpen={(item, anchor) => setOpened({ item, anchor })} />
+      <AttachmentPile items={sheets} lit={lit} onOpen={(item, anchor) => setOpened({ item, anchor })} />
       {text.trim() && content}
       {preview}
     </div>

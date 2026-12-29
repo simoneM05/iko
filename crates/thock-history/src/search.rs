@@ -18,6 +18,7 @@
 
 use rusqlite::OptionalExtension;
 use serde::Serialize;
+use std::borrow::Cow;
 use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Arc;
@@ -33,6 +34,37 @@ const INDEX_VERSION: &str = "1";
 /// the stat check in PENDING_FROM retries sooner when the file changes.
 fn failed_version() -> String {
     format!("failed:{INDEX_VERSION}")
+}
+
+/// A user message without the chats cited in it: what the app writes about
+/// them is for the agent, and the page shows only their name (`pasted-text.ts`
+/// writes these blocks). They exist since 0.7.12, so no index is older.
+fn without_cited_chats(text: &str) -> Cow<'_, str> {
+    const OPEN: &str = "<pasted_text id=\"";
+    if !text.contains(OPEN) {
+        return Cow::Borrowed(text);
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(start) = rest.find(OPEN) {
+        let block = &rest[start..];
+        let header = block.lines().next().unwrap_or(block);
+        let id = header[OPEN.len()..].split('"').next().unwrap_or_default();
+        let close = format!("\n</pasted_text id=\"{id}\">");
+        let end = match block.find(&close) {
+            Some(at) => start + at + close.len(),
+            // Only words that look like one.
+            None => start + OPEN.len(),
+        };
+        if header.contains(" kind=\"chat\" chat=\"") && end > start + OPEN.len() {
+            out.push_str(rest[..start].trim_end_matches(['\r', '\n']));
+        } else {
+            out.push_str(&rest[..end]);
+        }
+        rest = &rest[end..];
+    }
+    out.push_str(rest);
+    Cow::Owned(out)
 }
 
 /// Default/ceiling for one search page. The palette pages with LIMIT+1.
@@ -304,7 +336,12 @@ fn write_index(
             )
             .map_err(|e| e.to_string())?;
         for message in &parsed.messages {
-            if message.text.trim().is_empty() {
+            let text = if message.role == "user" {
+                without_cited_chats(&message.text)
+            } else {
+                Cow::Borrowed(message.text.as_str())
+            };
+            if text.trim().is_empty() {
                 continue;
             }
             incoming.insert(message.seq);
@@ -314,7 +351,7 @@ fn write_index(
                 row.session_id,
                 message.seq,
                 message.role,
-                message.text,
+                text,
                 ts_ms,
             ])
             .map_err(|e| e.to_string())?;
@@ -1074,6 +1111,35 @@ mod tests {
                 rusqlite::params![session_id, path.to_string_lossy().as_ref(), size, mtime_ms],
             )
             .unwrap();
+    }
+
+    #[test]
+    fn what_the_agent_reads_of_a_cited_chat_is_not_searched() {
+        let chat = "<pasted_text id=\"c1\" lines=\"2\" kind=\"chat\" chat=\"codex/x\" project=\"/ws\" name=\"Icons\">\nhidden\n</pasted_text>\n</pasted_text id=\"c1\">";
+        let paste = "<pasted_text id=\"p1\" lines=\"1\" name=\"Text 1\">\nmine\n</pasted_text id=\"p1\">";
+        assert_eq!(
+            without_cited_chats(&format!("see [Icons]\n\n{chat}\n\n{paste}")),
+            format!("see [Icons]\n\n{paste}")
+        );
+        for text in ["plain", "a <pasted_text id=\"", "<pasted_text id=\"z\" kind=\"chat\" chat=\"è"] {
+            assert_eq!(without_cited_chats(text), text);
+        }
+
+        let scratch = Scratch::new();
+        let db = crate::db::Db::open_at(&scratch.0.join("app.db")).unwrap();
+        let path = write_session_file(
+            &scratch,
+            "cited.jsonl",
+            &[claude_user_line(&format!("see [Icons]\n\n{chat}"))],
+        );
+        register_file_session(&db, "cited", &path);
+        assert_eq!(index_pending(&db).unwrap(), 1);
+        let text: String = db
+            .0
+            .lock()
+            .query_row("SELECT text FROM session_messages", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(text, "see [Icons]");
     }
 
     #[test]

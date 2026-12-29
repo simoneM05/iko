@@ -4,13 +4,15 @@ import { useTranslation } from "react-i18next";
 import Columns2 from "@thock/ui/icons/columns-2";
 import Rows2 from "@thock/ui/icons/rows-2";
 import FileText from "@thock/ui/icons/file-text";
+import Pencil from "@thock/ui/icons/pencil";
 import { ConfirmDialog } from "@thock/ui/components/dialogs";
 import { ContextMenu, type ContextMenuEntry } from "@thock/ui/components/context-menu";
 import { EngineIcon } from "@thock/ui/components/foundations/icons/engine-icon";
 import { Icon, kx } from "@thock/ui/kit/primitives";
-import { sessionTitle } from "@thock/ipc/session-title";
+import { canResetTitle, sessionTitle } from "@thock/ipc/session-title";
 import { fileName, useFilesStore } from "@thock/files/features/files/store";
 import { folderName, useTerminalTitle } from "@thock/terminal/features/terminal/blocks/title";
+import type { SessionMeta } from "@thock/ipc";
 import { useChatStore } from "../store";
 import { pendingInteractions } from "../pending-interactions";
 import { ownerWorkspacePath } from "../session-owner";
@@ -75,6 +77,64 @@ function useTabLabel(item: TabItem): { label: string; project: string | null; bu
   }, [item, sessions, workspaces, fileName_, terminal.title, terminal.busy, t]);
 }
 
+/** The stored conversation of a tab, the only kind of tab that has a name to
+ *  change: not a file, a terminal or a chat without messages. */
+function useStoredChat(item: TabItem) {
+  return useChatStore((s) =>
+    item.kind === "chat" && item.session.sessionId
+      ? s.sessions.find((x) => x.engine === item.session.engine && x.sessionId === item.session.sessionId)
+      : undefined,
+  );
+}
+
+/** The name of a tab while it is written: Enter or leaving it saves, Esc does
+ *  not. Its keys and clicks are its own: Space must not activate the tab, nor
+ *  a selection with the mouse drag it. */
+function TabNameField({ session, onDone }: { session: SessionMeta; onDone: () => void }) {
+  const { t } = useTranslation();
+  // As it was at the start: a title that arrives meanwhile is not a change.
+  const [before] = useState(() => sessionTitle(session, ""));
+  const [name, setName] = useState(before);
+  const field = useRef<HTMLInputElement>(null);
+  // Enter also leaves the field: only the first of the two counts.
+  const done = useRef(false);
+  useEffect(() => {
+    field.current?.focus();
+    field.current?.select();
+  }, []);
+  const finish = (save: boolean) => {
+    if (done.current) return;
+    done.current = true;
+    onDone();
+    const next = name.trim();
+    if (!save || next === before || (!next && !canResetTitle(session.engine))) return;
+    void useChatStore.getState().renameSession(session.engine, session.sessionId, next);
+  };
+  const own = (event: { stopPropagation: () => void }) => event.stopPropagation();
+  return (
+    <input
+      ref={field}
+      value={name}
+      aria-label={t("chat.renameSession")}
+      spellCheck={false}
+      autoComplete="off"
+      onChange={(event) => setName(event.target.value)}
+      onBlur={() => finish(true)}
+      onPointerDown={own}
+      onClick={own}
+      onDoubleClick={own}
+      onContextMenu={own}
+      onKeyDown={(event) => {
+        event.stopPropagation();
+        if (event.nativeEvent.isComposing) return;
+        if (event.key === "Enter") finish(true);
+        else if (event.key === "Escape") finish(false);
+      }}
+      className="h-5 w-[130px] min-w-0 cursor-text rounded-sm bg-sheet px-1 text-small text-fg-1 outline-none select-text ring-1 ring-ring/60"
+    />
+  );
+}
+
 /** The pane's one header: its tabs, then `trailing` (controls owned by the
  *  caller, always visible). The pane's own commands (split, every tab, close
  *  the pane) are on a right click on the row's empty space, not buttons. */
@@ -83,6 +143,7 @@ export function PaneTabRow({ pane, active, trailing }: { pane: PaneNode; active:
   const scrollRef = useRef<HTMLDivElement>(null);
   const [fade, setFade] = useState({ left: false, right: false });
   const [menu, setMenu] = useState<{ x: number; y: number; item: TabItem } | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
   const [paneMenu, setPaneMenu] = useState<{ x: number; y: number } | null>(null);
   const [confirmClose, setConfirmClose] = useState(false);
   const closePane = useSplitStore((s) => s.closePane);
@@ -169,6 +230,8 @@ export function PaneTabRow({ pane, active, trailing }: { pane: PaneNode; active:
             shown={itemKey(item) === pane.activeKey}
             paneActive={active}
             pinned={pane.pinned.includes(itemKey(item))}
+            renaming={renaming === itemKey(item)}
+            onRename={(on) => setRenaming(on ? itemKey(item) : null)}
             onMenu={(event) => {
               event.preventDefault();
               setMenu({ x: event.clientX, y: event.clientY, item });
@@ -183,7 +246,7 @@ export function PaneTabRow({ pane, active, trailing }: { pane: PaneNode; active:
           {trailing}
         </div>
       )}
-      {menu && <TabMenu menu={menu} pane={pane} onClose={() => setMenu(null)} />}
+      {menu && <TabMenu menu={menu} pane={pane} onRename={() => setRenaming(itemKey(menu.item))} onClose={() => setMenu(null)} />}
       {paneMenu && (
         <PaneMenu
           at={paneMenu}
@@ -216,6 +279,8 @@ const PaneTab = memo(function PaneTab({
   shown,
   paneActive,
   pinned,
+  renaming,
+  onRename,
   onMenu,
 }: {
   item: TabItem;
@@ -223,12 +288,15 @@ const PaneTab = memo(function PaneTab({
   shown: boolean;
   paneActive: boolean;
   pinned: boolean;
+  renaming: boolean;
+  onRename: (on: boolean) => void;
   onMenu: (event: MouseEvent) => void;
 }) {
   const { t } = useTranslation();
   const key = itemKey(item);
   const status = useTabStatus(item);
   const { label, project, busy } = useTabLabel(item);
+  const stored = useStoredChat(item);
   const singleUse = useSingleUse(key);
   const dirty = useFilesStore((s) => (item.kind === "file" ? Boolean(s.dirtyPaths[item.path]) : false));
   const activateTab = useSplitStore((s) => s.activateTab);
@@ -276,6 +344,9 @@ const PaneTab = memo(function PaneTab({
       title={tooltip}
       onPointerDown={onPointerDown}
       onClick={() => activateTab(key)}
+      onDoubleClick={(event) => {
+        if (stored && !(event.target as HTMLElement).closest("[data-tab-close]")) onRename(true);
+      }}
       onAuxClick={onAuxClick}
       onMouseDown={(event) => {
         // No autoscroll cursor on middle press.
@@ -311,8 +382,12 @@ const PaneTab = memo(function PaneTab({
           <FileText className="size-3.5" aria-hidden />
         )}
       </span>
-      <span className="min-w-0 truncate">{label}</span>
-      {singleUse && <Icon name="singleUse" size="inline" className="size-3 shrink-0" />}
+      {renaming && stored ? (
+        <TabNameField session={stored} onDone={() => onRename(false)} />
+      ) : (
+        <span className="min-w-0 truncate">{label}</span>
+      )}
+      {singleUse && <Icon name="singleUse" size="inline" className="k-single-use-mark size-3 shrink-0" />}
       {busy && <span aria-hidden className="size-[7px] shrink-0 rounded-full bg-diff-add-mark" />}
       {status === "waiting" && <span aria-hidden className="size-[7px] shrink-0 rounded-full bg-waiting-solid" />}
       {status === "unseen" && <span aria-hidden className="size-[7px] shrink-0 rounded-full bg-accent-solid" />}
@@ -424,22 +499,28 @@ function TabMenuLabel({ item, shown }: { item: TabItem; shown: boolean }) {
   return <span className={kx("min-w-0 truncate", shown && "font-medium text-fg-1")}>{label}</span>;
 }
 
-/** Right click on a tab: Pin/Unpin, Close, Close others (pinned ones stay). */
+/** Right click on a tab: Rename (a stored conversation), Pin/Unpin, Close, Close others (pinned ones stay). */
 function TabMenu({
   menu,
   pane,
+  onRename,
   onClose,
 }: {
   menu: { x: number; y: number; item: TabItem };
   pane: PaneNode;
+  onRename: () => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
   const store = useSplitStore.getState();
   const key = itemKey(menu.item);
   const pinned = pane.pinned.includes(key);
+  const stored = useStoredChat(menu.item);
   const others = pane.tabs.some((tab) => itemKey(tab) !== key && !pane.pinned.includes(itemKey(tab)));
   const entries: (ContextMenuEntry | "separator")[] = [
+    ...(stored
+      ? [{ id: "rename", label: t("chat.renameSession"), icon: <Pencil className="size-4" aria-hidden />, onSelect: onRename }]
+      : []),
     {
       id: "pin",
       label: pinned ? t("chat.panes.unpin") : t("chat.panes.pin"),

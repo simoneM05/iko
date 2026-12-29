@@ -24,7 +24,6 @@ import {
 } from "./use-prompt-picker";
 import {
   extractText,
-  findMentionTrigger,
   getCaretOffset,
   insertTextAtCaret,
   mentionToken,
@@ -83,6 +82,8 @@ export interface ComposerPickers {
   mention: MentionTriggerState | null;
   setMention: Dispatch<SetStateAction<MentionTriggerState | null>>;
   mentionMenuRef: MutableRefObject<FileMentionMenuHandle | null>;
+  /** Closes the `@` menu until another mention is started. */
+  dismissMention: () => void;
   slash: SlashTriggerState | null;
   setSlash: Dispatch<SetStateAction<SlashTriggerState | null>>;
   slashMenuRef: MutableRefObject<SlashCommandMenuHandle | null>;
@@ -134,8 +135,8 @@ export function useComposerPickers({
   // @-mention file picker: trigger tracking, caret anchoring, and workspace
   // lifecycle live in useMentionPicker; the menu + select action stay wired
   // here. The parent owns the wrapper ref (root div + popover anchor).
-  const { mention, setMention, mentionMenuRef, updateMentionTrigger } =
-    useMentionPicker({ editableRef, wrapperRef, workspacePath, value, lastEmittedRef });
+  const { mention, setMention, mentionMenuRef, updateMentionTrigger, dismissMention, findMention } =
+    useMentionPicker({ editableRef, wrapperRef, workspacePath, conversationKey, value, lastEmittedRef });
   // `/` command picker: same trigger-tracking model as the mention picker.
   const { slash, setSlash, slashMenuRef, updateSlashTrigger } =
     useSlashPicker({ editableRef, wrapperRef, workspacePath, value, lastEmittedRef });
@@ -167,17 +168,8 @@ export function useComposerPickers({
       setPrompt(null);
       return;
     }
-    // `@` outranks `#`/`!`; the mention hook's update returns void, so
-    // pre-check with the same finder its picker uses.
-    const el = editableRef.current;
-    const caret = el ? getCaretOffset(el) : -1;
-    if (
-      el &&
-      workspacePath &&
-      caret >= 0 &&
-      findMentionTrigger(extractText(el), caret)
-    ) {
-      updateMentionTrigger();
+    // `@` outranks `#`/`!`.
+    if (updateMentionTrigger()) {
       setBot(null);
       setPrompt(null);
       return;
@@ -196,8 +188,6 @@ export function useComposerPickers({
     setMention,
     setBot,
     setPrompt,
-    workspacePath,
-    editableRef,
   ]);
 
   /** Put `token` in place of the active `@query` trigger, caret after it. */
@@ -209,7 +199,7 @@ export function useComposerPickers({
       const text = extractText(el);
       // Recompute the trigger at select time — the caret may have moved
       // since the menu last sampled it.
-      const trigger = caret >= 0 ? findMentionTrigger(text, caret) : null;
+      const trigger = caret >= 0 ? findMention(text, caret) : null;
       el.focus();
       if (!trigger) {
         insertTextAtCaret(el, token);
@@ -224,7 +214,7 @@ export function useComposerPickers({
       emitChange();
       syncTags();
     },
-    [emitChange, syncTags, editableRef],
+    [emitChange, syncTags, editableRef, findMention],
   );
   /** Replace the active `@query` trigger with a reference (+ trailing space)
    *  and render it as a chip. */
@@ -380,6 +370,7 @@ export function useComposerPickers({
     mention,
     setMention,
     mentionMenuRef,
+    dismissMention,
     slash,
     setSlash,
     slashMenuRef,
