@@ -4,6 +4,7 @@ import {
   highlightSupported,
   type TextSearchOptions,
 } from "@thock/ipc/dom-text-search";
+import { pathName, readPrompt, shownText } from "../attachment-refs";
 import type { TimelineRow } from "./timeline-rows";
 
 /**
@@ -13,11 +14,19 @@ import type { TimelineRow } from "./timeline-rows";
  * memo and caches of unchanged rows are unaffected.
  */
 
-/** Searchable text of one timeline row: bubble rows use the message body;
+/** Searchable text of one timeline row: bubble rows use the message body, a
+ *  sent one without what only the agent reads;
  *  process rows join the folded thinking/tool steps into one block, and on a
  *  match the search navigation expands the row. */
 export function rowSearchText(row: TimelineRow): string {
-  if (row.kind === "msg") return row.message.text;
+  if (row.kind === "msg") {
+    if (row.message.role !== "user") return row.message.text;
+    const sent = readPrompt(row.message.text);
+    const text = shownText(sent);
+    // What hangs from the message is found by its name too, once.
+    const names = [...sent.names, ...sent.files.map(pathName)].filter((name) => name && !text.includes(name));
+    return [text, ...names].join("\n");
+  }
   if (row.kind === "curtain") return "";
   return row.items.map((item) => item.text).join("\n");
 }

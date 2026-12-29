@@ -180,6 +180,70 @@ describe("SplitLayout", () => {
     expect(tab.title).toContain("chat.panes.newConversation");
   });
 
+  describe("renaming from the tab (#167)", () => {
+    const rename = vi.fn(async () => {});
+    const tabOf = (id: string) => node.querySelector<HTMLElement>(`[data-tab-key="claude/${id}"]`)!;
+    const field = () => node.querySelector<HTMLInputElement>('input[aria-label="chat.renameSession"]');
+    const doubleClick = (el: Element) => act(async () => void el.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })));
+    const press = (name: string) =>
+      act(async () => void field()!.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true })));
+    const write = (value: string) =>
+      act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field()!, value);
+        field()!.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+
+    beforeEach(async () => {
+      rename.mockClear();
+      useChatStore.setState({
+        sessions: [{ engine: "claude", sessionId: "a", workspacePath: "/repo", title: "Old name" }] as never,
+        renameSession: rename as never,
+      });
+      await render();
+    });
+
+    it("a double click writes the name in place; Enter saves it once", async () => {
+      await doubleClick(tabOf("a"));
+      expect(field()!.value).toBe("Old name");
+      expect(document.activeElement).toBe(field());
+      expect(field()!.selectionEnd).toBe("Old name".length);
+      await write("  A new name ");
+      await press(" ");
+      expect(field()).not.toBeNull();
+      await press("Enter");
+      expect(field()).toBeNull();
+      expect(rename.mock.calls).toEqual([["claude", "a", "A new name"]]);
+    });
+
+    it("leaving the field saves; Esc and an unchanged name do not", async () => {
+      await doubleClick(tabOf("a"));
+      await write("Dropped");
+      await press("Escape");
+      await doubleClick(tabOf("a"));
+      await press("Enter");
+      expect(rename).not.toHaveBeenCalled();
+      await doubleClick(tabOf("a"));
+      await write("Kept");
+      await act(async () => field()!.blur());
+      expect(rename.mock.calls).toEqual([["claude", "a", "Kept"]]);
+    });
+
+    it("only for a stored conversation, and not from its X", async () => {
+      await doubleClick(tabOf("b"));
+      expect(field()).toBeNull();
+      await doubleClick(tabOf("a").querySelector("[data-tab-close]")!);
+      expect(field()).toBeNull();
+    });
+
+    it("is in the tab's menu too", async () => {
+      await act(async () => void tabOf("a").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
+      const entry = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) => el.textContent === "chat.renameSession")!;
+      await act(async () => entry.click());
+      expect(field()).not.toBeNull();
+      expect(document.activeElement).toBe(field());
+    });
+  });
+
   it("closing a pane with a pinned tab asks first", async () => {
     const { right } = setTwoPanes();
     useSplitStore.getState().setPinned("claude/b", true);

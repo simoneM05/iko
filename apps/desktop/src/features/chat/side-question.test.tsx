@@ -79,6 +79,19 @@ afterEach(async () => {
 });
 
 describe("/btw", () => {
+  it("in a chat of another agent says so, and sends nothing", async () => {
+    const codex = { ...A, engine: "codex" };
+    useChatStore.setState({ openTabs: [codex], active: codex });
+    await show(codex);
+    for (const typed of ["/btw why?", "/btw"]) {
+      await type(typed);
+      expect(text()).toContain(i18n.t("chat.btw.error.engine"));
+    }
+    expect(ask).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+    expect(queueMessage).not.toHaveBeenCalled();
+  });
+
   it("leaves at once while a reply is written: no message, no queue", async () => {
     useChatStore.setState({ streamingByKey: { "claude/a": true }, drafts: { "claude/a": "/btw why?" } });
     await show(A, true);

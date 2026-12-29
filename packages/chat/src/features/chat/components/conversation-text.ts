@@ -2,15 +2,14 @@ import type { Message } from "@thock/ipc";
 import { ipc } from "@thock/ipc";
 import { stripAgentBlock } from "@thock/agents/features/bots/agent-block";
 import { arrivalOpensTurn } from "../arrivals";
-import { readPrompt } from "../attachment-refs";
+import { readPrompt, shownText } from "../attachment-refs";
 import { buildRows } from "./timeline-rows";
 import { toolCommand, toolLine } from "./tool-line";
 
 /** What the user wrote, as the bubble shows it: without the agent's own
- *  instructions, with the pasted texts. */
+ *  instructions, with the pasted texts and only the name of cited chats. */
 export function questionText(message: Message): string {
-  const sent = readPrompt(stripAgentBlock(message.text).text);
-  return [sent.text, ...sent.texts.map((pasted) => pasted.text)].join("\n\n");
+  return shownText(readPrompt(stripAgentBlock(message.text).text));
 }
 
 /** The turn a reply closes: its question, or what came in from outside, and

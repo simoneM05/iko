@@ -8,8 +8,13 @@ import { sessionKey, type ActiveSession } from "./store/persistence";
  * `/btw`: questions about a conversation that never enter it. They live here,
  * in memory, one list per conversation; the panel above the composer shows
  * them (SideQuestionPanel). Only Claude Code can answer one
- * (`side_question.rs`), so only its conversations offer the command.
+ * (`side_question.rs`), so only its conversations offer the command; typed in
+ * another one, the panel says so and nothing is sent.
  */
+
+export function answersSideQuestions(engine: string): boolean {
+  return engine === "claude";
+}
 
 export interface SideQuestion {
   id: string;
@@ -20,9 +25,10 @@ export interface SideQuestion {
 }
 
 /** `empty`: nothing to ask about yet. `starting`: the first reply has no
- *  stored conversation yet. `unsupported`: this CLI does not know the request. */
+ *  stored conversation yet. `engine`: this agent has no such request.
+ *  `unsupported`: this CLI does not know the request. */
 export type SideQuestionError =
-  | { kind: "empty" | "starting" | "unsupported" | "slow" }
+  | { kind: "empty" | "starting" | "engine" | "unsupported" | "slow" }
   | { kind: "failed"; reason: string };
 
 interface Thread {
@@ -85,7 +91,10 @@ export async function askSideQuestion(session: ActiveSession, how: Pick<ContextT
   const id = crypto.randomUUID();
   const { bySession, streamingByKey } = useChatStore.getState();
   const error: SideQuestionError | null =
-    session.sessionId !== null ? null : streamingByKey[key] || bySession[key]?.messages.length ? { kind: "starting" } : { kind: "empty" };
+    !answersSideQuestions(session.engine) ? { kind: "engine" }
+    : session.sessionId !== null ? null
+    : streamingByKey[key] || bySession[key]?.messages.length ? { kind: "starting" }
+    : { kind: "empty" };
   change(key, (thread) => ({ open: true, items: [...thread.items, { id, question, answer: null, error }] }));
   if (error) return;
   try {

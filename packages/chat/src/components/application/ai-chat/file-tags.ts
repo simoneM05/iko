@@ -41,6 +41,29 @@ export function findMentionTrigger(text: string, caret: number): MentionTrigger 
   return { start, query };
 }
 
+/** Characters a chat's title may take after the `@`. */
+const SPACED_QUERY = 128;
+
+/**
+ * Like `findMentionTrigger`, and past the spaces too as long as what follows
+ * the `@` is the name of a chat: titles are made of several words. Paths
+ * (`@/`, `@"`, `@../`) have their own rules and are left to them.
+ */
+export function findChatMentionTrigger(
+  text: string,
+  caret: number,
+  isChat: (query: string) => boolean,
+): MentionTrigger | null {
+  const plain = findMentionTrigger(text, caret);
+  if (plain || caret <= 0 || caret > text.length) return plain;
+  const start = text.lastIndexOf("@", caret - 1);
+  if (start < 0 || caret - start - 1 > SPACED_QUERY) return null;
+  if (start > 0 && !/\s/.test(text[start - 1])) return null;
+  const query = text.slice(start + 1, caret);
+  if (!/^[^\s/".]/.test(query) || !/\s/.test(query) || /[\r\n]/.test(query)) return null;
+  return isChat(query) ? { start, query } : null;
+}
+
 /**
  * Inline file-tag ("chip") support for the composer's contentEditable field,
  * ported from desktop-cc-gui's useFileTags.
@@ -228,8 +251,19 @@ function chipHtml(piece: TextPiece): string {
     `<span class="${FILE_TAG_CLASS} k-ref" contenteditable="false" data-mention="${token}"` +
     (ref ? ` data-ref="${token}"` : "") +
     (path ? ` data-file-path="${escapeHtmlText(path)}" title="${escapeHtmlText(path)}"` : "") +
+    (ref?.chat ? ` data-chat=""` : "") +
+    (ref?.hint ? ` title="${escapeHtmlText(ref.hint)}"` : "") +
+    (ref?.unread ? ` data-unread="${escapeHtmlText(ref.unread)}"` : "") +
     `>${escapeHtmlText(name)}</span>`
   );
+}
+
+/** What a chip says of its chat can change while it is there. */
+function describeChip(chip: HTMLElement, { hint, unread }: AttachmentRef): void {
+  for (const [name, value] of [["title", hint], ["data-unread", unread]] as const) {
+    if (value === undefined) chip.removeAttribute(name);
+    else if (chip.getAttribute(name) !== value) chip.setAttribute(name, value);
+  }
 }
 
 /** Build the editable's innerHTML from plain text (references → chips). */
@@ -257,7 +291,7 @@ export function sanitizeEditableHtml(html: string): string {
  */
 export function renderFileTags(el: HTMLElement): void {
   const refs = references.get(el) ?? [];
-  const tokens = new Set(refs.map((ref) => ref.token));
+  const byToken = new Map(refs.map((ref) => [ref.token, ref]));
   let stale = false;
   const walk = (node: Node) => {
     if (stale) return;
@@ -269,7 +303,10 @@ export function renderFileTags(el: HTMLElement): void {
     const element = node as HTMLElement;
     if (element.classList.contains(FILE_TAG_CLASS)) {
       const cited = element.getAttribute("data-ref");
-      stale = cited !== null && !tokens.has(cited);
+      const ref = cited === null ? undefined : byToken.get(cited);
+      stale = cited !== null && !ref;
+      // In place: a rebuild would throw the undo steps away.
+      if (ref?.chat) describeChip(element, ref);
       return;
     }
     node.childNodes.forEach(walk);

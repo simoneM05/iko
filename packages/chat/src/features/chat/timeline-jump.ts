@@ -1,7 +1,9 @@
 import { create } from "zustand";
 import type { SnippetPart } from "@thock/ipc";
+import { findStringMatches } from "@thock/ipc/dom-text-search";
 import { findTimelineMatches, rowSearchText } from "./components/timeline-search";
 import type { TimelineRow } from "./components/timeline-rows";
+import { indexedText } from "./pasted-text";
 
 /** A message found by the search palette, to be shown in its conversation. */
 export interface TimelineJump {
@@ -39,11 +41,21 @@ export function findJumpMatch(rows: TimelineRow[], { query, excerpt }: TimelineJ
   const pattern = new RegExp(words.join("\\s+"));
   // From the end: the same words said again are more likely wanted recent.
   for (let rowIndex = rows.length - 1; rowIndex >= 0; rowIndex--) {
-    const at = rowSearchText(rows[rowIndex]).search(pattern);
+    // The excerpt is cut from the index, which also keeps what the page does
+    // not show (tags, brackets of a name): the row is told by that text, and
+    // the match by how many come before it.
+    const row = rows[rowIndex];
+    const text = row.kind === "msg" && row.message.role === "user" ? indexedText(row.message.text) : rowSearchText(row);
+    const at = text.search(pattern);
     if (at < 0) continue;
-    return findTimelineMatches(rows, query).findIndex(
-      (match) => match.rowIndex === rowIndex && match.end > at,
-    );
+    const before = findStringMatches(text, query).filter((match) => match.end <= at).length;
+    const matches = findTimelineMatches(rows, query);
+    const first = matches.findIndex((match) => match.rowIndex === rowIndex);
+    // Found, but the words are in what the page does not show: the closest
+    // match, with no more pages to load.
+    if (first < 0) return Math.max(0, matches.findIndex((match) => match.rowIndex > rowIndex));
+    const count = matches.filter((match) => match.rowIndex === rowIndex).length;
+    return first + Math.min(before, count - 1);
   }
   return -1;
 }

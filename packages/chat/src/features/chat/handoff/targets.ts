@@ -17,6 +17,9 @@ export interface HandoffGroup {
   targets: HandoffTarget[];
 }
 
+/** Text to compare: no case, no accents. */
+export const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
 /** Conversations of a project listed before the user searches. */
 export const PER_PROJECT = 4;
 
@@ -39,7 +42,7 @@ export function handoffGroups(
 ): HandoffGroup[] {
   const { active, workspaces, streaming } = input;
   const activeKey = active && sessionKey(active.engine, active.sessionId, active.workspacePath);
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const words = fold(query).split(/\s+/).filter(Boolean);
   const groups = new Map<string, HandoffGroup>();
   const nameOf = (path: string) =>
     workspaces.find((w) => w.path === path)?.name || path.split(/[/\\]/).filter(Boolean).pop() || path;
@@ -70,7 +73,7 @@ export function handoffGroups(
   const rank = { current: 0, working: 1 } as const;
   return [...groups.values()].flatMap((group) => {
     const matching = group.targets
-      .filter((target) => words.every((word) => `${target.title} ${group.name}`.toLowerCase().includes(word)))
+      .filter((target) => words.every((word) => fold(`${target.title} ${group.name}`).includes(word)))
       .sort((a, b) => (a.state ? rank[a.state] : 2) - (b.state ? rank[b.state] : 2));
     const targets = words.length ? matching : matching.filter((target, i) => i < PER_PROJECT || target.state !== null);
     const own = group.path === active?.workspacePath;

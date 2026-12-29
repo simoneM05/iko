@@ -428,6 +428,8 @@ export const it: Messages = {
     current: "questa",
     working: "lavora",
     told: '{{name}} è in "{{title}}"',
+    gone: '"{{name}}" non c\'è più',
+    archived: '"{{name}}" è archiviata: ripristinala per aprirla',
   },
   shell: {
     toolRail: "Strumenti",
@@ -596,6 +598,7 @@ export const it: Messages = {
       error: {
         empty: "Questa chat è ancora vuota: non c'è niente su cui fare domande.",
         starting: "Questa chat si sta ancora avviando. Riprova quando la risposta è iniziata.",
+        engine: "Per ora solo Claude sa rispondere alle domande al volo. Non è stato inviato nulla: scrivila senza /btw per farla in questa chat.",
         unsupported: "Questa versione di Claude Code non sa rispondere alle domande al volo. Aggiornala e riprova.",
         slow: "Nessuna risposta in tempo. La chat è rimasta com'era: riprova.",
         failed: "Nessuna risposta: {{reason}}",
@@ -605,6 +608,7 @@ export const it: Messages = {
       label: "Monouso",
       make: "Rendi monouso",
       keep: "Mantieni questa chat",
+      note: "Si elimina quando la chiudi",
       offHint: "Per un solo compito: quando la chiudi, questa chat si elimina",
       onHint: "Si elimina quando la chiudi. Clicca per mantenerla",
       closing_one: "Questa chat è monouso: se la chiudi, andrà persa per sempre.",
@@ -691,6 +695,8 @@ export const it: Messages = {
     inputPlaceholderCmdEnterCtrlPlain: "Chiedi qualcosa · Ctrl+Invio invia",
     mentionFiles: "Scegli un file o una chat",
     mentionGroupChats: "Altre chat",
+    citedChatUnread: "non letta",
+    citedChatUnreadHint: "L'agente sa quale chat è, ma non cosa c'è scritto",
     mentionGroupFiles: "File",
     mentionIndexing: "Indicizzazione dei file…",
     mentionNoMatches: "Nessun file o chat corrispondente",
@@ -2916,6 +2922,7 @@ export const it: Messages = {
   changelog: {
     title: "Note di rilascio",
     newVersion: "Nuova versione",
+    versions: "Versioni",
   },
   appUpdate: {
     section: "Aggiornamenti",

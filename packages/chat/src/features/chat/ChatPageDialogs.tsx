@@ -7,6 +7,7 @@ import { WorktreeCreateDialog } from "@thock/git/features/worktree/WorktreeCreat
 import { DeleteWorktreeDialog } from "@thock/git/features/worktree/DeleteWorktreeDialog";
 import { useTerminalStore } from "@thock/terminal/features/terminal/store";
 import { worktreeMetaOf, type SessionMeta } from "@thock/ipc";
+import { canResetTitle } from "@thock/ipc/session-title";
 import { useChatStore } from "./store";
 
 /** Modal dialogs owned by the chat page. */
@@ -59,7 +60,7 @@ export function ChatPageDialogs({
         <PromptDialog
           title={t("chat.renameSession")}
           initial={dialog.session.customTitle || dialog.session.title}
-          allowEmpty={dialog.session.engine === "claude"}
+          allowEmpty={canResetTitle(dialog.session.engine)}
           hint={dialog.session.engine === "claude" ? t("chat.renameClaudeSessionHint") : undefined}
           onSubmit={(title) => {
             onClose();

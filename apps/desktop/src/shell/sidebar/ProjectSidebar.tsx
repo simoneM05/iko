@@ -454,7 +454,7 @@ function ThreadRow({
           </span>
         )}
         {thread.singleUse && (
-          <span role="img" aria-label={t("chat.singleUse.label")} title={t("chat.singleUse.onHint")} className="flex shrink-0 text-fg-3">
+          <span role="img" aria-label={t("chat.singleUse.label")} title={t("chat.singleUse.onHint")} className="k-single-use-mark flex shrink-0">
             <Icon name="singleUse" size="inline" />
           </span>
         )}
