@@ -643,6 +643,9 @@ export interface AppSettings {
   /** Whether they may also read the pages of the Browser panel, a site at a
    *  time. Changed only through `setAppReadPages`. */
   appReadPages?: boolean | null;
+  /** Whether they may use them too: click, write, press keys. Changed only
+   *  through `setAppUsePages`. */
+  appUsePages?: boolean | null;
   /** Codex config/session home (`CODEX_HOME`); null uses ~/.codex. */
   codexHome?: string | null;
   /** Max sessions listed per workspace in the sidebar (default 5). */
@@ -1711,6 +1714,12 @@ export const ipc = {
     await invoke<void>("app_read_pages_set", { on });
     settingsPromise = null;
   },
+  setAppUsePages: async (on: boolean) => {
+    await invoke<void>("app_use_pages_set", { on });
+    settingsPromise = null;
+  },
+  /** Ends what an agent is doing in a page of the Browser panel (site_act.rs). */
+  stopSiteAct: () => invoke<void>("site_act_stop"),
   // Desktop companion (companion_overlay.rs): desktop only.
   updateCompanion: async (patch: Partial<Omit<CompanionSettings, "position">>) => {
     const saved = await invoke<CompanionSettings>("companion_update", { patch });

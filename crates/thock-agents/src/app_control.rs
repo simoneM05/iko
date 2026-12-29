@@ -1,6 +1,6 @@
 //! `iko --app-mcp [--workspace <path>]`: the MCP server an engine starts so its
 //! agent can show things in Iko's window (a page in the Browser panel, a file
-//! at a line, a panel), read the page on screen there and publish a page on
+//! at a line, a panel), read and use the page on screen there and publish one on
 //! the user's claude.ai. It decides nothing: each call goes to the running app
 //! (`app_link.rs` of the desktop crate), which checks it and answers.
 //!
@@ -153,8 +153,58 @@ struct PublishArtifact {
     as_new: bool,
 }
 
+#[derive(Debug, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "lowercase")]
+enum PageAction {
+    Elements,
+    Click,
+    Type,
+    Press,
+    Scroll,
+    Wait,
+}
+
+#[derive(Debug, Deserialize, Serialize, schemars::JsonSchema)]
+struct UsePage {
+    action: PageAction,
+    /// The element, as "elements" gave it: `ab3d-4`.
+    #[serde(rename = "ref", default, skip_serializing_if = "Option::is_none")]
+    target: Option<String>,
+    /// type: what to write, or the choice of a list. press Ctrl+V: what to paste. wait: words to wait for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    text: Option<String>,
+    /// type: after what is there, instead of replacing it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    add: Option<bool>,
+    /// click: twice.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    double: Option<bool>,
+    /// press: `Enter`, `F5`, `Ctrl+Enter`, `ArrowDown`, `a`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    key: Option<String>,
+    /// press: how many times, up to 20.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    times: Option<u32>,
+    /// scroll: down, up, left, right, top or bottom.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    to: Option<String>,
+    /// elements: only those with these words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    find: Option<String>,
+    /// elements: where to go on in a long list.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    from: Option<u32>,
+    /// wait: until it is no longer there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    gone: Option<bool>,
+    /// wait: at most, up to 10.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    seconds: Option<f64>,
+}
+
 /// The tools for the content of a page: only where Iko draws pages of the web.
-const READING_TOOLS: [&str; 2] = ["read_page", "page_image"];
+const PAGE_TOOLS: [&str; 3] = ["read_page", "page_image", USE];
+const USE: &str = "use_page";
 
 const PROJECT: &str = "project";
 
@@ -169,7 +219,7 @@ impl AppControl {
     fn new(workspace: String, reads_pages: bool) -> Self {
         let mut tools = Self::tool_router();
         if !reads_pages {
-            READING_TOOLS.iter().for_each(|name| tools.remove_route(name));
+            PAGE_TOOLS.iter().for_each(|name| tools.remove_route(name));
         }
         if workspace.is_empty() {
             tools.map.values_mut().for_each(|route| ask_for_the_project(&mut route.attr));
@@ -185,6 +235,14 @@ impl AppControl {
             }
             Err(text) => CallToolResult::error(vec![ContentBlock::text(text)]),
         })
+    }
+
+    /// Stopped by the user: closing the connection stops what the app is doing.
+    async fn call_until_stopped(&self, tool: &str, args: Value, context: RequestContext<RoleServer>) -> Result<CallToolResult, McpError> {
+        tokio::select! {
+            result = self.call(tool, args) => result,
+            () = context.ct.cancelled() => Ok(CallToolResult::error(vec![ContentBlock::text("Stopped.")])),
+        }
     }
 }
 
@@ -233,6 +291,17 @@ impl AppControl {
     }
 
     #[tool(
+        description = "Use the page on screen in Iko's Browser panel, one of the web (https). \"elements\" lists what can be \
+            used, each with a ref; then click, type (code editors too), press, scroll or wait. Each answer says what \
+            changed on the page. The user allows this for each site, apart from reading, and can stop you. Passwords, \
+            codes and cards are theirs to write: ask them. Before something that cannot be undone, ask them too.",
+        annotations(read_only_hint = false, destructive_hint = true, idempotent_hint = false, open_world_hint = true)
+    )]
+    async fn use_page(&self, Parameters(p): Parameters<UsePage>, context: RequestContext<RoleServer>) -> Result<CallToolResult, McpError> {
+        self.call_until_stopped(USE, json!(p), context).await
+    }
+
+    #[tool(
         description = "Load again the page on screen in Iko's Browser panel, for example after changing a site.",
         annotations(read_only_hint = false, destructive_hint = false, idempotent_hint = true, open_world_hint = true)
     )]
@@ -272,11 +341,7 @@ impl AppControl {
         Parameters(p): Parameters<PublishArtifact>,
         context: RequestContext<RoleServer>,
     ) -> Result<CallToolResult, McpError> {
-        // Stopped by the user: closing the connection stops the publishing.
-        tokio::select! {
-            result = self.call(PUBLISH, json!({ "path": p.path, "as_new": p.as_new })) => result,
-            () = context.ct.cancelled() => Ok(CallToolResult::error(vec![ContentBlock::text("Stopped.")])),
-        }
+        self.call_until_stopped(PUBLISH, json!({ "path": p.path, "as_new": p.as_new }), context).await
     }
 
     #[tool(
@@ -421,10 +486,10 @@ mod tests {
         let listed = AppControl::new("/w".into(), false).tools.list_all();
         let message = listed.iter().find(|tool| tool.name == "message_chat").map(|tool| json!(tool)).unwrap();
         assert_eq!(message["_meta"]["anthropic/alwaysLoad"], true);
-        // Where pages can be read there are two more, and no engine approves them.
-        assert!(READING_TOOLS.iter().all(|tool| tools(true).iter().any(|name| name == tool)));
-        assert!(READING_TOOLS.iter().all(|tool| !thock_engine_api::app_mcp::QUIET_TOOLS.contains(tool)));
-        assert_eq!(tools(true).len(), 9);
+        // Where Iko draws pages there are three more, and no engine approves them.
+        assert!(PAGE_TOOLS.iter().all(|tool| tools(true).iter().any(|name| name == tool)));
+        assert!(PAGE_TOOLS.iter().all(|tool| !thock_engine_api::app_mcp::QUIET_TOOLS.contains(tool)));
+        assert_eq!(tools(true).len(), 10);
         // Publishing sends a file out: the chat's permission mode decides.
         assert!(names.iter().any(|name| name == PUBLISH));
         assert!(!thock_engine_api::app_mcp::QUIET_TOOLS.contains(&PUBLISH));
@@ -481,6 +546,13 @@ mod tests {
         assert_eq!(told["result"]["content"][0]["text"], "the link", "{told}");
         let (_, given_up) = tokio::time::timeout(limit, publish(true)).await.unwrap();
         assert!(given_up);
+    }
+
+    #[test]
+    fn the_app_gets_only_what_the_agent_said() {
+        let said = json!({ "action": "type", "ref": "ab3d-4", "text": "SELECT 1;" });
+        assert_eq!(json!(serde_json::from_value::<UsePage>(said.clone()).unwrap()), said);
+        assert!(serde_json::from_value::<UsePage>(json!({ "action": "run" })).is_err());
     }
 
     #[test]

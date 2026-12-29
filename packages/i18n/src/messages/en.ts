@@ -377,6 +377,22 @@ export const en = {
     readNote: "It sees what you see, signed in as you, until you close Iko.",
     readNo: "Don't allow",
     readYes: "Allow",
+    usesOn: "Agents can use {{site}}. Click to stop them.",
+    usesOff: "Agents cannot use {{site}}. Click to let them.",
+    useAsk: "An agent wants to use {{site}}: click, write and press keys.",
+    useNote: "It acts signed in as you, until you close Iko. You see what it does and can stop it. It never writes passwords.",
+    using: "An agent is using {{site}}.",
+    doing: {
+      elements: "An agent is looking at {{site}}",
+      click: "An agent is clicking on {{site}}",
+      type: "An agent is writing on {{site}}",
+      press: "An agent is pressing keys on {{site}}",
+      scroll: "An agent is scrolling {{site}}",
+      wait: "An agent is waiting on {{site}}",
+    },
+    stop: "Stop",
+    stopped: "You stopped the agents here.",
+    goOn: "Let it go on",
     noAnswer: "{{site}} does not answer. Is it running?",
     noPage: "{{site}} does not open. Check the connection.",
     loading: "Loading {{site}}",
@@ -2416,6 +2432,10 @@ export const en = {
       readPages: {
         name: "Let agents read pages",
         desc: "Text and picture of the web pages in the Browser. Each site asks you first.",
+      },
+      usePages: {
+        name: "Let agents use pages",
+        desc: "Click, write and press keys in them. Each site asks you apart, and you can stop it. Passwords stay yours.",
       },
       app: {
         name: "Let agents open things in Iko",

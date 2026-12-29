@@ -384,6 +384,59 @@ describe("the Browser panel", () => {
       expect(button(/agents can/i)).toBeUndefined();
     });
 
+    it("an agent uses its site only after a yes of its own, in place of the one to read", async () => {
+      useReaders.setState({ byProject: {}, uses: {}, acting: {}, stopped: {} });
+      useSites.getState().open(page, "/ws");
+      await render();
+      await news({});
+      const site = "https://claude.ai";
+      const questions = () => [...container.querySelectorAll('[role="group"][aria-label*="claude.ai"]')].map((each) => each.getAttribute("aria-label"));
+      await act(async () => {
+        useReaders.getState().ask("/ws", site);
+        useReaders.getState().askUse("/ws", site);
+      });
+      expect(questions()).toEqual([expect.stringMatching(/use claude\.ai/i)]);
+      await press(button(/^allow$/i));
+      expect(questions()).toEqual([]);
+      expect([useReaders.getState().uses["/ws"][site], consentOf(useReaders.getState(), "/ws", site)]).toEqual(["allowed", "allowed"]);
+      expect(document.activeElement).toBe(button(/agents can use claude\.ai/i));
+      await press(button(/agents can use claude\.ai/i));
+      expect(useReaders.getState().uses["/ws"][site]).toBe("denied");
+      expect(button(/agents can read claude\.ai/i)).toBeDefined();
+    });
+
+    it("shows what an agent does in the page, with a way to stop it", async () => {
+      const stopped = vi.spyOn(ipc, "stopSiteAct").mockResolvedValue();
+      useReaders.setState({ byProject: {}, uses: {}, acting: {}, stopped: {} });
+      useSites.getState().open(page, "/ws");
+      await render();
+      await news({});
+      expect(button(/^stop$/i)).toBeUndefined();
+      vi.useFakeTimers();
+      try {
+        await act(async () => useReaders.getState().act("/ws", "https://claude.ai", "type"));
+        expect(container.textContent).toContain("An agent is writing on claude.ai");
+        await act(async () => vi.advanceTimersByTime(20_000));
+        await act(async () => useReaders.getState().act("/ws", "https://claude.ai", "click"));
+        await act(async () => vi.advanceTimersByTime(20_000));
+        expect(container.textContent).toContain("clicking");
+        await act(async () => vi.advanceTimersByTime(11_000));
+        expect(button(/^stop$/i)).toBeUndefined();
+        await act(async () => useReaders.getState().act("/ws", "https://claude.ai", "click"));
+      } finally {
+        vi.useRealTimers();
+      }
+      button(/^stop$/i)!.focus();
+      await press(button(/^stop$/i));
+      expect(stopped).toHaveBeenCalledTimes(1);
+      expect(useReaders.getState().stopped["/ws"]).toBe(true);
+      expect(document.activeElement).toBe(button(/let it go on/i));
+      await press(button(/let it go on/i));
+      expect(useReaders.getState().stopped["/ws"]).toBeUndefined();
+      expect(button(/let it go on/i)).toBeUndefined();
+      stopped.mockRestore();
+    });
+
     it("another address in its tab closes it, and never before the next one opens", async () => {
       useSites.getState().open(page, "/ws");
       await render();

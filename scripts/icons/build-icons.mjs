@@ -37,7 +37,7 @@ const FLUENT = {
   "file-x": "document_dismiss", files: "document_multiple", folder: "folder", "folder-git-2": "folder_link", "folder-input": "folder_arrow_right",
   "folder-lock": "folder_prohibited", "folder-open": "folder_open", "folder-plus": "folder_add", "folder-symlink": "folder_swap",
   "folder-tree": "folder_list", "folder-x": "folder_dismiss", "gamepad-2": "games", gauge: "gauge", "git-branch": "branch",
-  "git-fork": "branch_fork", globe: "globe", "graduation-cap": "hat_graduation", hand: "hand_right",
+  "git-fork": "branch_fork", globe: "globe", "graduation-cap": "hat_graduation", hand: "hand_right", "mouse-pointer": "cursor",
   heading: "text_header_1_lines", heart: "heart", history: "history", hourglass: "hourglass", house: "home", image: "image", inbox: "mail_inbox",
   info: "info", italic: "text_italic", keyboard: "keyboard", "key-round": "key", languages: "translate", layers: "layer_diagonal",
   "layout-grid": "grid", leaf: "leaf_one", library: "library", link: "link", list: "text_bullet_list_ltr",

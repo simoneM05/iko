@@ -1,7 +1,7 @@
 import { isArtifactPage, useArtifacts } from "@thock/chat/features/chat/artifact-panel/store";
 import { parseDraftSessionKey } from "@thock/chat/features/chat/store/persistence";
 import { useFilesStore } from "@thock/files/features/files/store";
-import { useReaders, viewOfTab } from "@thock/workbench/features/site/readers";
+import { PAGE_ACTIONS, useReaders, viewOfTab } from "@thock/workbench/features/site/readers";
 import { activeTab, browsedProject, tabsOf, useSites } from "@thock/workbench/features/site/store";
 import { isWebPage, webPagesOpenHere } from "@thock/workbench/features/site/web-page";
 import { sessionKey, workbenchSession } from "@thock/workbench/session";
@@ -30,6 +30,8 @@ export function controlApp(args: Record<string, unknown>): string | PageToRead {
     case "read_page":
     case "page_image":
       return pageToRead(workspace);
+    case "use_page":
+      return pageToUse(workspace, args.action);
   }
   if (!onScreen) throw new Error("The user is looking at another project in Iko, so nothing was changed. Tell them what to open.");
   switch (args.tool) {
@@ -126,24 +128,60 @@ export interface PageToRead {
 /** The page in front in the project's Browser, once the user allowed its site.
  *  The answer does not wait for them: they may be away for an hour. */
 function pageToRead(workspace: string): PageToRead {
-  const sites = useSites.getState();
-  const tab = activeTab(tabsOf(sites, workspace));
-  if (!tab?.url) throw new Error("No page is open in this project's Browser panel.");
-  if (!isWebPage(tab.url)) throw new Error(`${withoutQuery(tab.url)} is served by this computer: read it with your own tools.`);
-  const { origin } = new URL(tab.url);
+  const { url, tab, origin } = webPageInFront(workspace, "read it");
   const said = useReaders.getState().ask(workspace, origin);
   if (said === "denied") throw new Error(`The user does not let agents read ${origin}. Do not ask again: they can change it in the header of the Browser panel.`);
   if (said === "asked") {
-    const seen = sites.shown === workspace;
-    if (!seen) {
-      if (asksFromBehind(workspace)) sites.openBehind(tab.url, workspace);
-      else showBrowser(workspace);
-    }
+    showQuestion(url, workspace);
     throw new Error(`Nothing was read: the user has to allow ${origin} first, with "Allow" in the Browser panel of this project. Tell them, end your turn, and try again after they answer.`);
   }
-  const view = viewOfTab(tab.id);
-  if (view === null) throw new Error("That page is not loaded yet: it loads when the user opens the Browser panel. Tell them.");
+  return { view: loadedView(tab), origin };
+}
+
+/** The same to click and write in it: a yes of its own, and only in sight of
+ *  the user, who can stop it (SitePanel.tsx). */
+function pageToUse(workspace: string, wanted: unknown): PageToRead {
+  const action = PAGE_ACTIONS.find((each) => each === wanted);
+  if (!action) throw new Error(`action must be one of: ${PAGE_ACTIONS.join(", ")}`);
+  const readers = useReaders.getState();
+  if (readers.stopped[workspace]) {
+    throw new Error('The user stopped you: nothing was done. Do not try again or go around it. Tell them where you were; they can press "Let it go on" in the Browser panel.');
+  }
+  const { url, tab, origin } = webPageInFront(workspace, "use it");
+  const said = readers.askUse(workspace, origin);
+  if (said === "denied") throw new Error(`The user does not let agents use ${origin}. Do not ask again: they can change it in the header of the Browser panel.`);
+  if (said === "asked") {
+    showQuestion(url, workspace);
+    throw new Error(`Nothing was done: the user has to let agents use ${origin} first, with "Allow" in the Browser panel of this project. Tell them, end your turn, and try again after they answer.`);
+  }
+  if (useSites.getState().shown !== workspace) {
+    if (asksFromBehind(workspace)) throw new Error("Nothing was done: that page is not on screen, and the user may be looking at something else. Ask them to open the Browser panel on this project.");
+    showBrowser(workspace);
+    throw new Error("Nothing was done: that page was not on screen. It is now: try again.");
+  }
+  const view = loadedView(tab);
+  readers.act(workspace, origin, action);
   return { view, origin };
+}
+
+function webPageInFront(workspace: string, instead: string) {
+  const tab = activeTab(tabsOf(useSites.getState(), workspace));
+  if (!tab?.url) throw new Error("No page is open in this project's Browser panel.");
+  if (!isWebPage(tab.url)) throw new Error(`${withoutQuery(tab.url)} is served by this computer: ${instead} with your own tools.`);
+  return { url: tab.url, tab: tab.id, origin: new URL(tab.url).origin };
+}
+
+function showQuestion(url: string, workspace: string) {
+  const sites = useSites.getState();
+  if (sites.shown === workspace) return;
+  if (asksFromBehind(workspace)) sites.openBehind(url, workspace);
+  else showBrowser(workspace);
+}
+
+function loadedView(tab: number): number {
+  const view = viewOfTab(tab);
+  if (view === null) throw new Error("That page is not loaded yet: it loads when the user opens the Browser panel. Tell them.");
+  return view;
 }
 
 function openFile(path: string, line: unknown, workspace: string): string {

@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   updateAppSettings: vi.fn(),
   setAppControl: vi.fn(),
   setAppReadPages: vi.fn(),
+  setAppUsePages: vi.fn(),
   autostartGet: vi.fn(),
   autostartSet: vi.fn(),
   terminalShells: vi.fn(),
@@ -21,6 +22,7 @@ vi.mock("@thock/ipc", () => ({
       updateAppSettings: mocks.updateAppSettings,
       setAppControl: mocks.setAppControl,
       setAppReadPages: mocks.setAppReadPages,
+      setAppUsePages: mocks.setAppUsePages,
       autostartGet: mocks.autostartGet,
       autostartSet: mocks.autostartSet,
       terminalShells: mocks.terminalShells,
@@ -286,6 +288,23 @@ describe("agents opening things in Iko", () => {
     await click(toggle("appReadPages"));
     expect(mocks.setAppReadPages).toHaveBeenLastCalledWith(true);
     expect(toggle("appReadPages").getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("lets them use pages only where they read them, and by a choice of its own", async () => {
+    await render(<AgentsWorkSection />);
+    await click(toggle("appControl"));
+    expect(toggle("appUsePages").hasAttribute("disabled")).toBe(true);
+    await click(toggle("appReadPages"));
+    expect(toggle("appUsePages").getAttribute("aria-checked")).toBe("false");
+    await click(toggle("appUsePages"));
+    expect(mocks.setAppUsePages).toHaveBeenLastCalledWith(true);
+    expect(toggle("appUsePages").getAttribute("aria-checked")).toBe("true");
+    useReaders.getState().answerUse("/ws", "https://example.com", true);
+    await click(toggle("appUsePages"));
+    expect(useReaders.getState().uses).toEqual({});
+    expect(useReaders.getState().byProject).not.toEqual({});
+    await click(toggle("appReadPages"));
+    expect(toggle("appUsePages").hasAttribute("disabled")).toBe(true);
   });
 
   it("forgets the sites the user answered for when they are turned off", async () => {

@@ -111,6 +111,10 @@ pub struct AppSettings {
     /// Written only by `app_read_pages_set`.
     #[serde(default)]
     pub app_read_pages: Option<bool>,
+    /// Let them also use those pages: click, write, press keys. Nothing without
+    /// `app_read_pages`. Written only by `app_use_pages_set`.
+    #[serde(default)]
+    pub app_use_pages: Option<bool>,
     /// Codex config/session home (`CODEX_HOME`). None keeps ~/.codex, or a
     /// CODEX_HOME already present in the process environment at launch.
     #[serde(default)]
@@ -645,6 +649,7 @@ impl Default for AppSettings {
             claude_browser: false,
             app_control: None,
             app_read_pages: None,
+            app_use_pages: None,
             codex_home: None,
             sidebar_thread_limit: default_sidebar_thread_limit(),
             font_family: String::new(),
@@ -1019,6 +1024,7 @@ pub fn update_app_settings_merged<R: tauri::Runtime>(
             settings.claude_browser = current.claude_browser;
             settings.app_control = current.app_control;
             settings.app_read_pages = current.app_read_pages;
+            settings.app_use_pages = current.app_use_pages;
             settings.mcp_access_levels = current.mcp_access_levels.clone();
         }
         let result = match persist_settings_committed(&mut settings) {

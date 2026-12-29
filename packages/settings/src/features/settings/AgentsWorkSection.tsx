@@ -151,32 +151,36 @@ export function AgentsWorkSection() {
   );
 }
 
+type AppControlChoice = "app" | "pages" | "uses";
+
 /** The tools of the agents for Iko's window: the same choice as the question at
- *  the first start (AppControlOffer.tsx), and whether they read its pages too,
- *  where it draws pages of the web. Desktop only. */
+ *  the first start (AppControlOffer.tsx), and whether they read its pages and use
+ *  them too, where it draws pages of the web. Desktop only. */
 function AppControlRows() {
   const { t } = useTranslation();
-  const [stored, setStored] = useState<{ app: boolean; pages: boolean } | null>(null);
-  const [error, setError] = useState<{ of: "app" | "pages"; text: string } | null>(null);
+  const [stored, setStored] = useState<Record<AppControlChoice, boolean> | null>(null);
+  const [error, setError] = useState<{ of: AppControlChoice; text: string } | null>(null);
   useEffect(() => {
     void ipc.getAppSettings().then(
-      (settings) => setStored({ app: settings?.appControl === true, pages: settings?.appReadPages === true }),
+      (settings) => setStored({ app: settings?.appControl === true, pages: settings?.appReadPages === true, uses: settings?.appUsePages === true }),
       (e) => setError({ of: "app", text: errorText(e) }),
     );
   }, []);
-  const change = async (of: "app" | "pages", next: boolean) => {
+  const change = async (of: AppControlChoice, next: boolean) => {
     const put = (on: boolean) => setStored((all) => all && { ...all, [of]: on });
     setError(null);
     put(next);
     try {
-      await (of === "app" ? ipc.setAppControl(next) : ipc.setAppReadPages(next));
-      if (!next) useReaders.getState().forget();
+      await { app: ipc.setAppControl, pages: ipc.setAppReadPages, uses: ipc.setAppUsePages }[of](next);
+      if (next) return;
+      const { forget, forgetUses } = useReaders.getState();
+      (of === "uses" ? forgetUses : forget)();
     } catch (e) {
       put(!next);
       setError({ of, text: errorText(e) });
     }
   };
-  const failed = (of: "app" | "pages") => (error?.of === of ? error.text : null);
+  const failed = (of: AppControlChoice) => (error?.of === of ? error.text : null);
   return (
     <>
       <SwitchRow
@@ -188,14 +192,24 @@ function AppControlRows() {
         onChange={(next) => void change("app", next)}
       />
       {IS_LINUX && (
-        <SwitchRow
-          anchor="appReadPages"
-          label={t("prefs.work.readPages.name")}
-          description={failed("pages") ?? t("prefs.work.readPages.desc")}
-          isSelected={stored?.app === true && stored.pages}
-          isDisabled={!stored?.app}
-          onChange={(next) => void change("pages", next)}
-        />
+        <>
+          <SwitchRow
+            anchor="appReadPages"
+            label={t("prefs.work.readPages.name")}
+            description={failed("pages") ?? t("prefs.work.readPages.desc")}
+            isSelected={stored?.app === true && stored.pages}
+            isDisabled={!stored?.app}
+            onChange={(next) => void change("pages", next)}
+          />
+          <SwitchRow
+            anchor="appUsePages"
+            label={t("prefs.work.usePages.name")}
+            description={failed("uses") ?? t("prefs.work.usePages.desc")}
+            isSelected={stored?.app === true && stored.pages && stored.uses}
+            isDisabled={!stored?.app || !stored.pages}
+            onChange={(next) => void change("uses", next)}
+          />
+        </>
       )}
     </>
   );

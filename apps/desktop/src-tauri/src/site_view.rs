@@ -8,8 +8,9 @@
 //! context that can call IPC):
 //!
 //! - it is a plain WebKitGTK view, not a Tauri one: no IPC handler, none of the app's protocols (`asset:`, `thock-preview:`).
-//!   The only script of ours is the one that reads the page for an agent, in a
-//!   world the page cannot reach, after the user allowed its site (site_read.rs);
+//!   The only scripts of ours are the ones that read the page for an agent, or
+//!   help it use the page, in worlds the page cannot reach, after the user
+//!   allowed its site (site_read.rs, site_act.rs);
 //! - it has its own WebKit context: other processes, cookies and cache, kept in
 //!   `site-view/` of the app home. A sign-in made there stays there; no other
 //!   browser's data is read;
@@ -409,7 +410,7 @@ mod platform {
         Ok(())
     }
 
-    /// The page of `view`, for site_read.rs.
+    /// The page of `view`, for site_read.rs and site_act.rs.
     pub fn page_to_read(view: u32) -> Result<WebView, String> {
         on_main_thread()?;
         OPEN.with(|open| match open.borrow().get(&view) {
@@ -464,6 +465,11 @@ mod platform {
         column.pack_start(&overlay, true, true, 0);
         column.reorder_child(&overlay, at);
         overlay.show();
+        // A key an agent pressed in a page never ends in the composer.
+        let main = window.gtk_window().map_err(|error| format!("main window: {error}"))?;
+        let ours = |event: &gdk::EventKey| if crate::site_act::came_back(event) { glib::Propagation::Stop } else { glib::Propagation::Proceed };
+        main.connect_key_press_event(move |_, event| ours(event));
+        main.connect_key_release_event(move |_, event| ours(event));
         Ok(())
     }
 
@@ -806,7 +812,7 @@ mod tests {
     fn a_site_inside_a_page_keeps_its_cookies() {
         use webkit2gtk::{CookieAcceptPolicy, CookieManagerExt, WebsiteDataManager, WebsiteDataManagerExt};
         // SAFETY: no window is made here, so no display is needed; this is the
-        // only test that uses GTK, all of it on this thread.
+        // only test of the usual run that uses GTK, all of it on this thread.
         unsafe { gtk::set_initialized() };
         let dir = std::env::temp_dir().join(format!("thock-site-view-{}", uuid::Uuid::new_v4()));
         let at = |name: &str| dir.join(name).to_string_lossy().into_owned();

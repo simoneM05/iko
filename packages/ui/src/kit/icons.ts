@@ -44,6 +44,7 @@ import Trash2 from "../icons/trash-2";
 import Brain from "../icons/brain";
 import LoaderCircle from "../icons/loader-circle";
 import Hand from "../icons/hand";
+import MousePointer from "../icons/mouse-pointer";
 import CircleCheck from "../icons/circle-check";
 import CircleX from "../icons/circle-x";
 import TriangleAlert from "../icons/triangle-alert";
@@ -123,6 +124,7 @@ const drawnIcons = {
   mcp: Server,
   // Engines
   agent: Bot,
+  pointer: MousePointer,
   remoteApi: Cloud,
   localModel: Cpu,
   context: Gauge,

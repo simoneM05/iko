@@ -23,6 +23,8 @@ use tokio::sync::oneshot;
 const CALL_TIMEOUT: Duration = Duration::from_secs(5);
 /// Less than `app_control` waits for.
 const WINDOW_TIMEOUT: Duration = Duration::from_secs(20);
+/// Shorter, because what follows in the page takes its time too.
+const USE_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// One listener for the life of the app, from the first time it is wanted.
 static STARTED: AtomicBool = AtomicBool::new(false);
@@ -53,6 +55,20 @@ pub fn app_control_set(app: tauri::AppHandle, on: bool) -> Result<(), String> {
 #[tauri::command(async)]
 pub fn app_read_pages_set(app: tauri::AppHandle, on: bool) -> Result<(), String> {
     save(|settings| settings.app_read_pages = Some(on))?;
+    let _ = app.emit("settings://changed", ());
+    Ok(())
+}
+
+/// Whether they may use them too: click, write, press keys. Only with the
+/// reading on, a site at a time, with a yes of its own.
+fn uses_pages() -> bool {
+    crate::settings::read_settings().is_ok_and(|settings| settings.app_read_pages == Some(true) && settings.app_use_pages == Some(true))
+}
+
+/// Desktop only, like `app_control_set`.
+#[tauri::command(async)]
+pub fn app_use_pages_set(app: tauri::AppHandle, on: bool) -> Result<(), String> {
+    save(|settings| settings.app_use_pages = Some(on))?;
     let _ = app.emit("settings://changed", ());
     Ok(())
 }
@@ -185,9 +201,25 @@ async fn run(app: &tauri::AppHandle, call: Call, gone: oneshot::Receiver<()>) ->
             return Err("The user has not turned this on. If it would help, tell them where: Settings, General, Agents at work, \"Let agents read pages\".".into());
         }
         "read_page" | "page_image" => {}
+        "use_page" if !uses_pages() => {
+            return Err("The user has not turned this on. If it would help, tell them where: Settings, General, Agents at work, \"Let agents use pages\".".into());
+        }
+        // The window shows what is being done, so it is told: never the text.
+        "use_page" => args["action"] = call.args["action"].clone(),
         other => return Err(format!("unknown tool: {other}")),
     }
-    let answer = crate::mcp_server::ask_window(app, "app_control", args, WINDOW_TIMEOUT).await?;
+    let action = if call.tool == "use_page" { Some(crate::site_act::Action::parse(&call.args)?) } else { None };
+    // Before the window is asked: a Stop pressed meanwhile counts.
+    let stops = crate::site_act::stops();
+    let patience = if action.is_some() { USE_TIMEOUT } else { WINDOW_TIMEOUT };
+    let answer = crate::mcp_server::ask_window(app, "app_control", args, patience).await?;
+    if let Some(action) = action {
+        return tokio::select! {
+            done = crate::site_act::act(app, allowed(answer)?, action, stops) => done.map(Said::from),
+            // Nobody waits for it: what is not done yet is not done.
+            Ok(()) = gone => Err("stopped".into()),
+        };
+    }
     // The window said which page, and that the user allows its site.
     match call.tool.as_str() {
         "read_page" => {

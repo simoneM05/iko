@@ -2,12 +2,12 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/react/shallow";
 import { useChatStore } from "@thock/chat/features/chat/store";
-import type { SiteViewState } from "@thock/ipc";
+import { ipc, type SiteViewState } from "@thock/ipc";
 import { openExternal } from "@thock/ipc/platform";
 import { GlassPanel, PanelTools, type GlassPanelContent } from "@thock/ui/kit/glass-panel";
 import { Button, Icon, IconButton, kx } from "@thock/ui/kit/primitives";
 import { siteName } from "@thock/workbench/features/site/local-site";
-import { consentOf, setViewOfTab, useReaders } from "@thock/workbench/features/site/readers";
+import { consentOf, setViewOfTab, useConsentOf, useReaders } from "@thock/workbench/features/site/readers";
 import { warmSiteView, type SiteView } from "@thock/workbench/features/site/site-view";
 import { activeTab, hasUnseen, tabsOf, useSites, type SiteTab } from "@thock/workbench/features/site/store";
 import { isWebPage, webPagesOpenHere } from "@thock/workbench/features/site/web-page";
@@ -22,6 +22,8 @@ const PHONE_WIDTH = 390;
 const NO_ANSWER_MS = 6000;
 /** How many projects keep their pages open: each page is a program of its own. */
 const KEPT_PROJECTS = 4;
+/** How long what an agent did in a page stays written, after the last time. */
+const ACTING_MS = 30_000;
 
 /** The Browser panel: sites served by this computer, beside the chat that works
  *  on them, and pages of the web (WebPage.tsx), in tabs. There is one for the
@@ -65,15 +67,19 @@ function ProjectSites({ project, onScreen, visible }: { project: string; onScree
   const web = url !== null && isWebPage(url);
   const origin = web ? new URL(url).origin : null;
   const consent = useReaders((s) => (origin ? consentOf(s, project, origin) : null));
-  const { answer } = useReaders.getState();
+  const using = useReaders((s) => (origin ? useConsentOf(s, project, origin) : null));
+  const { answer, answerUse } = useReaders.getState();
+  // To use a site is to read it too: with both asked, one question is enough.
+  const question = using === "asked" ? "use" : consent === "asked" ? "read" : null;
   // The question goes away with its answer: the focus goes where that is changed.
   const readsButton = useRef<HTMLButtonElement>(null);
-  const answered = useRef(false);
+  const usesButton = useRef<HTMLButtonElement>(null);
+  const answered = useRef<"read" | "use" | null>(null);
   useEffect(() => {
-    if (!answered.current) return;
-    answered.current = false;
-    readsButton.current?.focus();
-  }, [consent]);
+    const button = answered.current === "use" ? usesButton : answered.current && readsButton;
+    answered.current = null;
+    if (button) button.current?.focus();
+  }, [consent, using]);
   const again = (id: number) => {
     const view = views.current.get(id);
     if (view) view.go("reload");
@@ -145,6 +151,16 @@ function ProjectSites({ project, onScreen, visible }: { project: string; onScree
             onClick={() => answer(project, origin, consent !== "allowed")}
           />
         )}
+        {origin && using && using !== "asked" && (
+          <IconButton
+            ref={usesButton}
+            icon="pointer"
+            label={t(using === "allowed" ? "site.usesOn" : "site.usesOff", { site: siteName(origin) })}
+            aria-pressed={using === "allowed"}
+            active={using === "allowed"}
+            onClick={() => answerUse(project, origin, using !== "allowed")}
+          />
+        )}
         <IconButton icon="phone" label={t("site.phone")} aria-pressed={phone} active={phone} disabled={!url} onClick={() => setPhone((on) => !on)} />
         <IconButton icon="external" label={t("files.openInBrowser")} disabled={!url} onClick={() => url && openExternal(url)} />
         <PanelTools />
@@ -152,12 +168,13 @@ function ProjectSites({ project, onScreen, visible }: { project: string; onScree
       {visible && <Sections project={project} onScreen={onScreen} />}
       {tabs.list.length > 0 && (
         <div className="flex h-10 shrink-0 items-center gap-1 px-2 pb-1">
-          <div role="tablist" aria-label={t("site.tabs")} className="flex min-w-0 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]">
+          <div role="tablist" aria-label={t("site.tabs")} className="flex min-w-0 items-center gap-0.5 overflow-x-auto scrollbar-none">
             {tabs.list.map((item) => (
               <SiteTabButton key={item.id} tab={item} shown={item === tab} project={project} />
             ))}
           </div>
           <IconButton icon="add" label={t("site.newTab")} disabled={!url} onClick={() => newTab(project)} />
+          <AgentAtWork project={project} onEnd={() => usesButton.current?.focus()} />
         </div>
       )}
       {origin && !refused && <LoadingLine site={siteName(origin)} state={pages[tab!.id]} />}
@@ -167,13 +184,13 @@ function ProjectSites({ project, onScreen, visible }: { project: string; onScree
         <p className="px-4 py-3 text-muted-foreground">{t(webPagesOpenHere() ? "site.emptyWeb" : "site.empty")}</p>
       ) : null}
       {origin && (
-        <ReadRequest
+        <SiteRequest
           key={origin}
           site={siteName(origin)}
-          asked={consent === "asked" && !refused}
+          asked={refused ? null : question}
           onAnswer={(allowed) => {
-            answered.current = true;
-            answer(project, origin, allowed);
+            answered.current = question;
+            (question === "use" ? answerUse : answer)(project, origin, allowed);
           }}
         />
       )}
@@ -229,7 +246,7 @@ function Sections({ project, onScreen }: { project: string; onScreen: string }) 
   const projects = [...new Set([...withPages, project, onScreen])].filter(Boolean);
   if (projects.length < 2) return null;
   return (
-    <div role="group" aria-label={t("site.projects")} className="flex h-9 shrink-0 items-center gap-1 overflow-x-auto px-3 pb-1 [scrollbar-width:none]">
+    <div role="group" aria-label={t("site.projects")} className="flex h-9 shrink-0 items-center gap-1 overflow-x-auto scrollbar-none px-3 pb-1">
       {projects.map((each) => <SectionButton key={each} path={each} shown={each === project} />)}
     </div>
   );
@@ -289,26 +306,75 @@ function LoadingLine({ site, state }: { site: string; state: SiteViewState | nul
   );
 }
 
-/** An agent wants to read the site on screen (app-control.ts). It waits here
- *  without covering the page; nothing is read before a yes. */
-function ReadRequest({ site, asked, onAnswer }: { site: string; asked: boolean; onAnswer: (allowed: boolean) => void }) {
+/** What an agent is doing in a page, and the way to stop it. In the row of the
+ *  tabs and not in one of its own: the page must not change size under a click
+ *  that is about to land. */
+function AgentAtWork({ project, onEnd }: { project: string; onEnd: () => void }) {
   const { t } = useTranslation();
+  const acting = useReaders((s) => s.acting[project]);
+  const stopped = useReaders((s) => s.stopped[project] === true);
+  const { rest, stop, goOn } = useReaders.getState();
+  useEffect(() => {
+    if (!acting) return;
+    const timer = setTimeout(() => rest(project), acting.at + ACTING_MS - Date.now());
+    return () => clearTimeout(timer);
+  }, [acting, project, rest]);
+  const site = acting ? siteName(acting.site) : "";
+  const text = stopped ? t("site.stopped") : acting && t(`site.doing.${acting.action}`, { site });
   return (
     <>
-      {/* There before its text, or a screen reader does not say it. */}
-      <p aria-live="polite" className="sr-only">{asked && `${t("site.readAsk", { site })} ${t("site.readNote")}`}</p>
-      {asked && <ReadQuestion site={site} onAnswer={onAnswer} />}
+      {/* Not each action, which would never let a screen reader finish. */}
+      <p aria-live="polite" className="sr-only">{stopped ? t("site.stopped") : acting && t("site.using", { site })}</p>
+      {text && (
+        <div className="k-enter ml-auto flex max-w-[65%] min-w-0 shrink-0 items-center gap-2 pl-2">
+          {!stopped && <span aria-hidden className="size-1.5 shrink-0 animate-pulse rounded-full bg-accent-solid motion-reduce:animate-none" />}
+          <span title={text} className="min-w-0 truncate text-[13px] text-muted-foreground">{text}</span>
+          <Button
+            size="sm"
+            variant={stopped ? "ghost" : undefined}
+            icon={stopped ? undefined : "stop"}
+            className="shrink-0"
+            onClick={() => {
+              if (stopped) {
+                goOn(project);
+                onEnd();
+              } else {
+                // The next ones are refused by the store, this one by the page's engine.
+                stop(project);
+                void ipc.stopSiteAct();
+              }
+            }}
+          >
+            {t(stopped ? "site.goOn" : "site.stop")}
+          </Button>
+        </div>
+      )}
     </>
   );
 }
 
-function ReadQuestion({ site, onAnswer }: { site: string; onAnswer: (allowed: boolean) => void }) {
+/** An agent wants to read or use the site on screen (app-control.ts). It waits
+ *  here without covering the page; nothing is read or done before a yes. */
+function SiteRequest({ site, asked, onAnswer }: { site: string; asked: "read" | "use" | null; onAnswer: (allowed: boolean) => void }) {
+  const { t } = useTranslation();
+  const ask = asked && t(`site.${asked}Ask`, { site });
+  const note = asked && t(`site.${asked}Note`);
+  return (
+    <>
+      {/* There before its text, or a screen reader does not say it. */}
+      <p aria-live="polite" className="sr-only">{ask && `${ask} ${note}`}</p>
+      {ask && note && <SiteQuestion key={asked} ask={ask} note={note} onAnswer={onAnswer} />}
+    </>
+  );
+}
+
+function SiteQuestion({ ask, note, onAnswer }: { ask: string; note: string; onAnswer: (allowed: boolean) => void }) {
   const { t } = useTranslation();
   return (
-    <div role="group" aria-label={t("site.readAsk", { site })} className="k-enter mx-2 mb-2 flex shrink-0 flex-wrap items-center gap-2 rounded-[14px] bg-(--k-glass-hover) py-2 pr-2 pl-3">
+    <div role="group" aria-label={ask} className="k-enter mx-2 mb-2 flex shrink-0 flex-wrap items-center gap-2 rounded-[14px] bg-(--k-glass-hover) py-2 pr-2 pl-3">
       <Icon name="agent" size="inline" />
       <p className="min-w-40 flex-1">
-        {t("site.readAsk", { site })} <span className="text-muted-foreground">{t("site.readNote")}</span>
+        {ask} <span className="text-muted-foreground">{note}</span>
       </p>
       <Button size="sm" variant="ghost" onClick={() => onAnswer(false)}>{t("site.readNo")}</Button>
       <Button size="sm" onClick={() => onAnswer(true)}>{t("site.readYes")}</Button>

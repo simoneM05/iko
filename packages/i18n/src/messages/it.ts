@@ -378,6 +378,22 @@ export const it: Messages = {
     readNote: "Vede quello che vedi tu, con il tuo accesso, finché non chiudi Iko.",
     readNo: "Non consentire",
     readYes: "Consenti",
+    usesOn: "Gli agenti possono usare {{site}}. Premi per impedirlo.",
+    usesOff: "Gli agenti non possono usare {{site}}. Premi per permetterlo.",
+    useAsk: "Un agente vuole usare {{site}}: clic, scrittura e tasti.",
+    useNote: "Agisce con il tuo accesso, finché non chiudi Iko. Vedi cosa fa e puoi fermarlo. Le password non le scrive mai.",
+    using: "Un agente sta usando {{site}}.",
+    doing: {
+      elements: "Un agente guarda {{site}}",
+      click: "Un agente clicca su {{site}}",
+      type: "Un agente scrive su {{site}}",
+      press: "Un agente preme tasti su {{site}}",
+      scroll: "Un agente scorre {{site}}",
+      wait: "Un agente aspetta su {{site}}",
+    },
+    stop: "Ferma",
+    stopped: "Hai fermato gli agenti qui.",
+    goOn: "Lascia continuare",
     noAnswer: "{{site}} non risponde. È avviato?",
     noPage: "{{site}} non si apre. Controlla la connessione.",
     loading: "Caricamento di {{site}}",
@@ -2416,6 +2432,10 @@ export const it: Messages = {
       readPages: {
         name: "Gli agenti possono leggere le pagine",
         desc: "Testo e immagine delle pagine web nel Browser. Per ogni sito te lo chiede prima.",
+      },
+      usePages: {
+        name: "Gli agenti possono usare le pagine",
+        desc: "Clic, scrittura e tasti. Per ogni sito te lo chiede a parte, e puoi fermarli. Le password restano a te.",
       },
       app: {
         name: "Gli agenti possono aprire cose in Iko",
