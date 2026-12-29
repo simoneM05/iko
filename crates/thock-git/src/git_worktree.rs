@@ -308,6 +308,7 @@ async fn run_git(
     cancel: Option<&Arc<CreationCancel>>,
 ) -> Result<(GitOutput, bool), String> {
     let mut command = Command::new("git");
+    thock_core::process::appimage::clean(&mut command);
     // Hooks and ssh helpers run with the user's shell PATH.
     if let Some(path) = thock_core::process::login_path::path_async().await {
         command.env("PATH", path);
@@ -980,6 +981,7 @@ async fn gh_pr_view(number: u64, repo_slug: &str) -> Option<GhPrView> {
     let login_path = thock_core::process::login_path::path_async().await;
     let output = tokio::time::timeout(std::time::Duration::from_secs(3), async {
         let mut command = Command::new("gh");
+        thock_core::process::appimage::clean(&mut command);
         if let Some(path) = login_path {
             command.env("PATH", path);
         }

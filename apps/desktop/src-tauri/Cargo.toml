@@ -45,7 +45,6 @@ tauri = { version = "2", features = ["protocol-asset", "macos-private-api", "tra
 # tray-icon: the icon in the computer's bar (src/tray.rs).
 # macos-private-api: WebviewWindowBuilder::transparent on macOS (companion
 # window, src/companion_overlay.rs) is gated behind it.
-tauri-plugin-opener = "2"
 tauri-plugin-dialog = "2"
 # Desktop click reporting (onAction) needs 2.6+, which requires tauri 2.12.
 # `tauri build` refuses a crate and npm package on different major.minor, so

@@ -263,17 +263,17 @@ pub async fn path_async() -> Option<OsString> {
     tokio::task::spawn_blocking(path).await.ok().flatten()
 }
 
-/// Set the login shell's PATH on a child, if there is one. Call before any
-/// caller-specific `env` so an explicit PATH of the caller still wins.
+/// Set the login shell's PATH on a child, if there is one, and take away what
+/// an AppImage added to the environment. Call before any caller-specific `env`
+/// so an explicit PATH of the caller still wins.
 /// Blocks while the probe runs: from async code prefer [`path_async`].
 pub fn apply(command: &mut tokio::process::Command) {
-    if let Some(path) = path() {
-        command.env("PATH", path);
-    }
+    apply_std(command.as_std_mut());
 }
 
 /// [`apply`] for `std::process::Command`.
 pub fn apply_std(command: &mut std::process::Command) {
+    super::appimage::clean_std(command);
     if let Some(path) = path() {
         command.env("PATH", path);
     }
@@ -312,7 +312,9 @@ fn probe(gate: &Gate, shell: &std::ffi::OsStr, deadline: Instant) -> Result<OsSt
     use std::process::{Command, Stdio};
 
     let script = format!("echo '{MARKER}'\"$PATH\"");
-    let mut child = Command::new(shell)
+    let mut command = Command::new(shell);
+    super::appimage::clean_std(&mut command);
+    let mut child = command
         .args(["-l", "-i", "-c", &script])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())

@@ -87,6 +87,7 @@ pub async fn resolve_from_shell(
         return Some(BTreeMap::new());
     }
     let mut command = Command::new(&probe.program);
+    super::appimage::clean(&mut command);
     if probe.login {
         command.arg("-l").arg("-i");
     }

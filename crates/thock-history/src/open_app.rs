@@ -62,7 +62,9 @@ pub fn open_in_default_text_editor(path: &std::path::Path) -> Result<(), String>
     };
     #[cfg(not(target_os = "macos"))]
     let mut command = {
-        let output = std::process::Command::new("xdg-mime")
+        let mut query = std::process::Command::new("xdg-mime");
+        thock_core::process::appimage::clean_std(&mut query);
+        let output = query
             .args(["query", "default", "text/plain"]).stdin(Stdio::null()).output()
             .map_err(|e| format!("Failed to find default text editor: {e}"))?;
         if !output.status.success() {
@@ -72,6 +74,7 @@ pub fn open_in_default_text_editor(path: &std::path::Path) -> Result<(), String>
             .map_err(|e| format!("Invalid default text editor association: {e}"))?.trim();
         if desktop.is_empty() { return Err("No default text editor is configured for text/plain".into()); }
         let mut command = std::process::Command::new("gtk-launch");
+        thock_core::process::appimage::clean_std(&mut command);
         command.arg(desktop);
         command
     };

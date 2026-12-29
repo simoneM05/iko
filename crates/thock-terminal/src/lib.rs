@@ -328,6 +328,12 @@ pub async fn terminal_open(
     let integrated = integration.is_some();
     let mut cmd = CommandBuilder::new(shell_path);
     cmd.cwd(cwd_path);
+    for (key, value) in thock_core::process::appimage::outside_env() {
+        match value {
+            Some(value) => cmd.env(key, value),
+            None => cmd.env_remove(key),
+        }
+    }
     // The shell is interactive but not a login shell: without this it would
     // miss the PATH the login rc files add (homebrew's .zprofile).
     if let Some(path) = login_path {

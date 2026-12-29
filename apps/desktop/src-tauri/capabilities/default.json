@@ -14,15 +14,6 @@
     "core:window:allow-unminimize",
     "core:window:allow-set-badge-count",
     "core:webview:allow-set-webview-zoom",
-    {
-      "identifier": "opener:allow-open-url",
-      "allow": [
-        { "url": "https://*" },
-        { "url": "mailto:*" },
-        { "url": "http://127.0.0.1:*" },
-        { "url": "http://localhost:*" }
-      ]
-    },
     "dialog:default",
     "notification:default"
   ]

@@ -5232,7 +5232,6 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-dialog",
  "tauri-plugin-notification",
- "tauri-plugin-opener",
  "tauri-plugin-updater",
  "thock-acp",
  "thock-agents",
