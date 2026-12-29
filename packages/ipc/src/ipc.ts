@@ -1344,6 +1344,8 @@ export interface SiteViewState {
   ready: boolean;
   failed: boolean;
   canGoBack: boolean;
+  /** How much of it has arrived, 0 to 100. */
+  progress: number;
 }
 
 /** A link of a page of the web that belongs in a tab of its own. */
@@ -1744,6 +1746,10 @@ export const ipc = {
   siteViewPlace: (view: number, area: SiteViewArea | null, inFront: SiteViewArea[]) => invoke<void>("site_view_place", { view, area, inFront }),
   siteViewGo: (view: number, step: "back" | "reload" | "mute" | "unmute") => invoke<void>("site_view_go", { view, step }),
   siteViewClose: (view: number) => invoke<void>("site_view_close", { view }),
+  /** Start the engine for the next page, or let it go; nothing is loaded. */
+  siteViewWarm: (on: boolean) => invoke<void>("site_view_warm", { on }),
+  /** The copies of pages on this computer; the sign-ins stay. */
+  siteViewClearCache: () => invoke<void>("site_view_clear_cache"),
   // engine
   sendMessage: (args: {
     /** Route events before the send invocation resolves (older callers may omit). */

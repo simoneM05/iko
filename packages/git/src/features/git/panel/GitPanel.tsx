@@ -5,7 +5,7 @@ import ExternalLink from "@thock/ui/icons/external-link";
 import GitBranch from "@thock/ui/icons/git-branch";
 import type { CommitInfo } from "@thock/ipc";
 import { copyText } from "@thock/ipc/clipboard";
-import { openExternal } from "@thock/ipc/platform";
+import { openLink } from "@thock/workbench/features/site/open-link";
 import { joinPath, useFilesStore } from "@thock/files/features/files/store";
 import { resolveWorkspaceRepository } from "@thock/files/features/files/repositorySelection";
 import { ContextMenu, type ContextMenuEntry } from "@thock/ui/components/context-menu";
@@ -353,7 +353,7 @@ function RepoPanel({ repoPath, nested, visible, onClose }: { repoPath: string; n
             { id: "branch", label: t("git.branchFromHere"), icon: <GitBranch aria-hidden className="size-4" />, onSelect: () => setBranchFrom(commitMenu.commit) },
             { id: "copy", label: t("git.copyId"), icon: <Copy aria-hidden className="size-4" />, onSelect: () => void copyHash(commitMenu.commit.id) },
             ...(log?.webUrl && !commitMenu.commit.unpushed
-              ? [{ id: "github", label: "GitHub", icon: <ExternalLink aria-hidden className="size-4" />, onSelect: () => openExternal(`${log.webUrl}/commit/${commitMenu.commit.id}`) } satisfies ContextMenuEntry]
+              ? [{ id: "github", label: "GitHub", icon: <ExternalLink aria-hidden className="size-4" />, onSelect: (held) => void openLink(`${log.webUrl}/commit/${commitMenu.commit.id}`, held) } satisfies ContextMenuEntry]
               : []),
           ]}
         />

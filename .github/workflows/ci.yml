@@ -84,6 +84,8 @@ jobs:
         run: pnpm test:node
       - name: Tipi e build
         run: pnpm build
+      - name: Peso di ciò che si carica all'avvio
+        run: pnpm check:startup
 
   # La parte più lenta della CI, divisa tra due runner.
   frontend-tests:

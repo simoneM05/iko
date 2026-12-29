@@ -195,6 +195,7 @@ pub fn on_demand_servers(engine: &str, workspace: &std::path::Path) -> Vec<OnDem
                 args,
                 env: target.env,
                 cwd: target.cwd,
+                tool_timeout_sec: None,
             })
         })
         .collect()

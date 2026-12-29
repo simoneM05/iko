@@ -1,7 +1,8 @@
 import { useTranslation } from "react-i18next";
 import LoaderCircle from "@thock/ui/icons/loader-circle";
 import { Button as KButton } from "@thock/ui/kit/primitives";
-import { IS_LINUX, openExternal } from "@thock/ipc/platform";
+import { IS_LINUX } from "@thock/ipc/platform";
+import { openLink } from "@thock/workbench/features/site/open-link";
 import {
   dismissUpdateNotice,
   downloadPercent,
@@ -83,7 +84,7 @@ export function UpdateNotice() {
           <KButton variant="primary" size="md" onClick={() => void installUpdate()}>
             {t("appUpdate.install")}
           </KButton>
-          <KButton variant="secondary" size="md" onClick={() => openExternal(update.notesUrl)}>
+          <KButton variant="secondary" size="md" onClick={(event) => openLink(update.notesUrl, event)}>
             {t("appUpdate.notes")}
           </KButton>
         </div>

@@ -12,7 +12,7 @@ import { relativeTime } from "@thock/i18n/relative-time";
 import { ipc, type CommitInfo, type CommitLog, type CommitRef, type GitStatus } from "@thock/ipc";
 import { copyText } from "@thock/ipc/clipboard";
 import { errorText } from "@thock/ipc/errors";
-import { openExternal } from "@thock/ipc/platform";
+import { openLink } from "@thock/workbench/features/site/open-link";
 import { NewBranchForm } from "./BranchControl";
 import { CommitFileList } from "./CommitFileList";
 import { commitGraph, type GraphRow } from "./commit-graph";
@@ -244,7 +244,7 @@ function CommitDetail({ repoPath, commit, webUrl, busy, run }: {
             {t("git.branchFromHere")}
           </Button>
           {webUrl && !commit.unpushed && (
-            <Button variant="ghost" size="sm" onClick={() => openExternal(`${webUrl}/commit/${commit.id}`)}>
+            <Button variant="ghost" size="sm" onClick={(event) => openLink(`${webUrl}/commit/${commit.id}`, event)}>
               <ExternalLink aria-hidden className="size-3.5" />
               GitHub
             </Button>

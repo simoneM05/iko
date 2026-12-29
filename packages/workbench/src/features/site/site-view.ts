@@ -27,6 +27,9 @@ export interface SiteView {
 
 const failed = (what: string) => (error: unknown) => console.error(`[site-view] ${what}`, error);
 
+/** Starts the engine while a page is about to be asked for; false lets it go. */
+export const warmSiteView = (on: boolean) => void next(() => ipc.siteViewWarm(on)).catch(failed("warm"));
+
 export function openSiteView(url: string): SiteView {
   const id = ++views;
   return {

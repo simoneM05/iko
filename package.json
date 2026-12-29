@@ -11,6 +11,7 @@
     "test:node": "pnpm --filter @thock/desktop run test:node",
     "pre-commit": "python3 scripts/precommit.py",
     "test:invariants": "pnpm run check:deps && pnpm --filter @thock/desktop run test:invariants",
+    "check:startup": "node apps/desktop/scripts/check-first-script.mjs 3150",
     "check:deps": "pnpm run check:deps:ts && pnpm run check:deps:rust",
     "check:deps:ts": "depcruise apps/desktop/src packages --config .dependency-cruiser.cjs --ignore-known .dependency-cruiser-known-violations.json --output-type err",
     "check:deps:ts:baseline": "depcruise apps/desktop/src packages --config .dependency-cruiser.cjs --ignore-known .dependency-cruiser-known-violations.json --baseline --baseline-mode shrink-only --output-type err",

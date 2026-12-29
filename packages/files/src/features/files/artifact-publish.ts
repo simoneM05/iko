@@ -5,8 +5,9 @@ import { listenArtifactProgress, type ArtifactStage } from "@thock/ipc/events";
 import { newId } from "@thock/ipc/id";
 
 /**
- * "Publish as artifact": confirm → hidden Claude session → link. One run at a
- * time, started only by the user's click; the dialog is mounted once in
+ * "Publish as artifact": confirm → hidden Claude session → link. Started
+ * only by the user's click (agents publish through app_link.rs); one page at a
+ * time, so it may wait for an agent's. The dialog is mounted once in
  * App.tsx (ArtifactPublishDialog), so every file menu shares it.
  */
 
@@ -85,8 +86,16 @@ export const useArtifactPublish = create<ArtifactPublishStore>((set, get) => ({
         const now = get().state;
         if (event.jobId === jobId && now.phase === "running" && now.jobId === jobId) {
           set({ state: { ...now, stage: event.stage } });
+          // Cancelled before the run was known there: now it is.
+          if (now.cancelling) void ipc.artifactCancel(jobId).catch(() => {});
         }
       }).catch(() => undefined);
+      // Cancelled meanwhile: there is no run to stop yet, so none starts.
+      const now = get().state;
+      if (now.phase === "running" && now.cancelling) {
+        set({ state: { phase: "closed" } });
+        return;
+      }
       const page = await ipc.artifactPublish(jobId, file.path, asNew);
       set({ state: { phase: "done", name: file.name, page } });
     } catch (error) {

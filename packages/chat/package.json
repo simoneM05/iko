@@ -199,6 +199,7 @@
     "./features/chat/run-activity": "./src/features/chat/run-activity.ts",
     "./features/chat/session-owner": "./src/features/chat/session-owner.ts",
     "./features/chat/chat-color": "./src/features/chat/chat-color.ts",
+    "./features/chat/chat-order": "./src/features/chat/chat-order.ts",
     "./features/chat/single-use": "./src/features/chat/single-use.ts",
     "./features/chat/side-question": "./src/features/chat/side-question.ts",
     "./features/chat/cleared-chats": "./src/features/chat/cleared-chats.ts",

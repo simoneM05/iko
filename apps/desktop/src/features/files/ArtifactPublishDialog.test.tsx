@@ -10,6 +10,7 @@ import { useFilesStore } from "@thock/files/features/files/store";
 
 const bridge = vi.hoisted(() => ({
   progress: undefined as undefined | ((event: { jobId: string; stage: string }) => void),
+  listening: undefined as undefined | Promise<void>,
   unlisten: vi.fn(),
   openExternal: vi.fn(),
 }));
@@ -21,7 +22,7 @@ vi.mock("@thock/ipc/events", async (original) => ({
   ...(await original<object>()),
   listenArtifactProgress: (cb: typeof bridge.progress) => {
     bridge.progress = cb;
-    return Promise.resolve(bridge.unlisten);
+    return Promise.resolve(bridge.listening).then(() => bridge.unlisten);
   },
 }));
 vi.mock("@thock/ipc/platform", async (original) => ({
@@ -56,6 +57,7 @@ describe("publish as artifact", () => {
     inspect.mockReset().mockResolvedValue(file);
     publish.mockReset();
     cancel.mockReset().mockResolvedValue(undefined);
+    bridge.listening = undefined;
     bridge.unlisten.mockClear();
     bridge.openExternal.mockClear();
     useArtifactPublish.setState({ state: { phase: "closed" } });
@@ -123,6 +125,18 @@ describe("publish as artifact", () => {
     expect(button("files.artifact.cancelling")!.disabled).toBe(true);
     await act(async () => fail({ code: "cancelled" }));
     expect(useArtifactPublish.getState().state.phase).toBe("closed");
+  });
+
+  it("cancelled before the run starts, publishes nothing", async () => {
+    let ready = () => {};
+    bridge.listening = new Promise((resolve) => (ready = resolve));
+    await request();
+    await click("files.artifact.publish");
+    await click("common.cancel");
+    await act(async () => ready());
+    expect(publish).not.toHaveBeenCalled();
+    expect(text()).toBe("");
+    expect(bridge.unlisten).toHaveBeenCalledOnce();
   });
 
   it("updates the known page by default, warns about unsaved edits", async () => {

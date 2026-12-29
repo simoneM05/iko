@@ -19,7 +19,8 @@ import { sessionFromThreadId } from "./split/store";
 import { relativeTime } from "@thock/i18n/relative-time";
 import { showNewChat } from "./new-chat-cue";
 import { ownerWorkspacePath, subfolder } from "./session-owner";
-import { byLastMessage } from "./sidebar-order";
+import { arrangeChats, byLastMessage } from "./sidebar-order";
+import { useChatOrders } from "./chat-order";
 import { isSingleUse, setSingleUse, useSingleUseKeys } from "./single-use";
 import type { ChatPageDialog } from "./ChatPageDialogs";
 
@@ -90,6 +91,7 @@ export function useChatSidebar({
     [workspaces, archivedIds],
   );
   const { projectOrder } = useUiPrefs();
+  const chatOrders = useChatOrders();
   const singleUseKeys = useSingleUseKeys();
   // A session started in a project's subfolder shows under that project
   // (nearest registered ancestor); archived projects still own theirs.
@@ -214,7 +216,7 @@ export function useChatSidebar({
               },
             ];
           }),
-          ...sorted.flatMap((s) => {
+          ...arrangeChats(sorted.flatMap((s) => {
             if (owner(s.workspacePath) !== w.path) return [];
             return [
               {
@@ -231,12 +233,12 @@ export function useChatSidebar({
                 unseen: unseen[`${s.engine}/${s.sessionId}`] ?? false,
               },
             ];
-          }),
+          }), chatOrders[w.id]),
         ],
       };
     };
     return parentWorkspaces.map((w) => buildRepo(w, w.id === firstWorkspace?.id));
-  }, [owner, parentWorkspaces, childrenByParent, workspaceGroups, workspaceAliases, sessions, emptyKeys, populatedKeys, draftTabs, threadLimit, threadStreaming, threadRetrying, unseen, singleUseKeys, i18n.language, t]);
+  }, [owner, parentWorkspaces, childrenByParent, workspaceGroups, workspaceAliases, sessions, emptyKeys, populatedKeys, draftTabs, threadLimit, threadStreaming, threadRetrying, unseen, singleUseKeys, chatOrders, i18n.language, t]);
   // Second-level workspace groups: bucket repos by their workspace's group assignment.
   // Ungrouped repos come first (no header), then groups in settings order.
   // Empty groups stay in the tree — the sidebar renders them like populated
@@ -500,9 +502,11 @@ export function useChatSidebar({
     (orderedIds: string[]) => {
       // Arranging the projects by hand means wanting them to stay there.
       setUiPref("projectOrder", "manual");
-      void reorderWorkspaces(orderedIds);
+      // Those not listed (archived, worktrees) follow, so no two share a place.
+      const listed = new Set(orderedIds);
+      void reorderWorkspaces([...orderedIds, ...workspaces.map((w) => w.id).filter((id) => !listed.has(id))]);
     },
-    [reorderWorkspaces],
+    [reorderWorkspaces, workspaces],
   );
   // Sidebar drag-and-drop: a workspace row released over a section container
   // moves there — group assignment, ungroup (null), or archive (Archived

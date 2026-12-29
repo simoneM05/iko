@@ -11,7 +11,7 @@ import RefreshCw from "@thock/ui/icons/refresh-cw";
 import Search from "@thock/ui/icons/search";
 import TriangleAlert from "@thock/ui/icons/triangle-alert";
 import { ipc, type GithubIssue, type Workspace } from "@thock/ipc/ipc";
-import { openExternal } from "@thock/ipc/platform";
+import { openLink } from "@thock/workbench/features/site/open-link";
 import { ActionFeedbackIcon, useActionFeedback } from "@thock/ui/components/base/action-feedback";
 import { ProjectIcon } from "@thock/ui/kit/project-icons";
 import { clockOptions } from "@thock/ui/kit/clock";
@@ -277,7 +277,7 @@ function ProjectTracker(props: {
           <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <PlainButton
               className="flex cursor-pointer items-center gap-1 hover:text-fg-1 hover:underline"
-              onClick={() => openExternal(`https://github.com/${data.repo}/issues`)}
+              onClick={(event) => openLink(`https://github.com/${data.repo}/issues`, event)}
             >
               {data.repo}
               <ExternalLink aria-hidden className="size-3.5" />
