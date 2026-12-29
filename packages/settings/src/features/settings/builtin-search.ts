@@ -266,6 +266,15 @@ const generalEntries: SettingsSearchEntry[] = [
       keywords: ["mcp", "browser", "pagina", "page", "file", "pannelli", "panels", "strumenti", "tools", "finestra", "window"],
     },
   ]),
+  ...only(!isWeb && IS_LINUX, [
+    {
+      page: "work",
+      anchor: "appReadPages",
+      labelKey: "prefs.work.readPages.name",
+      sectionKey: "prefs.work.during",
+      keywords: ["browser", "leggere", "read", "pagina", "page", "sito", "site", "screenshot", "immagine", "picture"],
+    },
+  ]),
   ...only(!isWeb && (IS_LINUX || IS_WINDOWS), [
     {
       page: "work",

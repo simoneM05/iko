@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   getAppSettings: vi.fn(),
   updateAppSettings: vi.fn(),
   setAppControl: vi.fn(),
+  setAppReadPages: vi.fn(),
   autostartGet: vi.fn(),
   autostartSet: vi.fn(),
   terminalShells: vi.fn(),
@@ -19,6 +20,7 @@ vi.mock("@thock/ipc", () => ({
       getAppSettings: mocks.getAppSettings,
       updateAppSettings: mocks.updateAppSettings,
       setAppControl: mocks.setAppControl,
+      setAppReadPages: mocks.setAppReadPages,
       autostartGet: mocks.autostartGet,
       autostartSet: mocks.autostartSet,
       terminalShells: mocks.terminalShells,
@@ -26,6 +28,7 @@ vi.mock("@thock/ipc", () => ({
     { get: (target, prop) => (prop in target ? Reflect.get(target, prop) : async () => null) },
   ),
 }));
+vi.mock("@thock/ipc/platform", async (original) => ({ ...(await original<object>()), IS_LINUX: true, isWeb: false }));
 vi.mock("@thock/ipc/transport", async (original) => ({
   ...(await original<typeof import("@thock/ipc/transport")>()),
   isWeb: false,
@@ -40,6 +43,7 @@ import i18n from "@thock/i18n";
 import { recordPrompt } from "@thock/chat/features/chat/prompt-history";
 import { useChatStore } from "@thock/chat/features/chat/store";
 import { AgentsWorkSection } from "@thock/settings/features/settings/AgentsWorkSection";
+import { useReaders } from "@thock/workbench/features/site/readers";
 import { ChatWritingSection } from "@thock/settings/features/settings/ChatWritingSection";
 import { GeneralAppSection } from "@thock/settings/features/settings/GeneralAppSection";
 import { NotificationsSection } from "@thock/settings/features/settings/NotificationsSection";
@@ -271,5 +275,28 @@ describe("agents opening things in Iko", () => {
     await click(toggle("appControl"));
     expect(toggle("appControl").getAttribute("aria-checked")).toBe("true");
     expect(row("appControl")!.textContent).toContain("disk full");
+  });
+
+  it("lets them read pages only with the first one on, and by a choice of its own", async () => {
+    await render(<AgentsWorkSection />);
+    expect(toggle("appReadPages").hasAttribute("disabled")).toBe(true);
+    await click(toggle("appControl"));
+    expect(toggle("appReadPages").hasAttribute("disabled")).toBe(false);
+    expect(toggle("appReadPages").getAttribute("aria-checked")).toBe("false");
+    await click(toggle("appReadPages"));
+    expect(mocks.setAppReadPages).toHaveBeenLastCalledWith(true);
+    expect(toggle("appReadPages").getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("forgets the sites the user answered for when they are turned off", async () => {
+    await render(<AgentsWorkSection />);
+    await click(toggle("appControl"));
+    await click(toggle("appReadPages"));
+    useReaders.getState().answer("/ws", "https://example.com", true);
+    mocks.setAppReadPages.mockRejectedValueOnce("disk full");
+    await click(toggle("appReadPages"));
+    expect(useReaders.getState().byProject).not.toEqual({});
+    await click(toggle("appReadPages"));
+    expect(useReaders.getState().byProject).toEqual({});
   });
 });

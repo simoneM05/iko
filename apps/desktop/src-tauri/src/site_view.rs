@@ -7,8 +7,9 @@
 //! What keeps that page apart from Iko (AGENTS.md: remote code never runs in a
 //! context that can call IPC):
 //!
-//! - it is a plain WebKitGTK view, not a Tauri one: no IPC handler, no script
-//!   of ours in it, none of the app's protocols (`asset:`, `thock-preview:`);
+//! - it is a plain WebKitGTK view, not a Tauri one: no IPC handler, none of the app's protocols (`asset:`, `thock-preview:`).
+//!   The only script of ours is the one that reads the page for an agent, in a
+//!   world the page cannot reach, after the user allowed its site (site_read.rs);
 //! - it has its own WebKit context: other processes, cookies and cache, kept in
 //!   `site-view/` of the app home. A sign-in made there stays there; no other
 //!   browser's data is read;
@@ -160,7 +161,7 @@ pub fn site_view_close(view: u32) -> Result<(), String> {
 }
 
 #[cfg(target_os = "linux")]
-pub use platform::prepare;
+pub use platform::{page_to_read, prepare};
 
 #[cfg(not(target_os = "linux"))]
 mod platform {
@@ -329,6 +330,16 @@ mod platform {
             Step::Unmute => web.set_is_muted(false),
         }
         Ok(())
+    }
+
+    /// The page of `view`, for site_read.rs.
+    pub fn page_to_read(view: u32) -> Result<WebView, String> {
+        on_main_thread()?;
+        OPEN.with(|open| match open.borrow().get(&view) {
+            Some(view) if !view.failed.get() => Ok(view.web.clone()),
+            Some(_) => Err("That page did not open.".into()),
+            None => Err("That page is not open any more.".into()),
+        })
     }
 
     fn close_all() -> Result<(), String> {

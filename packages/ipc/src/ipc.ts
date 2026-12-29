@@ -631,6 +631,9 @@ export interface AppSettings {
   /** Whether the agents get the tools for Iko's window; null = not asked yet.
    *  Changed only through `setAppControl`, like `claudeBrowser`. */
   appControl?: boolean | null;
+  /** Whether they may also read the pages of the Browser panel, a site at a
+   *  time. Changed only through `setAppReadPages`. */
+  appReadPages?: boolean | null;
   /** Codex config/session home (`CODEX_HOME`); null uses ~/.codex. */
   codexHome?: string | null;
   /** Max sessions listed per workspace in the sidebar (default 5). */
@@ -1678,6 +1681,10 @@ export const ipc = {
   /** The agents' tools for Iko's window (app_link.rs): desktop only. */
   setAppControl: async (on: boolean) => {
     await invoke<void>("app_control_set", { on });
+    settingsPromise = null;
+  },
+  setAppReadPages: async (on: boolean) => {
+    await invoke<void>("app_read_pages_set", { on });
     settingsPromise = null;
   },
   // Desktop companion (companion_overlay.rs): desktop only.

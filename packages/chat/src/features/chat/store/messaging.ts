@@ -649,9 +649,9 @@ export function createMessagingActions(
     return id;
   };
 
-  const refusalOf = (tab: ActiveSession, item: QueuedMessage, later = false) => {
+  const refusalOf = (tab: ActiveSession, item: QueuedMessage) => {
     const asked = compactRequest(item.text, item.images, tab.workspacePath);
-    return asked && compactRefusal(get().engines, tab, asked.keep, { attached: asked.attached, later });
+    return asked && compactRefusal(get().engines, tab, asked.keep, { attached: asked.attached });
   };
 
   /** The row stays, with the reason: what was typed is not lost. */
@@ -840,7 +840,8 @@ export function createMessagingActions(
     if (!session || backAt === null) return false;
     patchQueue(key, (queue) => [
       { id: newId(), text: i18n.t("chat.resumePrompt"), images: [], queuedAt: Date.now(), sendAt: backAt },
-      ...queue.map((item) => ({ ...item, sendAt: Math.max(item.sendAt ?? 0, backAt) })),
+      // One that was refused leaves by hand only: it has no moment to wait for.
+      ...queue.map((item) => (item.refused ? item : { ...item, sendAt: Math.max(item.sendAt ?? 0, backAt) })),
     ]);
     watchScheduled();
     return true;
@@ -1179,7 +1180,12 @@ export function createMessagingActions(
       const id = enqueue(key, { text, images, ...(sendAt === undefined ? {} : { sendAt }) });
       if (sendAt !== undefined) watchScheduled();
       // "Interrupt" instead of "wait its turn": stop the reply, read this now.
-      else if (readUiPrefs().whileRunning === "interrupt" && get().streamingByKey[key]) {
+      // Not a compaction before the first answer: there is nothing to sum up
+      // until that turn ends, so it waits for it.
+      else if (
+        readUiPrefs().whileRunning === "interrupt" && get().streamingByKey[key] &&
+        (session.sessionId || !compactRequest(text, images, session.workspacePath))
+      ) {
         void get().sendQueuedNow(id, key);
       }
       // The turn ended between the key press and here: nobody else will look.
@@ -1272,10 +1278,11 @@ export function createMessagingActions(
       if (!item || !session) return;
       const running = session.streaming;
       const tab = get().openTabs.find((t) => sessionKey(t.engine, t.sessionId, t.workspacePath) === targetKey);
-      const refusal = tab && refusalOf(tab, item, running);
+      const refusal = tab && refusalOf(tab, item);
       if (refusal) {
-        // Not worth stopping a turn for.
+        // Not worth stopping a turn for. Those behind do not wait for it.
         refuseQueued(targetKey, id, refusal);
+        queueMicrotask(() => drainIfIdle(targetKey));
         return;
       }
       set((s) => {
