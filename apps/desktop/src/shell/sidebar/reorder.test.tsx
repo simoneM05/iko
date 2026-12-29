@@ -104,7 +104,7 @@ describe("the user's order in the sidebar", () => {
   it("Alt+arrows move a chat among its own: the pinned ones stay apart", async () => {
     await key(chatRow("b"), "ArrowUp");
     expect(order()).toEqual(["p", "b", "a", "c"]);
-    expect(container.querySelector("[aria-live]")!.textContent).toBe(i18n.t("shell.moved", { place: 1, count: 3 }));
+    expect(container.querySelector("[aria-live]")!.textContent).toBe(i18n.t("shell.moved", { name: "b", place: 1, count: 3 }));
     await act(async () => setChatOrder("w1", null));
     await key(chatRow("a"), "ArrowUp");
     await key(chatRow("p"), "ArrowDown");

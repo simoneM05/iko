@@ -12,9 +12,11 @@ import { gapAt, type Span } from "./reorder-model";
 export interface OrderItem {
   list: string;
   key: string;
+  /** Its name, for a screen reader. */
+  label: string;
   /** Puts the row before the one at `index` of `others`, the rows in sight
-   *  without it; `others.length` = after the last. */
-  place: (key: string, others: string[], index: number) => void;
+   *  without it; `others.length` = after the last. Whether it moved. */
+  place: (key: string, others: string[], index: number) => boolean;
 }
 
 export interface Reorder {
@@ -146,8 +148,8 @@ export function useReorder(scroller: RefObject<HTMLElement | null>): { reorder: 
       const to = keys.indexOf(item.key) + step;
       if (to < 0 || to >= keys.length) return;
       const row = event.currentTarget;
-      item.place(item.key, keys.filter((key) => key !== item.key), to);
-      setSaid(t("shell.moved", { place: to + 1, count: keys.length }));
+      if (!item.place(item.key, keys.filter((key) => key !== item.key), to)) return;
+      setSaid(t("shell.moved", { name: item.label, place: to + 1, count: keys.length }));
       // Moving it in the page took its focus away.
       window.setTimeout(() => {
         row.focus();

@@ -502,9 +502,11 @@ export function useChatSidebar({
     (orderedIds: string[]) => {
       // Arranging the projects by hand means wanting them to stay there.
       setUiPref("projectOrder", "manual");
-      void reorderWorkspaces(orderedIds);
+      // Those not listed (archived, worktrees) follow, so no two share a place.
+      const listed = new Set(orderedIds);
+      void reorderWorkspaces([...orderedIds, ...workspaces.map((w) => w.id).filter((id) => !listed.has(id))]);
     },
-    [reorderWorkspaces],
+    [reorderWorkspaces, workspaces],
   );
   // Sidebar drag-and-drop: a workspace row released over a section container
   // moves there — group assignment, ungroup (null), or archive (Archived

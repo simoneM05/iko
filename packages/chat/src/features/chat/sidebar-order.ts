@@ -63,11 +63,31 @@ export function moveAmong(all: readonly string[], key: string, others: readonly 
   return next;
 }
 
-/** The part of `all` an order has to name: down to the last chat in sight or
- *  already placed. Those below keep going by last message. */
-export function toPlace(all: readonly string[], fixed: ReadonlySet<string>): string[] {
-  return all.slice(0, all.findLastIndex((id) => fixed.has(id)) + 1);
+/**
+ * What an order names after a move: the chats in sight as they are now, then
+ * those already placed and hidden. The hidden ones it does not name keep going
+ * by last message. With `limit` chats before "show more" (null = all shown),
+ * the moved one never goes past it: only one that is `kept` shows there.
+ */
+export function orderAfterMove(
+  inSight: readonly string[],
+  key: string,
+  others: readonly string[],
+  index: number,
+  options: { placed: readonly string[]; limit: number | null; kept: boolean },
+): string[] {
+  let next = moveAmong(inSight, key, others, index);
+  if (options.limit !== null && !options.kept && next.indexOf(key) >= options.limit) {
+    next = next.filter((id) => id !== key);
+    next.splice(Math.max(0, options.limit - 1), 0, key);
+  }
+  const seen = new Set(next);
+  return [...next, ...options.placed.filter((id) => !seen.has(id))];
 }
+
+/** One "show more" never hides, whatever its age or place. */
+export const isKept = (thread: AiChatThread, keep: (thread: AiChatThread) => boolean): boolean =>
+  Boolean(thread.isDraft || thread.pinned || thread.streaming || thread.retrying || thread.unseen || keep(thread));
 
 /**
  * The conversations a project shows before "show more": the first `limit`
@@ -82,8 +102,7 @@ export function shownThreads(
   const since = options.days > 0 ? options.now - options.days * DAY_MS : 0;
   let room = options.limit;
   return threads.filter((thread) => {
-    const kept =
-      thread.isDraft || thread.pinned || thread.streaming || thread.retrying || thread.unseen || options.keep(thread);
+    const kept = isKept(thread, options.keep);
     const recent = !thread.updatedAt || thread.updatedAt >= since;
     if (!kept && (!recent || room <= 0)) return false;
     room -= 1;

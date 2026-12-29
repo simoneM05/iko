@@ -21,7 +21,7 @@ import {
 import { useChatStore } from "@thock/chat/features/chat/store";
 import { useChatColor } from "@thock/chat/features/chat/chat-color";
 import { chatOrder, setChatOrder, useChatOrders } from "@thock/chat/features/chat/chat-order";
-import { moveAmong, shownThreads, toPlace } from "@thock/chat/features/chat/sidebar-order";
+import { isKept, moveAmong, orderAfterMove, shownThreads } from "@thock/chat/features/chat/sidebar-order";
 import { relativeTime } from "@thock/i18n/relative-time";
 import { openModeFromEvent, sessionFromThreadId, type OpenMode } from "@thock/chat/features/chat/split/store";
 import { useDragSource } from "@thock/chat/features/chat/split/drag";
@@ -116,7 +116,10 @@ export function ProjectSidebar(props: ProjectSidebarProps) {
   const placeProject = useCallback((key: string, others: string[], index: number) => {
     const { sections, onReorderProjects } = latest.current;
     const all = sections.flatMap((section) => section.repos.flatMap((repo) => repo.id ?? []));
-    onReorderProjects?.(moveAmong(all, key, others, index));
+    const next = moveAmong(all, key, others, index);
+    if (next.join() === all.join()) return false;
+    onReorderProjects?.(next);
+    return true;
   }, []);
   const now = useMinuteClock();
   const rowProps = {
@@ -155,7 +158,7 @@ export function ProjectSidebar(props: ProjectSidebarProps) {
                 onProjectMenu={openProjectMenu}
                 order={
                   repo.id && props.onReorderProjects
-                    ? { list: `projects:${section.id ?? ""}:${repo.pinned ? "pinned" : "rest"}`, key: repo.id, place: placeProject }
+                    ? { label: repo.label, list: `projects:${section.id ?? ""}:${repo.pinned ? "pinned" : "rest"}`, key: repo.id, place: placeProject }
                     : undefined
                 }
                 {...rowProps}
@@ -311,12 +314,8 @@ function ProjectGroup({
   const open = unfolded && !shut;
   const [showAll, setShowAll] = useState(false);
   const limit = repo.threadLimit ?? 5;
-  const short = shownThreads(repo.threads, {
-    limit,
-    days: row.days,
-    now: row.now,
-    keep: (th) => th.id != null && (th.id === row.activeThreadId || row.waitingIds.has(th.id)),
-  });
+  const keep = (th: AiChatThread) => th.id != null && (th.id === row.activeThreadId || row.waitingIds.has(th.id));
+  const short = shownThreads(repo.threads, { limit, days: row.days, now: row.now, keep });
   const visible = showAll ? repo.threads : short;
   const hidden = repo.threads.length - short.length;
   // A folded project still says when one of its conversations needs you or
@@ -329,15 +328,22 @@ function ProjectGroup({
   const firstPin = visible.findIndex((thread) => thread.pinned);
   const afterPins = visible.findLastIndex((thread) => thread.pinned) + 1;
   // Read when a drag ends: the list may have changed meanwhile.
-  const latest = useRef({ repo, visible });
-  latest.current = { repo, visible };
+  const latest = useRef({ repo, visible, keep, limit, showAll });
+  latest.current = { repo, visible, keep, limit, showAll };
   const placeChat = useCallback((key: string, others: string[], index: number) => {
-    const { repo: project, visible: inSight } = latest.current;
-    if (!project.id) return;
-    const ids = (threads: AiChatThread[]) => threads.flatMap((thread) => (thread.id && !thread.isDraft ? thread.id : []));
-    const next = moveAmong(ids(project.threads), key, others, index);
-    const fixed = new Set([...ids(inSight), ...(chatOrder(project.id)?.ids ?? [])]);
-    setChatOrder(project.id, { ids: toPlace(next, fixed), at: Date.now() });
+    const { repo: project, visible: inSight, keep: isOpen, limit: most, showAll: all } = latest.current;
+    const moved = inSight.find((thread) => thread.id === key);
+    if (!project.id || !moved) return false;
+    const drafts = inSight.filter((thread) => thread.isDraft).length;
+    const ids = inSight.flatMap((thread) => (thread.id && !thread.isDraft ? thread.id : []));
+    const next = orderAfterMove(ids, key, others, index, {
+      placed: chatOrder(project.id)?.ids ?? [],
+      limit: all ? null : most - drafts,
+      kept: isKept(moved, isOpen),
+    });
+    if (next.slice(0, ids.length).join() === ids.join()) return false;
+    setChatOrder(project.id, { ids: next, at: Date.now() });
+    return true;
   }, []);
   const rows = (threads: AiChatThread[]) =>
     threads.map((thread) => (
@@ -478,7 +484,7 @@ function ThreadRow({
   const choosing = picked !== null;
   const status = threadStatus(thread, id != null && waitingIds.has(id));
   const statusLabel = status === "idle" ? undefined : t(`shell.status.${status}`);
-  const order = useMemo(() => (id && list ? { list, key: id, place } : undefined), [id, list, place]);
+  const order = useMemo(() => (id && list ? { list, key: id, label: thread.label, place } : undefined), [id, list, thread.label, place]);
   const { aside } = reorder;
   // Dragged in the list it changes place; onto the conversation area it goes
   // into a tab row, or onto a pane's edge to split (#84).

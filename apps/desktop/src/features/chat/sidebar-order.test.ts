@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { SessionMeta, Workspace } from "@thock/ipc";
 import type { AiChatThread } from "@thock/chat/components/application/ai-chat/sidebar-types";
-import { arrangeChats, byLastMessage, moveAmong, shownThreads, toPlace } from "@thock/chat/features/chat/sidebar-order";
+import { arrangeChats, byLastMessage, moveAmong, orderAfterMove, shownThreads } from "@thock/chat/features/chat/sidebar-order";
 
 const DAY = 86_400_000;
 const NOW = 1_000 * DAY;
@@ -76,8 +76,17 @@ describe("the user's order of the chats", () => {
     expect(moveAmong(["a", "x", "b"], "a", ["gone"], 0)).toEqual(["a", "x", "b"]);
   });
 
-  it("names the chats only as far down as needed", () => {
-    expect(toPlace(["a", "b", "x", "y"], new Set(["a", "b"]))).toEqual(["a", "b"]);
-    expect(toPlace(["a", "x", "b", "y"], new Set(["a", "b"]))).toEqual(["a", "x", "b"]);
+  it("names the chats in sight, then the hidden ones already placed", () => {
+    const open = { limit: null, kept: false };
+    expect(orderAfterMove(["a", "b", "c"], "c", ["a", "b"], 0, { ...open, placed: ["b", "h"] })).toEqual(["c", "a", "b", "h"]);
+  });
+
+  it("a chat moved next to one shown only because it is open stays in sight", () => {
+    // Two before "show more"; "far" is the open one.
+    const at = (index: number) => orderAfterMove(["a", "b", "far"], "a", ["b", "far"], index, { placed: [], limit: 2, kept: false });
+    expect(at(1)).toEqual(["b", "a", "far"]);
+    expect(at(2)).toEqual(["b", "a", "far"]);
+    const list = at(2).map((id) => ({ id, label: id, time: "" })) as AiChatThread[];
+    expect(shownThreads(list, { limit: 2, days: 0, now: NOW, keep: (c) => c.id === "far" }).map((c) => c.id)).toEqual(["b", "a", "far"]);
   });
 });

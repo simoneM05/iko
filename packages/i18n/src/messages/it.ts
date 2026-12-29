@@ -449,7 +449,7 @@ export const it: Messages = {
     newInProject: "Nuova conversazione in {{project}}",
     showMore: "Mostra altre {{count}}",
     showLess: "Mostra meno",
-    moved: "Spostato al posto {{place}} di {{count}}",
+    moved: "{{name}}: posto {{place}} di {{count}}",
     sortChats: "Ordina chat per data",
     sortProjects: "Ordina progetti per data",
     noConversations: "Ancora nessuna conversazione",

@@ -448,7 +448,7 @@ export const en = {
     newInProject: "New conversation in {{project}}",
     showMore: "Show {{count}} more",
     showLess: "Show less",
-    moved: "Moved to place {{place}} of {{count}}",
+    moved: "{{name}}: place {{place}} of {{count}}",
     sortChats: "Sort chats by date",
     sortProjects: "Sort projects by date",
     noConversations: "No conversations yet",
