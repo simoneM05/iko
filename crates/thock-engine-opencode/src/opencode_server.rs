@@ -265,6 +265,15 @@ impl ServerHandle {
         Err(format!("the server did not take the app tools ({})", response.status()))
     }
 
+    async fn has_mcp(&self, directory: &str, name: &str) -> Result<bool, String> {
+        let response = self.send(reqwest::Method::GET, "/mcp", Some(directory), None, HEALTH_TIMEOUT).await?;
+        if !response.status().is_success() {
+            return Err(response.status().to_string());
+        }
+        let servers: serde_json::Map<String, Value> = response.json().await.map_err(|e| e.to_string())?;
+        Ok(servers.contains_key(name))
+    }
+
     pub async fn delete(&self, path: &str, directory: &str) -> Result<(), String> {
         let response = self
             .send(reqwest::Method::DELETE, path, Some(directory), None, REQUEST_TIMEOUT)
@@ -397,20 +406,26 @@ fn free_port() -> Result<u16, String> {
 /// spawn `opencode serve` on a free port and wait for health. The port is a
 /// parameter so tests can adopt a mock server without fighting a real one.
 /// Folders whose tools for Iko's window were added already, per server.
-static MOUNTED: Mutex<BTreeSet<(String, String)>> = Mutex::new(BTreeSet::new());
+/// Held while they are added, so two turns do not add them twice.
+static MOUNTED: tokio::sync::Mutex<BTreeSet<(String, String)>> = tokio::sync::Mutex::const_new(BTreeSet::new());
 
 /// Give the sessions of `directory` the tools for Iko's window, once per
-/// server: adding them again would restart them under a running turn.
+/// server: adding them again would restart them under a running turn. The
+/// user's own server can have been started again on the same port meanwhile,
+/// and has them no more: it is asked. No answer leaves things as they are.
 pub async fn mount_app(server: &ServerHandle, directory: &str, app: &OnDemandServer) -> Result<(), String> {
     let key = (server.origin.clone(), directory.to_string());
-    if !lock(&MOUNTED).insert(key.clone()) {
-        return Ok(());
+    let mut mounted = MOUNTED.lock().await;
+    if mounted.contains(&key) {
+        let ours = server.auth.is_some();
+        if ours || server.has_mcp(directory, &app.name).await != Ok(false) {
+            return Ok(());
+        }
+        mounted.remove(&key);
     }
-    let added = server.add_mcp(directory, app).await;
-    if added.is_err() {
-        lock(&MOUNTED).remove(&key);
-    }
-    added
+    server.add_mcp(directory, app).await?;
+    mounted.insert(key);
+    Ok(())
 }
 
 pub async fn ensure_server(

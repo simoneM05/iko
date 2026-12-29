@@ -13,6 +13,7 @@ vi.mock("@thock/workbench/features/site/open-link", () => ({ openLink }));
 
 import { GithubPanels } from "./GithubPanels";
 import { useMine } from "./mine";
+import { useGhLogin } from "../views/tracker/GhLogin";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -133,6 +134,33 @@ describe("GithubPanels", () => {
     expect(ipc.ghLoginSet).toHaveBeenCalledWith(false);
     expect(container.textContent).not.toContain("Guest checkout");
     expect(button("Use gh login")).toBeTruthy();
+  });
+
+  it("follows the login wherever it is changed, on screen or not", async () => {
+    function Elsewhere() {
+      const login = useGhLogin(() => {});
+      return <><button onClick={() => login.set(false)}>off elsewhere</button><button onClick={() => login.set(true)}>on elsewhere</button></>;
+    }
+    await mount();
+    await toggle("Pull requests");
+    const other = document.body.appendChild(document.createElement("div"));
+    const otherRoot = createRoot(other);
+    await act(async () => otherRoot.render(<Elsewhere />));
+    ipc.ghLoginGet.mockResolvedValue({ ...gh, enabled: false });
+    ipc.gitGithubMine.mockRejectedValue("github.err.needs_gh");
+    await press(button("off elsewhere"));
+    expect(container.textContent).not.toContain("Guest checkout");
+    expect(button("Use gh login")).toBeTruthy();
+    ipc.ghLoginGet.mockResolvedValue(gh);
+    ipc.gitGithubMine.mockResolvedValue(mine);
+    await press(button("on elsewhere"));
+    expect(container.textContent).toContain("Guest checkout");
+    // With the sidebar away.
+    await act(async () => root.render(null));
+    await press(button("off elsewhere"));
+    expect(useMine.getState().data).toBeNull();
+    await act(async () => otherRoot.unmount());
+    other.remove();
   });
 
   it("keeps the list when a refresh fails, and says why", async () => {

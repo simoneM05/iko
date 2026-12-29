@@ -277,8 +277,8 @@ function Versions({ shown, onPick }: { shown?: string; onPick: (version: string)
  *  far the reading is along the top. */
 function Version({ version, entry, isNew }: { version?: string; entry?: ChangelogEntry; isNew: boolean }) {
   const { t, i18n } = useTranslation();
-  const { scroller, bar, reading, goTo } = useNotesReading();
   const text = entry && entryText(entry, i18n.language);
+  const { scroller, bar, reading, goTo } = useNotesReading(text);
   const notes = useMemo(() => (text === undefined ? undefined : readNotes(text)), [text]);
   const parts = useMemo(() => (notes ? [...notes.stories, ...notes.lists] : []), [notes]);
   return (

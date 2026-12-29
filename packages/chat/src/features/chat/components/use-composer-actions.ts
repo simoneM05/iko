@@ -11,6 +11,7 @@ import { useSplitStore } from "../split/store";
 import { openMcpSettings } from "@thock/mcp/features/mcp/labels";
 import { recordPrompt } from "../prompt-history";
 import { composePrompt, historyText, mentionToken, sentWith, type AttachmentRef } from "../attachment-refs";
+import { isEmptyAttachments } from "../store/attachments";
 import { forgetCitedChats } from "../handoff/cited-chat";
 import type { PastedText } from "../pasted-text";
 import { IMAGE_EXTENSIONS } from "./use-composer-images";
@@ -85,12 +86,21 @@ export function useComposerActions({
           showSessionError(sessionKey, t(refusal));
           return;
         }
+        const written = useChatStore.getState().composerAttachments[sessionKey];
         recordPrompt(value);
         setDraft(sessionKey, "");
         forgetCitedChats(sessionKey);
         // Without a question the rest stays, for the message to come.
         if (aside) clearImages();
-        void openSideChat(active, { question: aside.trim(), refs, texts, images });
+        void openSideChat(active, { question: aside.trim(), refs, texts, images }).then((late) => {
+          if (!late) return;
+          // It goes back where it was, before what was written since.
+          const { drafts, composerAttachments, setComposerAttachments } = useChatStore.getState();
+          setDraft(sessionKey, [value, drafts[sessionKey]].filter(Boolean).join("\n"));
+          const since = composerAttachments[sessionKey];
+          if (written && isEmptyAttachments(since)) setComposerAttachments(sessionKey, written);
+          showSessionError(sessionKey, t(late));
+        });
         return;
       }
       const keep = matchCompact(value, active.workspacePath);

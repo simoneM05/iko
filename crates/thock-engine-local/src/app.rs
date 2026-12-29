@@ -84,6 +84,17 @@ pub fn rule(italian: bool) -> &'static str {
     }
 }
 
+/// Small models get the shape of a call wrong: what is not text would leave
+/// an empty question, and go out all the same.
+pub fn check(tool: &str, arguments: &Value) -> Result<(), String> {
+    let all = definitions(false);
+    let required = all.iter().find(|each| each["function"]["name"] == tool).and_then(|each| each["function"]["parameters"]["required"].as_array());
+    match required.into_iter().flatten().filter_map(Value::as_str).find(|name| arguments[*name].as_str().is_none_or(|said| said.trim().is_empty())) {
+        Some(name) => Err(format!("Nothing was done: \"{name}\" must be text, and not empty.")),
+        None => Ok(()),
+    }
+}
+
 /// What the user is asked before the call leaves. All of what goes out is in
 /// the question: an address can carry data too.
 pub fn question(italian: bool, tool: &str, arguments: &Value) -> Option<Value> {

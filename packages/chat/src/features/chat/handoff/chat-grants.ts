@@ -89,9 +89,10 @@ export function moveChatGrants(fromKey: string, toKey: string): void {
     grant.from === fromKey ? { ...grant, from: toKey, ...(grant.sender ? { sender: { ...grant.sender, sessionId } } : {}) } : grant));
 }
 
-/** A turn starts in `key`. `hop`: how many agents are between it and the user. */
-export function noteTurn(key: string, hop: number): void {
-  turns.set(key, { hop, written: hop === 0 ? 0 : turns.get(key)?.written ?? 0 });
+/** A turn starts in `key`. `hop`: how many agents are between it and the user.
+ *  `auto`: Iko started it, so the user has not written again. */
+export function noteTurn(key: string, hop: number, auto = false): void {
+  turns.set(key, { hop, written: hop === 0 && !auto ? 0 : turns.get(key)?.written ?? 0 });
 }
 
 export function hopOf(key: string): number {

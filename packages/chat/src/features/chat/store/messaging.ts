@@ -62,6 +62,7 @@ import {
   rememberProviderForRun,
   upsertSessionMetaInto,
 } from "./engine-events";
+import { planRevisionStatus } from "./turn-notice";
 import { ASK_OTHER_OPTION, askLoops, beginAskSubmit, revertAskSubmit } from "./ask-loop";
 import type { SendOptions } from "./types";
 import { canSteer } from "../steer";
@@ -705,6 +706,7 @@ export function createMessagingActions(
     patchQueue(key, (queue) => queue.filter((entry) => entry !== item));
     void start(tab, item.text, item.images, {
       hop: item.hop,
+      auto: item.auto,
       onOutcome: (error) => settleDelivery(id, error === null ? { state: "delivered" } : { state: "failed", error }),
     });
     return true;
@@ -745,12 +747,12 @@ export function createMessagingActions(
     tab: ActiveSession,
     prompt: string,
     images: string[],
-    options?: { hop?: number; onOutcome?: SendOptions["onOutcome"] },
+    options?: { hop?: number; auto?: boolean; onOutcome?: SendOptions["onOutcome"] },
   ) {
     const key = sessionKey(tab.engine, tab.sessionId, tab.workspacePath);
     launching.add(key);
-    noteTurn(key, options?.hop ?? 0);
-    if (options?.hop === undefined) grantCitedIn(prompt, key, tab);
+    noteTurn(key, options?.hop ?? 0, options?.auto);
+    if (options?.hop === undefined && !options?.auto) grantCitedIn(prompt, key, tab);
     try {
       const asked = compactRequest(prompt, images, tab.workspacePath);
       if (asked) await sendCompaction(tab, "manual", asked.keep, asked.attached);
@@ -873,7 +875,11 @@ export function createMessagingActions(
       return { state: "queued", why: "behind" };
     }
     const { promise, resolve } = Promise.withResolvers<Delivery>();
-    const timer = setTimeout(resolve, DELIVERY_WAIT_MS, { state: "queued", why: "slow" });
+    const timer = setTimeout(() => {
+      // Out of the queue its turn is starting: how that ends is not known yet.
+      const waits = get().bySession[key]?.queue.some((item) => item.id === id);
+      resolve(waits ? { state: "queued", why: "slow" } : { state: "starting" });
+    }, DELIVERY_WAIT_MS);
     deliveries.set(id, resolve);
     drainQueue(key);
     try {
@@ -886,7 +892,35 @@ export function createMessagingActions(
 
   let seenTurns: ChatStore["streamingByKey"] = {};
   let seenTabs: ChatStore["openTabs"] = [];
+  let seenPlans: ChatStore["pendingPlanReviewsByKey"] = {};
+  /** What waited behind a plan the user put aside: no turn ends to let it go.
+   *  A plan with an answer starts its own turn, whose end does. */
+  function onPlansChange() {
+    const { pendingPlanReviewsByKey: plans, bySession } = get();
+    if (plans === seenPlans) return;
+    const before = seenPlans;
+    seenPlans = plans;
+    for (const [key, was] of Object.entries(before)) {
+      if (plans[key]?.length || !bySession[key]?.queue.length) continue;
+      const answered = was.some(({ planId, revision }) => {
+        const status = planRevisionStatus(bySession[key].messages, planId, revision);
+        return status === "approved" || status === "changes_requested";
+      });
+      if (!answered) queueMicrotask(() => drainIfIdle(key));
+    }
+  }
+
+  function readIfSeen(key: string) {
+    const { active, openTabs, bySession, readMissedPast } = get();
+    if (!bySession[key]?.historyEvicted) return;
+    const tab = openTabs.find((t) => sessionKey(t.engine, t.sessionId, t.workspacePath) === key);
+    if (!tab?.sessionId) return;
+    const front = active && sessionKey(active.engine, active.sessionId, active.workspacePath) === key;
+    if (front || isWatchedElsewhere(key)) void readMissedPast(tab.engine, tab.sessionId, tab.workspacePath);
+  }
+
   function onTurnsChange() {
+    onPlansChange();
     const { streamingByKey: turns, openTabs: tabs } = get();
     if (tabs !== seenTabs) {
       const before = new Set(seenTabs.map((t) => sessionKey(t.engine, t.sessionId, t.workspacePath)));
@@ -904,6 +938,7 @@ export function createMessagingActions(
     for (const key of ended) {
       dropSteering(key);
       queueMicrotask(() => drainIfIdle(key));
+      queueMicrotask(() => readIfSeen(key));
     }
     // After the settle that is running now: a chat's own queue is looked at
     // first, and takes its place in the line.
@@ -932,7 +967,7 @@ export function createMessagingActions(
     const backAt = limitBackAt(useUsageLimitsStore.getState().byEngine[engine], model, Date.now());
     if (!session || backAt === null) return false;
     patchQueue(key, (queue) => [
-      { id: newId(), text: i18n.t("chat.resumePrompt"), images: [], queuedAt: Date.now(), sendAt: backAt, hop: hopOf(key) || undefined },
+      { id: newId(), text: i18n.t("chat.resumePrompt"), images: [], queuedAt: Date.now(), sendAt: backAt, hop: hopOf(key) || undefined, auto: true },
       // One that was refused leaves by hand only: it has no moment to wait for.
       ...queue.map((item) => (item.refused ? item : { ...item, sendAt: Math.max(item.sendAt ?? 0, backAt) })),
     ]);

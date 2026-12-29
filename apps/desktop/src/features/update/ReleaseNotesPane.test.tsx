@@ -168,6 +168,20 @@ describe("ReleaseNotesPane", () => {
     expect(inFront()).toBe("Fixes");
   }));
 
+  it("goes on following after the language changes", () => withStory(async () => {
+    const entry = CHANGELOG_DATA.at(-1)!;
+    entry.content.it = `${entry.content.en.replace("## Second story", "## Seconda storia").replace("## Fixes", "## Terza storia\n\nAltro.\n\n## Fixes")}`;
+    const before = i18n.language;
+    try {
+      await act(async () => void (await i18n.changeLanguage("it")));
+      await scrollTo(1000);
+      expect(nav("changelog.contents")!.querySelector("[aria-current]")!.textContent).toBe("Fixes");
+    } finally {
+      delete entry.content.it;
+      await act(async () => void (await i18n.changeLanguage(before)));
+    }
+  }));
+
   it("shows the local version history when opened manually", async () => {
     await render();
 

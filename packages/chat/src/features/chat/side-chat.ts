@@ -6,7 +6,7 @@ import { composePrompt, type AttachmentRef } from "./attachment-refs";
 import { engineSupportsFork } from "./fork";
 import { handoverName, handoverParts, handoverText } from "./handover";
 import { attachText } from "./handoff/deliver";
-import { showNewChat } from "./new-chat-cue";
+import { focusChosenChat } from "./new-chat-cue";
 import { newPastedText, type PastedText } from "./pasted-text";
 import { setSingleUse } from "./single-use";
 import { composerBridgeRef } from "./split/composer-bridge";
@@ -74,16 +74,25 @@ export interface Aside {
   images: readonly string[];
 }
 
-/** Why a side chat cannot be opened now, or null. */
-export function sideChatRefusal(source: ActiveSession): "chat.btw.empty" | "chat.btw.starting" | null {
+type Refusal = "chat.btw.empty" | "chat.btw.starting";
+
+const started = (key: string) => {
   const { bySession, streamingByKey } = useChatStore.getState();
-  const started = (key: string) => Boolean(streamingByKey[key] || bySession[key]?.messages.length);
+  return Boolean(streamingByKey[key] || bySession[key]?.messages.length);
+};
+/** The one new chat of the project, on its way to become a conversation: it
+ *  is the user's, not a place for this. */
+const newChatStarting = (source: ActiveSession) => started(keyOf({ ...source, sessionId: null }));
+
+/** Why a side chat cannot be opened now, or null. */
+export function sideChatRefusal(source: ActiveSession): Refusal | null {
   if (source.sessionId === null) return started(keyOf(source)) ? "chat.btw.starting" : "chat.btw.empty";
-  // The one new chat of the project, on its way to become a conversation.
-  return !engineSupportsFork(source.engine) && started(keyOf({ ...source, sessionId: null })) ? "chat.btw.starting" : null;
+  return !engineSupportsFork(source.engine) && newChatStarting(source) ? "chat.btw.starting" : null;
 }
 
-export async function openSideChat(source: ActiveSession, { question, refs, texts, images }: Aside): Promise<void> {
+/** Null once it is open. Otherwise why not, and nothing was sent. */
+export async function openSideChat(source: ActiveSession, { question, refs, texts, images }: Aside): Promise<Refusal | null> {
+  const focused = document.activeElement;
   const store = useChatStore.getState();
   const from = keyOf(source);
   const { messages = [], nextBefore } = store.bySession[from] ?? {};
@@ -92,6 +101,7 @@ export async function openSideChat(source: ActiveSession, { question, refs, text
   const [finished, going] = finishedTurns(messages, streaming);
 
   const copy = await copyOf(source, finished, going, streaming);
+  if (!copy && newChatStarting(source)) return "chat.btw.starting";
   const chat = copy ?? emptyBeside(source);
   const key = keyOf(chat);
   setSingleUse(key, true);
@@ -115,7 +125,10 @@ export async function openSideChat(source: ActiveSession, { question, refs, text
     const { drafts, setDraft } = useChatStore.getState();
     setDraft(key, `${token} ${drafts[key] ?? ""}`);
   }
-  showNewChat(composerBridgeRef, null);
+  // A copy may take a while: whoever went to write elsewhere stays there.
+  const now = document.activeElement;
+  if (now === focused || !now || now === document.body) focusChosenChat(composerBridgeRef);
+  return null;
 }
 
 /** Two things with one name would be one reference. */

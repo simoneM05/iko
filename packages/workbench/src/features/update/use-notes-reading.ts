@@ -11,9 +11,10 @@ const calm = () =>
  * section in front, the progress bar, and the sections that come in as they
  * are reached (`data-wait`, tokens.css). A section waits only while it is
  * below the view, so what is on screen is never hidden, whatever moves it
- * there: the wheel, a jump, a resize or a picture that loads.
+ * there: the wheel, a jump, a resize or a picture that loads. Another `text`
+ * (the language changed) has other sections.
  */
-export function useNotesReading() {
+export function useNotesReading(text: string | undefined) {
   const scroller = useRef<HTMLDivElement>(null);
   const bar = useRef<HTMLDivElement>(null);
   const [reading, setReading] = useState(0);
@@ -65,7 +66,7 @@ export function useNotesReading() {
       view.removeEventListener("scroll", later);
       for (const event of byHand) view.removeEventListener(event, release);
     };
-  }, []);
+  }, [text]);
 
   const goTo = useCallback((index: number) => {
     const section = scroller.current?.querySelectorAll<HTMLElement>("[data-notes-section]")[index];

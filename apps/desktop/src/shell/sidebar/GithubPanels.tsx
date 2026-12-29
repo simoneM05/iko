@@ -29,14 +29,13 @@ const STATE_TONE: Partial<Record<GithubPullState, string>> = {
 export function GithubPanels({ onOpened }: { onOpened?: () => void }) {
   const { t } = useTranslation();
   const { sidebarPulls, sidebarIssues } = useUiPrefs();
-  const { data, read, forget } = useMine();
-  const login = useGhLogin((enabled) => {
-    if (!enabled) forget();
+  const { data, read } = useMine();
+  const leftOpen = sidebarPulls || sidebarIssues;
+  const login = useGhLogin(() => {
     // Without the login the read says so, asking GitHub nothing.
-    void read();
+    if (leftOpen) void read();
   });
 
-  const leftOpen = sidebarPulls || sidebarIssues;
   useEffect(() => {
     const { data: known, error } = useMine.getState();
     if (leftOpen && !known && !error) void read();

@@ -1,3 +1,4 @@
+import { ipc } from "@thock/ipc";
 import { create } from "zustand";
 
 /** What the user said of a site an agent wants to read or use; "asked": nothing yet. */
@@ -51,6 +52,10 @@ const put = (all: Answers, project: string, origin: string, consent: ReadConsent
   [project]: { ...all[project], [origin]: consent },
 });
 
+/** What an agent is doing in a page ends now; the store refuses the rest. */
+const stopNow = () => void ipc.stopSiteAct();
+const usesAny = (all: Answers) => Object.values(all).some((sites) => Object.values(sites).includes("allowed"));
+
 export const useReaders = create<ReadersStore>((set, get) => ({
   byProject: {},
   uses: {},
@@ -67,24 +72,37 @@ export const useReaders = create<ReadersStore>((set, get) => ({
     if (!said) set((s) => ({ uses: put(s.uses, project, origin, "asked") }));
     return said ?? "asked";
   },
-  answer: (project, origin, allowed) =>
+  answer: (project, origin, allowed) => {
+    if (!allowed && useConsentOf(get(), project, origin) === "allowed") stopNow();
     set((s) => ({
       byProject: put(s.byProject, project, origin, allowed ? "allowed" : "denied"),
       // Reading it again one day must not bring the using back by itself.
       ...(!allowed && useConsentOf(s, project, origin) && { uses: put(s.uses, project, origin, "denied") }),
-    })),
+    }));
+  },
   // Every action tells what changed on the page: using is reading too.
-  answerUse: (project, origin, allowed) =>
+  answerUse: (project, origin, allowed) => {
+    if (!allowed && useConsentOf(get(), project, origin) === "allowed") stopNow();
     set((s) => ({
       uses: put(s.uses, project, origin, allowed ? "allowed" : "denied"),
       ...(allowed && { byProject: put(s.byProject, project, origin, "allowed") }),
-    })),
+    }));
+  },
   act: (project, site, action) => set((s) => ({ acting: { ...s.acting, [project]: { site, action, at: Date.now() } } })),
   rest: (project) => set((s) => ({ acting: { ...s.acting, [project]: undefined } })),
-  stop: (project) => set((s) => ({ stopped: { ...s.stopped, [project]: true }, acting: {} })),
+  stop: (project) => {
+    stopNow();
+    set((s) => ({ stopped: { ...s.stopped, [project]: true }, acting: {} }));
+  },
   goOn: (project) => set((s) => ({ stopped: { ...s.stopped, [project]: undefined } })),
-  forget: () => set({ byProject: {}, uses: {}, acting: {}, stopped: {} }),
-  forgetUses: () => set({ uses: {}, acting: {}, stopped: {} }),
+  forget: () => {
+    get().forgetUses();
+    set({ byProject: {} });
+  },
+  forgetUses: () => {
+    if (usesAny(get().uses)) stopNow();
+    set({ uses: {}, acting: {}, stopped: {} });
+  },
 }));
 
 /** The view that draws each tab (site_view.rs), by the number of the tab: the

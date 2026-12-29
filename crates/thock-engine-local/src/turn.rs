@@ -414,6 +414,9 @@ impl Turn<'_> {
             }
             name if crate::app::has(name) && self.app.is_some() => {
                 let workspace = self.app.clone().unwrap_or_default();
+                if let Err(error) = crate::app::check(name, &args) {
+                    return Ok(Err(error));
+                }
                 if let Some(input) = crate::app::question(self.config.italian, name, &args) {
                     if !self.allowed(call, input).await? {
                         return Ok(Err("The user said no: it was not done. Do not try again.".into()));
@@ -869,8 +872,13 @@ mod tests {
         assert!(bench.events.of("error")[0].to_string().contains("broken template"));
     }
 
-    /// Stands in for the running app: answers each call with the name of its tool.
-    async fn fake_app() -> Arc<Mutex<Vec<Value>>> {
+    /// All tests find the app through one file: one fake app at a time.
+    static ONE_APP: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+    /// Stands in for the running app: answers each call with the name of its
+    /// tool. Keep the guard for as long as the test runs.
+    async fn fake_app() -> (tokio::sync::MutexGuard<'static, ()>, Arc<Mutex<Vec<Value>>>) {
+        let alone = ONE_APP.lock().await;
         test_home();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let link = thock_engine_api::app_link::link_path();
@@ -890,12 +898,12 @@ mod tests {
                 socket.write_all(format!("{answer}\n").as_bytes()).await.unwrap();
             }
         });
-        calls
+        (alone, calls)
     }
 
     #[tokio::test]
     async fn the_tools_for_the_window_reach_the_app_and_what_goes_out_is_asked_first() {
-        let app = fake_app().await;
+        let (_alone, app) = fake_app().await;
         let steps = [
             ("open_page", json!({ "url": "https://example.com/a" }), true),
             ("message_chat", json!({ "chat": "c-1", "message": "Il file è pronto" }), true),
@@ -939,6 +947,28 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Else the user would say yes to an empty question, and something else leave.
+    #[tokio::test]
+    async fn what_goes_out_is_text_or_it_is_not_even_asked() {
+        let (_alone, app) = fake_app().await;
+        for (tool, arguments, missing) in [
+            ("open_page", json!({ "url": ["https://example.com/a"] }), "url"),
+            ("open_page", json!({}), "url"),
+            ("message_chat", json!({ "chat": "c-1", "message": { "text": "ciao" } }), "message"),
+            ("message_chat", json!({ "chat": "c-1", "message": " " }), "message"),
+            ("message_chat", json!({ "chat": 7, "message": "ciao" }), "chat"),
+        ] {
+            let bench = Bench::new(vec![Reply::Send(vec![calls(tool, arguments)]), Reply::Send(vec![says("ok")])]).await;
+            let mut request = request(&bench.dir.join("work"), "Fallo", None);
+            request.app_server = Some(Default::default());
+            let task = bench.start_request(request);
+            tokio::time::timeout(std::time::Duration::from_secs(5), bench.finish(task)).await.expect("nothing is asked");
+            let told = bench.requests.lock().unwrap()[1]["messages"][3]["content"].to_string();
+            assert!(told.contains(missing) && told.contains("text"), "{told}");
+        }
+        assert!(app.lock().unwrap().is_empty());
     }
 
     #[tokio::test]

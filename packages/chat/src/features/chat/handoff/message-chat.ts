@@ -18,11 +18,11 @@ const WHY_QUEUED = {
   plan: "that chat has a plan the user has to look at first",
   slot: "as many agents as the user allows are working: it leaves when one ends",
   spend: "that chat reached the spending limit the user set: only they can send it",
-  slow: "Iko is still starting that chat",
+  slow: "Iko is still looking whether that chat may start",
 } as const;
 
 export type QueuedWhy = keyof typeof WHY_QUEUED;
-export type Delivery = { state: "delivered" } | { state: "queued"; why: QueuedWhy } | { state: "failed"; error: string };
+export type Delivery = { state: "delivered" } | { state: "queued"; why: QueuedWhy } | { state: "starting" } | { state: "failed"; error: string };
 
 export async function messageChat(handle: string, message: string): Promise<string> {
   const text = message.trim();
@@ -64,5 +64,8 @@ export async function messageChat(handle: string, message: string): Promise<stri
     return `Queued, not read yet: ${WHY_QUEUED[done.why]}. Do not send it again. It waits as long as Iko stays open.`;
   }
   stopCountsAgain(handle);
+  if (done.state === "starting") {
+    return "Not known yet: Iko is starting that chat with the message, and it is taking long. Do not send it again. If the chat cannot start, the reason is shown there: tell the user to look at it.";
+  }
   return "Delivered: that chat is working on it now. Its answer stays there, for the user: it does not come back to you by itself, so do not wait for it.";
 }

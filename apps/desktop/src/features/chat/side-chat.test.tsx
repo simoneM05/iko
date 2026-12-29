@@ -123,6 +123,37 @@ describe("/btw", () => {
     expect(useChatStore.getState().actionError).toBeNull();
   });
 
+  it("when the copy fails and the project's new chat is starting, touches neither and gives back what was written", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    fork.mockImplementation(async () => {
+      useChatStore.setState((s) => ({
+        bySession: { ...s.bySession, "new:claude:/repo": { ...EMPTY_SESSION, messages: [row(1, "user", "mine")] } },
+        streamingByKey: { "new:claude:/repo": true },
+      }));
+      throw new Error("no end marker");
+    });
+    await type("claude", "/btw why icons?");
+    expect(send).not.toHaveBeenCalled();
+    expect(isSingleUse("new:claude:/repo")).toBe(false);
+    expect(useChatStore.getState().bySession["claude/a"].error).toBe(i18n.t("chat.btw.starting"));
+    expect(useChatStore.getState().drafts["claude/a"]).toBe("/btw why icons?");
+    expect(listPanes(useSplitStore.getState().root)).toHaveLength(1);
+  });
+
+  it("does not take the cursor from where the user went meanwhile", async () => {
+    const field = container.appendChild(document.createElement("textarea"));
+    const other = document.body.appendChild(document.createElement("textarea"));
+    fork.mockImplementation(async () => {
+      other.focus();
+      return { sourceEngine: "claude", targetSessionId: "copy", workspacePath: "/repo" } as never;
+    });
+    field.focus();
+    await type("claude", "/btw why icons?");
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(document.activeElement).toBe(other);
+    other.remove();
+  });
+
   it("alone opens the chat and sends nothing", async () => {
     await type("pi", "/btw");
     expect(send).not.toHaveBeenCalled();

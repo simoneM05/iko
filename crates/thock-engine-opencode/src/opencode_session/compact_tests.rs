@@ -63,6 +63,7 @@ async fn serve(script: Script) -> (ServerHandle, Requests, tokio::task::JoinHand
     let task = tokio::spawn(async move {
         let mut stream = None;
         let mut held = Vec::new();
+        let mut tools = "{}";
         loop {
             let (mut socket, _) = listener.accept().await.unwrap();
             let (path, body) = read_request(&mut socket).await;
@@ -85,6 +86,14 @@ async fn serve(script: Script) -> (ServerHandle, Requests, tokio::task::JoinHand
                 } else {
                     respond(&mut socket, script.status, script.body).await;
                 }
+            } else if path.ends_with(" /mcp") {
+                if path.starts_with("POST") {
+                    tools = r#"{"iko-app":{"status":"connected"}}"#;
+                }
+                respond(&mut socket, "200 OK", tools).await;
+            } else if path == "DELETE /as-if-restarted" {
+                tools = "{}";
+                respond(&mut socket, "200 OK", "{}").await;
             } else if path == "GET /global/health" {
                 respond(&mut socket, "200 OK", r#"{"healthy":true,"version":"mock"}"#).await;
             } else if path.ends_with("/message") {
@@ -361,10 +370,14 @@ async fn the_app_tools_are_added_once_for_each_folder() {
         opencode_server::mount_app(&server, directory, &app).await.unwrap();
     }
     opencode_server::mount_app(&v2, "/v2", &app).await.unwrap();
+    // The user's own server started again on the same port: they went with it.
+    server.delete("/as-if-restarted", "/w").await.unwrap();
+    opencode_server::mount_app(&server, "/w", &app).await.unwrap();
     task.abort();
     let requests = requests.lock().unwrap().clone();
+    let requests: Vec<_> = requests.into_iter().filter(|(path, _)| path.starts_with('P')).collect();
     let paths: Vec<_> = requests.iter().map(|(path, _)| path.as_str()).collect();
-    assert_eq!(paths, ["POST /mcp", "POST /mcp", "PUT /api/experimental/mcp/iko-app"]);
+    assert_eq!(paths, ["POST /mcp", "POST /mcp", "PUT /api/experimental/mcp/iko-app", "POST /mcp"]);
     let body: Value = serde_json::from_str(&requests[0].1).unwrap();
     assert_eq!(body["name"], "iko-app");
     assert_eq!(body["config"]["command"].as_array().unwrap()[1..], ["--app-mcp", "--workspace", "/w"]);

@@ -526,7 +526,11 @@ mod platform {
         clicked.then(|| aside(action.mouse_button(), action.modifiers())).flatten()
     }
 
-    fn open_outside(url: &str) {
+    /// `popup`: a window of a page, not a page of the panel.
+    fn open_outside(web: &WebView, popup: bool, url: &str) {
+        if crate::site_act::kept_in(web, popup) {
+            return;
+        }
         if let Err(error) = crate::open_app::browser::open_link(url) {
             eprintln!("[site-view] link not opened in the system browser: {error}");
         }
@@ -561,7 +565,7 @@ mod platform {
         });
         web.connect_decide_policy({
             let app = app.clone();
-            move |_, decision, kind| {
+            move |web, decision, kind| {
                 if kind == PolicyDecisionType::Response {
                     let shown = decision.downcast_ref::<ResponsePolicyDecision>().is_none_or(|response| response.is_mime_type_supported());
                     if !shown {
@@ -578,11 +582,11 @@ mod platform {
                     // Only an address the panel itself could be given.
                     (Target::Here, Some(view)) if url.starts_with("https://") => match asked_aside(&action) {
                         Some(Aside::TabBehind) => new_tab(&app, view, &url, false),
-                        Some(Aside::SystemBrowser) => open_outside(&url),
+                        Some(Aside::SystemBrowser) => open_outside(web, false, &url),
                         None => return false,
                     },
                     (Target::Here, _) => return false,
-                    (Target::SystemBrowser, _) if action.is_user_gesture() => open_outside(&url),
+                    (Target::SystemBrowser, _) if action.is_user_gesture() => open_outside(web, view.is_none(), &url),
                     (Target::SystemBrowser | Target::Refused, _) => {}
                 }
                 decision.ignore();

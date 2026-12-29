@@ -18,13 +18,16 @@ import { usePanelsStore } from "../../shell/pane/use-panels";
 /** No terminal: opening it starts a shell, and only the user does that. */
 const PANELS: Record<string, PaneId> = { browser: "site", artifacts: "artifacts", files: "files", changes: "changes", tasks: "tasks" };
 
+/** What is not text is nothing: a list of one address would read like it. */
+const textOf = (value: unknown) => (typeof value === "string" ? value : "");
+
 export function controlApp(args: Record<string, unknown>): string | PageToRead {
   if (readUiMode() === "classic") throw new Error("Iko's classic interface has no panels to show this in.");
   const workspace = String(args.workspace ?? "");
   const onScreen = workbenchSession().active?.workspacePath === workspace;
   switch (args.tool) {
     case "open_page":
-      return openPage(String(args.url ?? ""), workspace);
+      return openPage(textOf(args.url), workspace);
     case "status":
       return status(workspace, onScreen);
     case "read_page":
@@ -52,7 +55,7 @@ export function controlApp(args: Record<string, unknown>): string | PageToRead {
       return `Reloading ${withoutQuery(tab.url)}.`;
     }
     case "open_file":
-      return openFile(String(args.path ?? ""), args.line, workspace);
+      return openFile(textOf(args.path), args.line, workspace);
     case "show_panel": {
       const panel = String(args.panel);
       if (!Object.hasOwn(PANELS, panel)) throw new Error(`panel must be one of: ${Object.keys(PANELS).join(", ")}`);

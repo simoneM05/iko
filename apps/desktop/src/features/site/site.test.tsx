@@ -405,6 +405,26 @@ describe("the Browser panel", () => {
       expect(button(/agents can read claude\.ai/i)).toBeDefined();
     });
 
+    it("a yes taken back stops what is being done", async () => {
+      const stopped = vi.spyOn(ipc, "stopSiteAct").mockResolvedValue();
+      stopped.mockClear();
+      const site = "https://claude.ai";
+      const readers = () => useReaders.getState();
+      const back = [() => readers().answerUse("/ws", site, false), () => readers().answer("/ws", site, false), () => readers().forget(), () => readers().forgetUses()];
+      for (const [at, takeBack] of back.entries()) {
+        useReaders.setState({ byProject: {}, uses: {}, acting: {}, stopped: {} });
+        readers().answerUse("/ws", site, true);
+        expect(stopped).toHaveBeenCalledTimes(at);
+        takeBack();
+        expect(stopped).toHaveBeenCalledTimes(at + 1);
+      }
+      // A no to a question stops nothing: nothing was allowed.
+      readers().askUse("/ws", site);
+      readers().answerUse("/ws", site, false);
+      readers().forget();
+      expect(stopped).toHaveBeenCalledTimes(back.length);
+    });
+
     it("shows what an agent does in the page, with a way to stop it", async () => {
       const stopped = vi.spyOn(ipc, "stopSiteAct").mockResolvedValue();
       useReaders.setState({ byProject: {}, uses: {}, acting: {}, stopped: {} });

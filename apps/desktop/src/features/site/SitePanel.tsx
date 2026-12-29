@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/react/shallow";
 import { useChatStore } from "@thock/chat/features/chat/store";
-import { ipc, type SiteViewState } from "@thock/ipc";
+import type { SiteViewState } from "@thock/ipc";
 import { openExternal } from "@thock/ipc/platform";
 import { GlassPanel, PanelTools, type GlassPanelContent } from "@thock/ui/kit/glass-panel";
 import { Button, Icon, IconButton, kx } from "@thock/ui/kit/primitives";
@@ -339,9 +339,7 @@ function AgentAtWork({ project, onEnd }: { project: string; onEnd: () => void })
                 goOn(project);
                 onEnd();
               } else {
-                // The next ones are refused by the store, this one by the page's engine.
                 stop(project);
-                void ipc.stopSiteAct();
               }
             }}
           >

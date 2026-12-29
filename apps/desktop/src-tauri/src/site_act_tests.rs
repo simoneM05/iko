@@ -3,13 +3,13 @@
 //! use: under a headless compositor, with `--ignored on_a_page`.
 //! `IKO_TEST_CODEMIRROR`: a script that puts a CodeMirror 6 with `mk(element)`.
 
-use super::platform::{came_back, Hand};
+use super::platform::{came_back, kept_in, Hand};
 use super::{Action, STOPS};
 use gtk::{glib, prelude::*};
 use javascriptcore::ValueExt;
 use serde_json::{json, Value};
 use std::time::Duration;
-use webkit2gtk::{WebView, WebViewExt};
+use webkit2gtk::{NavigationPolicyDecision, NavigationPolicyDecisionExt, PolicyDecisionExt, URIRequestExt, WebView, WebViewExt};
 
 const APP: &str = "<!doctype html><textarea id=c></textarea><script>window.keys=[];addEventListener('keydown',e=>keys.push(e.key),true);c.focus()</script>";
 const PAGE: &str = r#"<!doctype html><title>Test</title><style>*{font:14px sans-serif}</style><body>
@@ -21,6 +21,9 @@ const PAGE: &str = r#"<!doctype html><title>Test</title><style>*{font:14px sans-
 <p id=out>Out:</p>
 <iframe id=same srcdoc="<button onclick=&quot;parent.out.textContent += ' framed'&quot;>Inside</button>" style="height:60px"></iframe>
 <div style="position:relative;height:40px"><button>Under</button><div style="position:absolute;inset:0;background:#eee">Over</div></div>
+<div id=around onclick="out.textContent += ' around'" style="cursor:pointer;width:300px">Pay<iframe id=other sandbox tabindex=0 title=Foreign srcdoc="<body style='background:#cde'>" style="display:block;width:300px;height:60px"></iframe></div>
+<a href="mailto:ada@page.test">Mail us</a>
+<div id=fields></div><div id=host></div>
 <div style="height:3000px"></div><button onclick="out.textContent += ' far'">Far</button>
 <script>
 window.got = [];
@@ -31,6 +34,15 @@ addEventListener('keydown', (e) => { if (e.key === 'F5') { e.preventDefault(); o
 async fn run(web: &WebView, script: &str) -> String {
     web.evaluate_javascript_future(script, None, None).await.unwrap().to_str().to_string()
 }
+
+/// "Mine": for the user to write. "Free": for anybody, though it sounds alike.
+const FIELDS: &str = r#"fields.innerHTML = `
+<select aria-label="Mine month" autocomplete=cc-exp-month><option>1</select> <input type=month aria-label="Mine expiry" autocomplete=cc-exp>
+<input title="Mine verification code"> <span id=by>Mine login code</span><input aria-labelledby=by>`
++ ['ccnum', 'cardNo', 'cardNumber', 'authCode', 'sms_code', 'totp', '2fa', 'user-pin', 'csc'].map((name) => `<input aria-label="Mine ${name}">`).join('')
++ ['6-digit code', 'codice a 6 cifre', 'codice di verifica', 'codice di sicurezza', 'código de verificación', 'numero della carta', 'scadenza carta', 'mot de passe', 'contraseña', 'Kennwort'].map((name) => `<input placeholder="Mine ${name}">`).join('')
++ ['postal code', 'country code', 'discount code', 'author code', 'scadenza', 'codice fiscale', 'card holder', 'spinning', 'account number', 'shipping'].map((name) => `<input aria-label="Free ${name}">`).join('')
++ '<select aria-label="Free credit card or transfer"><option>1</select><input type=checkbox aria-label="Free show password">'; 1"#;
 
 struct Trial {
     page: WebView,
@@ -46,6 +58,14 @@ impl Trial {
         let listed = self.act(json!({ "action": "elements", "find": words })).await.unwrap();
         let line = listed.lines().find(|line| line.contains("] ") && line.contains(words)).unwrap_or_else(|| panic!("no {words} in {listed}"));
         line[1..line.find(']').unwrap()].to_string()
+    }
+
+    /// How many fields of FIELDS are the user's, and how many are not.
+    async fn count(&self) -> (usize, usize) {
+        let counted = self.see("[fields.querySelectorAll('input, select').length, (fields.innerHTML.match(/Free /g)).length].join()").await;
+        let (all, free) = counted.split_once(',').unwrap();
+        let (all, free): (usize, usize) = (all.parse().unwrap(), free.parse().unwrap());
+        (all - free, free)
     }
 
     async fn see(&self, script: &str) -> String {
@@ -67,6 +87,19 @@ fn on_a_page() {
     window.connect_key_press_event(|_, event| if came_back(event) { glib::Propagation::Stop } else { glib::Propagation::Proceed });
     window.connect_key_release_event(|_, event| if came_back(event) { glib::Propagation::Stop } else { glib::Propagation::Proceed });
     window.show_all();
+    // What Iko's own handler asks (site_view.rs, `guard`).
+    let asked = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let noted = asked.clone();
+    page.connect_decide_policy(move |web, decision, _| {
+        let Some(action) = decision.downcast_ref::<NavigationPolicyDecision>().and_then(|asked| asked.navigation_action()) else { return false };
+        let url = action.request().and_then(|request| request.uri()).unwrap_or_default().to_string();
+        if !url.starts_with("mailto:") {
+            return false;
+        }
+        noted.borrow_mut().push((url, action.is_user_gesture(), kept_in(web, false)));
+        decision.ignore();
+        true
+    });
     app.load_html(APP, Some("https://app.test/"));
     page.load_html(PAGE, Some("https://page.test/"));
     glib::MainContext::default().block_on(async move {
@@ -125,6 +158,45 @@ fn on_a_page() {
         trial.see("pass.type = 'text'").await;
         assert!(trial.act(json!({ "action": "type", "ref": trial.find("Password").await, "text": "x" })).await.is_err());
 
+        // So is one the page changes later, in a component or in a frame of its own.
+        trial.see("host.attachShadow({ mode: 'open' }).innerHTML = '<button>In a component</button>'").await;
+        trial.act(json!({ "action": "elements" })).await.unwrap();
+        trial.see("host.shadowRoot.innerHTML = '<input id=deep type=password aria-label=Deep>'; same.contentDocument.body.insertAdjacentHTML('beforeend', '<input id=framed type=password aria-label=Framed>')").await;
+        trial.see("host.shadowRoot.getElementById('deep').type = same.contentDocument.getElementById('framed').type = 'text'").await;
+        for words in ["Deep", "Framed"] {
+            let refused = trial.act(json!({ "action": "type", "ref": trial.find(words).await, "text": "x" })).await;
+            assert!(refused.as_ref().is_err_and(|said| said.contains("for the user to write")), "{words}: {refused:?}");
+        }
+        // Fields known by their words, whatever draws them.
+        trial.see(FIELDS).await;
+        let all = trial.act(json!({ "action": "elements" })).await.unwrap();
+        for line in all.lines() {
+            let theirs = line.contains("the user writes this one");
+            assert!(!(line.contains("Mine ") && !theirs) && !(line.contains("Free ") && theirs), "{line}");
+        }
+        assert_eq!((all.matches("Mine ").count(), all.matches("Free ").count()), trial.count().await);
+        trial.see("fields.innerHTML = ''").await;
+
+        // A part of another site is not to click, whatever is around it.
+        let around = trial.find("Pay").await;
+        trial.act(json!({ "action": "click", "ref": around })).await.unwrap_err();
+        trial.see("other.style.width = '60px'").await;
+        trial.act(json!({ "action": "click", "ref": around })).await.unwrap();
+        assert!(trial.see("out.textContent").await.contains("around"));
+        trial.see("other.style.width = '300px'").await;
+        let refused = trial.act(json!({ "action": "click", "ref": around })).await.unwrap_err();
+        assert!(refused.contains("another site") && !refused.contains("covered"), "{refused}");
+        assert!(!trial.act(json!({ "action": "elements" })).await.unwrap().contains("Foreign"));
+        trial.see("other.focus()").await;
+        assert!(trial.act(json!({ "action": "press", "key": "Enter" })).await.unwrap_err().contains("another site"));
+        trial.see("around.remove(); 1").await;
+
+        // A link that would open another program is left to the user.
+        let said = trial.act(json!({ "action": "click", "ref": trial.find("Mail us").await })).await.unwrap();
+        assert_eq!(asked.take(), [("mailto:ada@page.test".to_string(), true, true)], "address, gesture, kept");
+        assert!(said.contains("was not opened"), "{said}");
+        assert!(!trial.act(json!({ "action": "click", "ref": go })).await.unwrap().contains("was not opened"));
+
         // Keys, and what replaces the clipboard of the user.
         trial.see("got.length = 0").await;
         let said = trial.act(json!({ "action": "press", "ref": name, "key": "F5" })).await.unwrap();
@@ -170,6 +242,15 @@ fn on_a_page() {
         }
         assert!(app.has_focus(), "the page took the focus of the window");
         assert_eq!(run(&app, "JSON.stringify([keys, c.value, document.activeElement.id])").await, r#"[[],"","c"]"#);
+
+        // Off the screen in the middle of an action, it goes no further.
+        let hide = async {
+            glib::timeout_future(Duration::from_millis(300)).await;
+            trial.page.hide();
+        };
+        let (waited, ()) = tokio::join!(trial.act(json!({ "action": "wait", "seconds": 1 })), hide);
+        assert!(waited.unwrap_err().contains("on screen"));
+        trial.page.show();
 
         // Stopped, or on another site, nothing more happens.
         let before = trial.see("out.textContent").await;

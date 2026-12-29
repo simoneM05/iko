@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { create } from "zustand";
 import KeyRound from "@thock/ui/icons/key-round";
 import X from "@thock/ui/icons/x";
 import { ipc, type GhLogin } from "@thock/ipc/ipc";
@@ -15,28 +16,46 @@ import {
   DropdownMenuTrigger,
 } from "@thock/ui/shadcn/dropdown-menu";
 import { cn } from "@thock/ui/shadcn/utils";
+import { useMine } from "../../sidebar/mine";
 import { recall, remember } from "./prefs";
+
+/** One for the whole window: allowed or taken away in one place, it is so in all. */
+const useGh = create<{
+  /** undefined until known, and always on the web client (no route). */
+  gh: GhLogin | undefined;
+  /** Goes up each time the user changes it. */
+  changes: number;
+}>(() => ({ gh: undefined, changes: 0 }));
 
 /**
  * The gh login of the Tracker and of the sidebar's panels: whether it is allowed, and the confirmation
  * that names the command and the only host before it is. Reading the state
  * checks Thock's own consent file and whether `gh` is installed, nothing else.
+ * `onChanged` runs wherever it was changed.
  */
 export function useGhLogin(onChanged: (enabled: boolean) => void) {
-  /** undefined until known, and always on the web client (no route). */
-  const [gh, setGh] = useState<GhLogin | undefined>(undefined);
+  const gh = useGh((s) => s.gh);
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    ipc.ghLoginGet().then(setGh).catch(() => setGh(undefined));
+    ipc.ghLoginGet().then((now) => useGh.setState({ gh: now })).catch(() => useGh.setState({ gh: undefined }));
   }, []);
+  const changed = useRef(onChanged);
+  useEffect(() => {
+    changed.current = onChanged;
+  });
+  useEffect(() => useGh.subscribe((now, before) => {
+    if (now.changes !== before.changes) changed.current(now.gh?.enabled === true);
+  }), []);
   const set = async (enabled: boolean) => {
     setAsking(false);
     setError(null);
     try {
       await ipc.ghLoginSet(enabled);
-      setGh(await ipc.ghLoginGet());
-      onChanged(enabled);
+      const now = await ipc.ghLoginGet();
+      // What was read with it, or the reason it could not be, is of before.
+      useMine.getState().forget();
+      useGh.setState((s) => ({ gh: now, changes: s.changes + 1 }));
     } catch (e) {
       setError(String(e));
     }

@@ -218,6 +218,12 @@ function mergeFirstPage(history: Message[], live: Message[], priorCount: number)
   return appendAfterHistory(history.slice(0, -overlap), merged);
 }
 
+/** Whether the transcript has the last thing seen live. */
+function hasLastRow(history: Message[], live: Message[]): boolean {
+  const last = live.findLast((row) => row.role === "user" || row.role === "assistant" || row.role === "tool");
+  return !last || history.some((saved) => matchesTranscriptRow(saved, last));
+}
+
 type StatusRefreshTask = {
   retriesScheduled: number;
   /** Retry attempts since the last `done` / `error` / tab revisit; unlike
@@ -532,6 +538,7 @@ export function createSessionActions(
   | "refreshSessions"
   | "refreshEngines"
   | "selectSession"
+  | "readMissedPast"
   | "refreshSubagentStatus"
   | "cancelSubagentStatusRefresh"
   | "reloadSession"
@@ -577,6 +584,80 @@ export function createSessionActions(
 
   const ownsRead = (key: string, id: number) =>
     get().bySession[key]?.historyReadId === id && !get().archivedSessionKeys[key];
+
+  /** The first page of a chat whose past is not here. */
+  async function readPast(engine: string, sessionId: string, key: string, keepError = false) {
+    const existing = get().bySession[key];
+    // A follow-up can resume after its original transcript was evicted.
+    // Defer the missing page until the next idle selection, so a disk
+    // snapshot cannot overwrite live chunks.
+    if (existing?.loading || (existing?.historyEvicted && existing.streaming)) return;
+    if (existing && !existing.historyEvicted && existing.messages.length > 0) {
+      void refreshSubagentStatus(key);
+      return;
+    }
+    const reopened = get().pendingPlanReviewsByKey[key]?.find((review) => review.status === "deferred");
+    const readId = ++historyReloadId;
+    patchSession(set, key, {
+      loading: true,
+      ...(!keepError && { error: null }),
+      historyReadId: readId,
+      ...(reopened && { planReviewResume: `${reopened.planId}:${reopened.revision}` }),
+    });
+    // Fetch the plan review history in parallel: on failure silently degrade to no past plans, never block session loading.
+    const plansPromise = ipc
+      .listPlanReviews(engine, sessionId)
+      .catch(() => null);
+    try {
+      const page = await loadHistoryPage(engine, sessionId, 100);
+      if (!ownsRead(key, readId)) return;
+      markTranscriptRows(page.messages);
+      markTranscriptRows(page.subagentHistory);
+      const current = get().bySession[key];
+      const pending = drainPending(key);
+      const liveMessages = pending
+        ? applyStreamParts(current.messages, pending.parts, pending.model, pending.effort)
+        : current.messages;
+      patchSession(set, key, {
+        messages: mergeFirstPage(page.messages, liveMessages, hasLastRow(page.messages, existing?.messages ?? []) ? existing?.messages.length ?? 0 : 0),
+        historyEvicted: false,
+        subagentHistory: page.subagentHistory,
+        nextBefore: page.nextBefore,
+        loading: false,
+        // A late snapshot must not replace a newer live error or usage report.
+        usage: current.usage !== (existing?.usage ?? null)
+          ? current.usage
+          : [...page.messages].reverse().find((m) => m.usage)?.usage ?? page.latestUsage ?? null,
+      });
+      armStatusRetry(key);
+      // Merge plan cards after the history page is applied (deduped by planId+revision; whether an active wait point
+      // can resume is guaranteed by backend state, the frontend only renders by record.status).
+      const plans = await plansPromise;
+      if (!ownsRead(key, readId)) return;
+      set((s) => {
+        const cur = s.bySession[key];
+        if (!cur) return {};
+        const reviews = [...(plans ?? []), ...(s.pendingPlanReviewsByKey[key] ?? [])];
+        if (!reviews.length) return {};
+        // History must not insert a settled card between two deltas of a
+        // growing Markdown row. Both thinking and assistant can be live.
+        let end = cur.messages.length;
+        while (end && cur.messages[end - 1].live) end--;
+        const settled = end === cur.messages.length ? cur.messages : cur.messages.slice(0, end);
+        const merged = mergePlanReviewHistory(settled, reviews);
+        if (!merged) return {};
+        const messages = appendAfterHistory(merged, cur.messages.slice(end));
+        return {
+          bySession: { ...s.bySession, [key]: { ...cur, messages } },
+          pendingPlanReviewsByKey: updatePendingPlanReviews(s.pendingPlanReviewsByKey, key, planReviewsIn(messages), cur.planReviewResume),
+        };
+      });
+    } catch (error) {
+      if (ownsRead(key, readId)) {
+        patchSession(set, key, { loading: false, error: get().bySession[key].error ?? String(error) });
+      }
+    }
+  }
 
   const statusRefreshes = new Map<string, StatusRefreshTask>();
 
@@ -1198,76 +1279,12 @@ export function createSessionActions(
           ...(bySession !== s.bySession ? { bySession } : {}),
         };
       });
-      const existing = get().bySession[key];
-      // A follow-up can resume after its original transcript was evicted.
-      // Defer the missing page until the next idle selection, so a disk
-      // snapshot cannot overwrite live chunks.
-      if (existing?.loading || (existing?.historyEvicted && existing.streaming)) return;
-      if (existing && !existing.historyEvicted && existing.messages.length > 0) {
-        void refreshSubagentStatus(key);
-        return;
-      }
-      const reopened = get().pendingPlanReviewsByKey[key]?.find((review) => review.status === "deferred");
-      const readId = ++historyReloadId;
-      patchSession(set, key, {
-        loading: true,
-        error: null,
-        historyReadId: readId,
-        ...(reopened && { planReviewResume: `${reopened.planId}:${reopened.revision}` }),
-      });
-      // Fetch the plan review history in parallel: on failure silently degrade to no past plans, never block session loading.
-      const plansPromise = ipc
-        .listPlanReviews(engine, sessionId)
-        .catch(() => null);
-      try {
-        const page = await loadHistoryPage(engine, sessionId, 100);
-        if (!ownsRead(key, readId)) return;
-        markTranscriptRows(page.messages);
-        markTranscriptRows(page.subagentHistory);
-        const current = get().bySession[key];
-        const pending = drainPending(key);
-        const liveMessages = pending
-          ? applyStreamParts(current.messages, pending.parts, pending.model, pending.effort)
-          : current.messages;
-        patchSession(set, key, {
-          messages: mergeFirstPage(page.messages, liveMessages, existing?.messages.length ?? 0),
-          historyEvicted: false,
-          subagentHistory: page.subagentHistory,
-          nextBefore: page.nextBefore,
-          loading: false,
-          // A late snapshot must not replace a newer live error or usage report.
-          usage: current.usage !== (existing?.usage ?? null)
-            ? current.usage
-            : [...page.messages].reverse().find((m) => m.usage)?.usage ?? page.latestUsage ?? null,
-        });
-        armStatusRetry(key);
-        // Merge plan cards after the history page is applied (deduped by planId+revision; whether an active wait point
-        // can resume is guaranteed by backend state, the frontend only renders by record.status).
-        const plans = await plansPromise;
-        if (!ownsRead(key, readId)) return;
-        set((s) => {
-          const cur = s.bySession[key];
-          if (!cur) return {};
-          const reviews = [...(plans ?? []), ...(s.pendingPlanReviewsByKey[key] ?? [])];
-          if (!reviews.length) return {};
-          // History must not insert a settled card between two deltas of a
-          // growing Markdown row. Both thinking and assistant can be live.
-          let end = cur.messages.length;
-          while (end && cur.messages[end - 1].live) end--;
-          const settled = end === cur.messages.length ? cur.messages : cur.messages.slice(0, end);
-          const merged = mergePlanReviewHistory(settled, reviews);
-          if (!merged) return {};
-          const messages = appendAfterHistory(merged, cur.messages.slice(end));
-          return {
-            bySession: { ...s.bySession, [key]: { ...cur, messages } },
-            pendingPlanReviewsByKey: updatePendingPlanReviews(s.pendingPlanReviewsByKey, key, planReviewsIn(messages), cur.planReviewResume),
-          };
-        });
-      } catch (error) {
-        if (ownsRead(key, readId)) {
-          patchSession(set, key, { loading: false, error: get().bySession[key].error ?? String(error) });
-        }
-      }
+      await readPast(engine, sessionId, key);
+    },
+
+    readMissedPast: async (engine, sessionId, workspacePath) => {
+      const key = sessionKey(engine, sessionId, workspacePath);
+      if (get().bySession[key]?.historyEvicted) await readPast(engine, sessionId, key, true);
     },
 
     reloadSession: async (session) => {

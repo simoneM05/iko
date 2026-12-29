@@ -31,6 +31,8 @@ export interface QueuedMessage {
   /** The agent of another chat wrote it: how many agents are between it and
    *  the user (`chat-grants.ts`). */
   hop?: number;
+  /** Iko queued it by itself (going on after a usage limit): not the user writing. */
+  auto?: boolean;
 }
 
 /** One step of queue reorder, as on screen: the first to leave is on top, so

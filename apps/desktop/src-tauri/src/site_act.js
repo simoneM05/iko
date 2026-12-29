@@ -35,15 +35,23 @@
         return null;
       }
     };
+    /** A part of another site: nothing says what a click or a key does in it. */
+    const isForeign = (element) => ["iframe", "frame", "object", "embed"].includes(element.localName) && !inside(element);
+    const OTHERS = "is part of another site, inside this page: only the user can use that.";
     /** What is drawn inside an element: components and frames of the site too. */
     const drawnIn = (element) => {
       const page = inside(element);
-      if (page) return page.body ? [page.body] : [];
+      if (page) {
+        watch(page);
+        return page.body ? [page.body] : [];
+      }
       if (element.localName === "slot") {
         const given = element.assignedNodes({ flatten: true });
         if (given.length) return given;
       }
-      return childNodes(shadowRoot(element) ?? element);
+      const root = shadowRoot(element);
+      if (root) watch(root);
+      return childNodes(root ?? element);
     };
     const parentOf = (node) => {
       if (node.assignedSlot) return node.assignedSlot;
@@ -77,22 +85,46 @@
     };
     const isField = (element) => ["input", "textarea", "select"].includes(element.localName) && !BUTTONS.has(typeOf(element));
 
-    const SECRET = /passw|passcode|passphrase|secret|pwd|cvv|cvc|one.?time|security.?code|card.?number|(^|[^a-z])(pin|otp)([^a-z]|$)/i;
+    const SECRET = new RegExp(
+      [
+        "passw|passcode|passphrase|secret|pwd|kennwort|mot de passe|contrase[nñ]a|\\bsenha\\b",
+        "cvv|cvc|\\b(csc|cvn|pin|otp|totp|2fa|mfa)\\b",
+        "one.?time|\\b(security|verification|authentication|auth|access|login|sms|confirmation).?code|\\b\\d+.?digit.?code",
+        "(codice|c[oó]digo|code) ((di|de) )?(verifica|sicurezza|accesso|autenticazione|conferma|v[eé]rification|s[eé]curit|seguridad|seguran)",
+        "codice a \\d+ cifre",
+        "\\bcc.?(num|no\\b)|\\bcard.?(num|no\\b|exp)|\\bnum(ero)?\\W*(della |di )?carta|scadenza\\W*(della )?carta",
+      ].join("|"),
+      "i",
+    );
     const SECRET_FOR = /(^|\s)((current|new)-password|one-time-code|cc-\S+)(\s|$)/i;
     /** Once a password, always one: a page can show what is written in it. */
     const passwords = new WeakSet();
-    new MutationObserver((changes) => {
-      for (const { target, oldValue } of changes) if (oldValue?.toLowerCase() === "password") passwords.add(target);
-    }).observe(document, { subtree: true, attributes: true, attributeFilter: ["type"], attributeOldValue: true });
+    const changes = new MutationObserver((seen) => {
+      for (const { target, oldValue } of seen) if (oldValue?.toLowerCase() === "password") passwords.add(target);
+    });
+    const watched = new WeakSet();
+    /** A component and a frame are each a root of their own: seen once met. */
+    const watch = (root) => {
+      if (watched.has(root)) return;
+      watched.add(root);
+      changes.observe(root, { subtree: true, attributes: true, attributeFilter: ["type"], attributeOldValue: true });
+    };
+    watch(document);
     const isSecret = (element) => {
       if (typeOf(element) === "password") passwords.add(element);
       if (passwords.has(element)) return true;
-      if (!isWritten(element)) return false;
+      // The month of a card can be a list or a date.
+      if (!isWritten(element) && (!isField(element) || CHOICES.has(typeOf(element)))) return false;
       if (SECRET_FOR.test(attribute(element, "autocomplete") ?? "")) return true;
       if ((styleOf(element).webkitTextSecurity ?? "none") !== "none") return true;
-      const words = ["name", "id", "aria-label", "placeholder"].map((name) => attribute(element, name) ?? "");
+      const words = ["name", "id", "aria-label", "placeholder", "title"].map((name) => attribute(element, name) ?? "");
       // "userPin", "user_pin" and "user-pin" are three words the same way.
-      return [...words, ...labelsOf(element)].some((text) => SECRET.test(text.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/_/g, " ")));
+      return [...words, labelledBy(element), ...labelsOf(element)].some((text) => SECRET.test(text.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/_/g, " ")));
+    };
+    const labelledBy = (element) => {
+      const root = element.getRootNode();
+      const by = (attribute(element, "aria-labelledby") ?? "").split(/\s+/).filter(Boolean);
+      return by.map((id) => root.getElementById?.(id)).filter(Boolean).map(textOf).join(" ");
     };
     const labelsOf = (element) => [...(element.labels ?? [])].map((label) => textOf(label));
 
@@ -160,13 +192,10 @@
     };
 
     const nameOf = (element) => {
-      const root = element.getRootNode();
-      const by = (attribute(element, "aria-labelledby") ?? "").split(/\s+/).filter(Boolean);
-      const from = by.map((id) => root.getElementById?.(id)).filter(Boolean).map(textOf).join(" ");
       const written = isField(element) || isEditable(element);
       const image = written ? null : Element.prototype.querySelector.call(element, "img[alt], svg title");
       const said = [
-        from,
+        labelledBy(element),
         attribute(element, "aria-label"),
         labelsOf(element).join(" "),
         BUTTONS.has(typeOf(element)) ? element.value : "",
@@ -221,7 +250,7 @@
     const hasSize = (element) => [...element.getClientRects()].some(({ width, height }) => width > 0 && height > 0);
     const isUsed = (element, style, within) => {
       const type = typeOf(element);
-      if (type === "hidden") return false;
+      if (type === "hidden" || isForeign(element)) return false;
       if (isField(element)) return true;
       if (element.isContentEditable) return !parentOf(element)?.isContentEditable;
       if (within) return element.localName === "button" || (element.localName === "a" && element.href);
@@ -296,7 +325,7 @@
             const [x, y] = [left + rect.left + rect.width * across, top + rect.top + rect.height * down];
             if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) continue;
             const hit = drawnAt(x, y);
-            if (hit && targets.some((each) => isIn(each, hit))) return { x, y };
+            if (hit && !isForeign(hit) && targets.some((each) => isIn(each, hit))) return { x, y };
             over = hit ?? over;
           }
         }
@@ -339,7 +368,7 @@
     };
     const mayWrite = () => {
       const element = focused();
-      if (element && ["iframe", "frame"].includes(element.localName)) refuse("What has the focus is part of another site, inside this page: only the user can write there.");
+      if (element && isForeign(element)) refuse(`What has the focus ${OTHERS}`);
       if (element && isSecret(element)) refuse("That field is for the user to write in: a password, a code or a card. Tell them, and go on when they have done it.");
       return element;
     };
@@ -403,6 +432,7 @@
           show(element);
           spot = spotOf(element);
         }
+        if (spot.over && isForeign(spot.over)) refuse(`What is drawn at ${ref} ${OTHERS}`);
         if (spot.over) refuse(`${ref} is covered by something else (${refOf(spot.over)}): close or scroll that first.`);
         if (spot.over === null) refuse(`${ref} cannot be brought into view.`);
         if (first) ring(element);
@@ -462,7 +492,7 @@
         const element = focused();
         // Enter, Tab and Escape write nothing.
         if (!quiet) mayWrite();
-        else if (element && ["iframe", "frame"].includes(element.localName)) mayWrite();
+        else if (element && isForeign(element)) mayWrite();
         return true;
       },
       /** Whether the page kept the last key for itself. */

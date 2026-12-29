@@ -309,6 +309,11 @@ describe("use_page", () => {
     expect(ask("read_page")).toEqual({ view: 41, origin: site });
   });
 
+  it("takes an address only as text", () => {
+    expect(() => ask("open_page", { url: ["https://example.com/a"] })).toThrow();
+    expect(pages()).not.toContain("https://example.com/a");
+  });
+
   it("does not use a site it may not read", () => {
     ready();
     readers().answer("/w", site, false);

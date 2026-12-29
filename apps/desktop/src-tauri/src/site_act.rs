@@ -257,7 +257,7 @@ fn told(done: &str, origin: &str, before: &Look, after: &Look, mark: &str) -> St
 
 pub use platform::act;
 #[cfg(target_os = "linux")]
-pub use platform::{came_back, reveals_a_secret};
+pub use platform::{came_back, kept_in, reveals_a_secret};
 
 #[cfg(not(target_os = "linux"))]
 mod platform {
@@ -376,6 +376,24 @@ mod platform {
         answer.await.map_err(|_| "The page was closed meanwhile.".to_string())?
     }
 
+    /// How long after a click or a key of the agent what the page does counts
+    /// as done by it.
+    const FOLLOWS: Duration = Duration::from_secs(5);
+
+    /// For a page about to open a link in another program. `true`: an agent did
+    /// it, so it is left to the user. `popup`: a window some page opened.
+    pub fn kept_in(web: &WebView, popup: bool) -> bool {
+        HANDLED.with(|handled| {
+            let handled = handled.borrow();
+            let Some((page, at)) = handled.as_ref() else { return false };
+            let theirs = at.elapsed() < FOLLOWS && (popup || page.upgrade().as_ref() == Some(web));
+            if theirs {
+                KEPT_IN.set(true);
+            }
+            theirs
+        })
+    }
+
     async fn pause(milliseconds: u64) {
         glib::timeout_future(Duration::from_millis(milliseconds)).await;
     }
@@ -393,9 +411,13 @@ mod platform {
             Self { web, origin, still }
         }
 
-        /// Whether to go on: not stopped, and the page still of the site allowed.
+        /// Whether to go on: not stopped, and the page still on screen and of
+        /// the site allowed.
         fn go_on(&self) -> Result<(), String> {
             (self.still)()?;
+            if !self.web.is_mapped() {
+                return Err("The page is not on screen any more, so nothing else was done: the user looks at something else.".into());
+            }
             match origin(&self.web) {
                 Some(now) if now == self.origin => Ok(()),
                 Some(now) => Err(format!("The page went to {now}, another site: the user has to allow that one too before you go on.")),
@@ -441,6 +463,7 @@ mod platform {
             let before: Look = self.ask("look", json!({})).await?;
             let toplevel = self.web.toplevel().and_then(|top| top.downcast::<gtk::Window>().ok());
             let focused = toplevel.as_ref().and_then(|window| window.focused_widget());
+            KEPT_IN.set(false);
             let done = self.perform(action).await;
             // A key such as Tab can take the focus of the window with it: what
             // the user writes must go on where it was.
@@ -449,8 +472,11 @@ mod platform {
                     focused.grab_focus();
                 }
             }
-            let done = done?;
+            let mut done = done?;
             let after = self.settle().await.map_err(|error| format!("{done} {error}"))?;
+            if KEPT_IN.get() {
+                done += " A link that opens another program was not opened: that is for the user.";
+            }
             Ok(told(&done, &self.origin, &before, &after, &mark))
         }
 
@@ -541,7 +567,13 @@ mod platform {
             sent
         }
 
+        /// What the page does from now on is done by the agent.
+        fn touch(&self) {
+            HANDLED.with(|handled| *handled.borrow_mut() = Some((self.web.downgrade(), Instant::now())));
+        }
+
         fn pointer(&self, x: f64, y: f64, double: bool) -> Result<(), String> {
+            self.touch();
             let window = self.web.window().ok_or("The page is not on screen.")?;
             let (_, left, top) = window.origin();
             let device = seat()?.pointer().ok_or("no pointer")?;
@@ -613,6 +645,7 @@ mod platform {
             }
             // Where the focus is now, not where it was asked to go.
             self.ask::<bool>("ready", json!({})).await?;
+            self.touch();
             if text.is_empty() {
                 self.web.execute_editing_command("Delete");
             } else {
@@ -635,6 +668,7 @@ mod platform {
             self.focus()?;
             let meaning = stroke.meaning();
             self.ask::<bool>("ready", json!({ "ref": target, "quiet": meaning == Meaning::Quiet || meaning == Meaning::Reload })).await?;
+            self.touch();
             match meaning {
                 // Never through the clipboard of the user.
                 Meaning::Copy | Meaning::Cut => {
@@ -666,6 +700,7 @@ mod platform {
 
         fn key(&self, stroke: Stroke) -> Result<(), String> {
             self.go_on()?;
+            self.touch();
             let window = self.web.window().ok_or("The page is not on screen.")?;
             let display = self.web.display();
             let device = seat()?.keyboard().ok_or("no keyboard")?;
@@ -730,6 +765,10 @@ mod platform {
         static WORLD_KEPT: UserScript =
             UserScript::for_world("", UserContentInjectedFrames::TopFrame, UserScriptInjectionTime::End, WORLD, &[], &[]);
         static SENT: RefCell<Vec<Sent>> = const { RefCell::new(Vec::new()) };
+        /// The page an agent last clicked or wrote in, and when.
+        static HANDLED: RefCell<Option<(glib::WeakRef<WebView>, Instant)>> = const { RefCell::new(None) };
+        /// Whether a link was not opened since the action began.
+        static KEPT_IN: Cell<bool> = const { Cell::new(false) };
         static LAST: Cell<u32> = const { Cell::new(0) };
     }
 

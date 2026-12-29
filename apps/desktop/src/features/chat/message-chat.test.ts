@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EngineEventPayload } from "@thock/ipc/events";
-import { ipc, type SessionMeta } from "@thock/ipc";
+import { ipc, type PlanReview, type SessionMeta } from "@thock/ipc";
+import { setUiPref } from "@thock/ui/kit/ui-prefs";
+import { useUsageLimitsStore } from "@thock/chat/features/chat/usage-limits";
 import i18n from "@thock/i18n";
 import { attachmentRefs, composePrompt, readPrompt } from "@thock/chat/features/chat/attachment-refs";
 import { questionText } from "@thock/chat/features/chat/components/conversation-text";
@@ -19,6 +21,7 @@ vi.mock("@thock/ipc", async (original) => ({
   ipc: {
     listWorkspaces: vi.fn(async () => []),
     listPendingPlanReviews: vi.fn(async () => []),
+    respondPlanReview: vi.fn(),
     listPlanReviews: vi.fn(async () => []),
     listSessions: vi.fn(async () => []),
     listArchivedSessions: vi.fn(async () => []),
@@ -156,6 +159,73 @@ describe("an agent writes to a chat the user cited", () => {
     expect(await write(to)).toMatch(/^Queued.*plan/);
   });
 
+  it("leaves when the user puts that plan aside, which starts no turn", async () => {
+    const to = await cite(chat("claude", "a"), target("codex", "b", "Beta"));
+    const plan = { planId: "p", revision: 1, status: "awaiting_review", complete: true, content: "Plan" } as never as PlanReview;
+    useChatStore.setState((s) => ({
+      bySession: { ...s.bySession, [B]: { ...EMPTY_SESSION, messages: [{ seq: 1, role: "plan_review", text: "", planReview: plan } as never] } },
+      pendingPlanReviewsByKey: { [B]: [plan] },
+    }));
+    expect(await write(to)).toMatch(/^Queued.*plan/);
+    const before = sent().length;
+    vi.mocked(ipc.respondPlanReview).mockResolvedValueOnce({ outcome: "applied", review: { ...plan, status: "deferred" } } as never);
+    await useChatStore.getState().respondToPlanReview(B, "p", 1, "defer");
+    await vi.waitFor(() => expect(sent()).toHaveLength(before + 1));
+    expect(queueOf(B)).toEqual([]);
+  });
+
+  it("stays behind a plan the user approved: that starts the turn", async () => {
+    const to = await cite(chat("claude", "a"), target("codex", "b", "Beta"));
+    const plan = { planId: "p", revision: 1, status: "awaiting_review", complete: true, content: "Plan" } as never as PlanReview;
+    useChatStore.setState((s) => ({
+      bySession: { ...s.bySession, [B]: { ...EMPTY_SESSION, messages: [{ seq: 1, role: "plan_review", text: "", planReview: plan } as never] } },
+      pendingPlanReviewsByKey: { [B]: [plan] },
+    }));
+    await write(to);
+    const before = sent().length;
+    vi.mocked(ipc.respondPlanReview).mockResolvedValueOnce({ outcome: "applied", review: { ...plan, status: "approved" } } as never);
+    await useChatStore.getState().respondToPlanReview(B, "p", 1, "approve");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(sent()).toHaveLength(before);
+  });
+
+  it("shows the past of a chat opened while the message is being worked on, once that ends", async () => {
+    const row = (seq: number, role: string, text: string) => ({ seq, role, text, ts: null }) as never;
+    const to = await cite(chat("claude", "a"), target("codex", "b", "Beta"));
+    await write(to);
+    await useChatStore.getState().selectSession("codex", "b", "/w");
+    expect(useChatStore.getState().bySession[B].historyEvicted).toBe(true);
+    const prompt = sent().at(-1)!.prompt;
+    const { runId } = sent().at(-1)!;
+    deliver!([{ runId, sessionId: "b", engine: "codex", seq: 2, kind: "message", data: { role: "assistant", text: "done it", seq: 2, ts: null } } as never]);
+    // The last reply is not in the file yet.
+    vi.mocked(ipc.loadSessionPage).mockResolvedValue({
+      messages: [row(1, "user", "first"), row(2, "assistant", "answer"), row(3, "user", prompt)], subagentHistory: [], nextBefore: null,
+    } as never);
+    end("codex", "b");
+    await vi.waitFor(() => expect(useChatStore.getState().bySession[B].historyEvicted).toBe(false));
+    expect(useChatStore.getState().bySession[B].messages.map((m) => m.text)).toEqual(["first", "answer", prompt, "done it"]);
+    vi.mocked(ipc.loadSessionPage).mockResolvedValue({ messages: [], nextBefore: null } as never);
+  });
+
+  it("says it does not know yet when the chat is slow to start", async () => {
+    const to = await cite(chat("claude", "a"), target("codex", "b", "Beta"));
+    let fail = (_: Error) => {};
+    vi.mocked(ipc.sendMessage).mockImplementationOnce(() => new Promise((_, reject) => { fail = reject; }));
+    vi.useFakeTimers();
+    try {
+      const answer = write(to);
+      await vi.advanceTimersByTimeAsync(13_000);
+      expect(await answer).toMatch(/^Not known yet/);
+      expect(await answer).not.toMatch(/Queued|Delivered/);
+    } finally {
+      vi.useRealTimers();
+    }
+    // What happened is told where the message was to go.
+    fail(new Error("codex is gone"));
+    await vi.waitFor(() => expect(useChatStore.getState().bySession[B].error).toMatch(/codex is gone/));
+  });
+
   it("says when it could not be sent", async () => {
     const to = await cite(chat("claude", "a"), target("codex", "b", "Beta"));
     vi.mocked(ipc.sendMessage).mockRejectedValueOnce(new Error("codex is gone"));
@@ -200,6 +270,25 @@ describe("an agent writes to a chat the user cited", () => {
   it("one agent cannot flood a chat", async () => {
     const to = await cite(chat("claude", "a"), target("codex", "b", "Beta"));
     for (let n = 0; n < 5; n++) await write(to, `n ${n}`);
+    await expect(write(to)).rejects.toThrow(/user/);
+  });
+
+  it("going on by itself after a usage limit is not the user writing", async () => {
+    const to = await cite(chat("claude", "a"), target("codex", "b", "Beta"));
+    for (let n = 0; n < 5; n++) await write(to, `n ${n}`);
+    setUiPref("resumeAtLimit", true);
+    const resetsAt = Math.floor(Date.now() / 1000) + 3600;
+    useUsageLimitsStore.setState({
+      byEngine: { claude: { engine: "claude", receivedAt: Date.now(), windows: [{ id: "five_hour", usedPercent: 100, status: "rejected", resetsAt }] } } as never,
+    });
+    const { runId } = sent().find((request) => request.engine === "claude")!;
+    deliver!([{ runId, sessionId: "a", engine: "claude", seq: 9, kind: "error", data: "usage limit" } as never]);
+    const [resume] = queueOf(A);
+    expect(resume?.sendAt).toBeGreaterThan(Date.now());
+    const before = sent().length;
+    await useChatStore.getState().sendQueuedNow(resume.id, A);
+    await vi.waitFor(() => expect(sent()).toHaveLength(before + 1));
+    useUsageLimitsStore.setState({ byEngine: {} });
     await expect(write(to)).rejects.toThrow(/user/);
   });
 
