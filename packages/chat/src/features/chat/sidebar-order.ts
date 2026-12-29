@@ -1,5 +1,6 @@
 import type { SessionMeta, Workspace } from "@thock/ipc";
 import type { AiChatThread } from "../../components/application/ai-chat/sidebar-types";
+import type { ChatOrder } from "./chat-order";
 
 const DAY_MS = 86_400_000;
 
@@ -32,6 +33,40 @@ export function byLastMessage(
   return [...parents].sort(
     (a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || at.get(b.id)! - at.get(a.id)!,
   );
+}
+
+/**
+ * A project's chats in the order the user gave them; without one they stay as
+ * they come, by last message. Pinned ones are always first. A chat the order
+ * does not name goes on top when its last message is newer than the order,
+ * else below: what was put somewhere stays there, and what is new is in sight.
+ */
+export function arrangeChats<T extends { id?: string; pinned?: boolean; updatedAt?: number }>(
+  threads: readonly T[],
+  order: ChatOrder | null | undefined,
+): T[] {
+  if (!order) return [...threads];
+  const place = new Map(order.ids.map((id, index) => [id, index]));
+  const rank = (thread: T) => place.get(thread.id ?? "") ?? ((thread.updatedAt ?? 0) > order.at ? -1 : order.ids.length);
+  return [...threads].sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || rank(a) - rank(b));
+}
+
+/** `all` with `key` moved before `others[index]`, or right after the last of
+ *  `others`: the rows in sight. Those hidden among them keep their place. */
+export function moveAmong(all: readonly string[], key: string, others: readonly string[], index: number): string[] {
+  const next = all.filter((id) => id !== key);
+  const before = others[index];
+  const after = others.at(-1);
+  const at = before !== undefined ? next.indexOf(before) : after !== undefined ? next.indexOf(after) + 1 : -1;
+  if (at < 0 || (before === undefined && at === 0)) return [...all];
+  next.splice(at, 0, key);
+  return next;
+}
+
+/** The part of `all` an order has to name: down to the last chat in sight or
+ *  already placed. Those below keep going by last message. */
+export function toPlace(all: readonly string[], fixed: ReadonlySet<string>): string[] {
+  return all.slice(0, all.findLastIndex((id) => fixed.has(id)) + 1);
 }
 
 /**

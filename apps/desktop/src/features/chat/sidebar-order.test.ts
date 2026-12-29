@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { SessionMeta, Workspace } from "@thock/ipc";
 import type { AiChatThread } from "@thock/chat/components/application/ai-chat/sidebar-types";
-import { byLastMessage, shownThreads } from "@thock/chat/features/chat/sidebar-order";
+import { arrangeChats, byLastMessage, moveAmong, shownThreads, toPlace } from "@thock/chat/features/chat/sidebar-order";
 
 const DAY = 86_400_000;
 const NOW = 1_000 * DAY;
@@ -57,5 +57,27 @@ describe("shownThreads", () => {
       thread("old", 60),
     ];
     expect(shown(threads, 1, 30, (t) => t.id === "open")).toEqual(["a", "pinned", "working", "unread", "draft", "open"]);
+  });
+});
+
+describe("the user's order of the chats", () => {
+  const chat = (id: string, updatedAt: number, pinned = false) => ({ id, updatedAt, pinned });
+  const ids = (list: { id: string }[]) => list.map((c) => c.id);
+
+  it("keeps what was placed, new messages on top, older ones below, pinned first", () => {
+    const list = [chat("p", 1, true), chat("new", 90), chat("a", 80), chat("b", 70), chat("old", 5)];
+    expect(ids(arrangeChats(list, null))).toEqual(["p", "new", "a", "b", "old"]);
+    expect(ids(arrangeChats(list, { ids: ["b", "a"], at: 85 }))).toEqual(["p", "new", "b", "a", "old"]);
+  });
+
+  it("moves a chat among those in sight; the hidden ones stay", () => {
+    expect(moveAmong(["a", "b", "c", "x"], "c", ["a", "b"], 0)).toEqual(["c", "a", "b", "x"]);
+    expect(moveAmong(["a", "b", "c", "x"], "a", ["b", "c"], 2)).toEqual(["b", "c", "a", "x"]);
+    expect(moveAmong(["a", "x", "b"], "a", ["gone"], 0)).toEqual(["a", "x", "b"]);
+  });
+
+  it("names the chats only as far down as needed", () => {
+    expect(toPlace(["a", "b", "x", "y"], new Set(["a", "b"]))).toEqual(["a", "b"]);
+    expect(toPlace(["a", "x", "b", "y"], new Set(["a", "b"]))).toEqual(["a", "x", "b"]);
   });
 });
