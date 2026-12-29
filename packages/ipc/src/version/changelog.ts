@@ -32,6 +32,38 @@ export function changelogEntryFor(version: string): ChangelogEntry | undefined {
 
 export const CHANGELOG_DATA: ChangelogEntry[] = [
   {
+    version: "0.7.13",
+    date: "2026-12-29",
+    content: {
+      en: `# One Browser per project, /compact with every agent
+
+The pages you open stay with the project, and a long conversation can be summed up whatever agent you use.
+
+## The Browser follows the project
+
+All the conversations of a project share the same pages, and the panel stays open or closed as you left it. A new conversation or \`/clear\` changes nothing in it. Another project has its own.
+
+## A page never takes your place
+
+A page opened by an agent you are not looking at waits in a tab with a dot. The page on screen stays where it is, and a closed Browser stays closed.
+
+## /compact beyond Claude
+
+Codex, OpenCode, Pi, OMP and Grok now really sum up the conversation. Before, they received the word "/compact" as a message.
+
+## Improvements
+
+- **/compact in the queue:** queued or scheduled, it sums up the conversation when its turn comes, and never slips into an answer under way.
+- **What to keep:** Claude, CodeBuddy, Kimi, Pi, OMP and Qoder take words after \`/compact\`. The others ask you to write it alone.
+- **Agents that cannot do it:** \`/compact\` is not in their \`/\` list, the context panel says why, and "Start again" is there instead.
+
+## Fixes
+
+- **Refused /compact:** your text stays in the message box, with the reason above it.
+- **Automatic compaction:** it no longer sends a pointless message to agents that cannot sum up.`,
+    },
+  },
+  {
     version: "0.7.12",
     date: "2026-12-29",
     content: {
