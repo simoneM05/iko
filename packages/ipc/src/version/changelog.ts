@@ -41,7 +41,7 @@ One command installs Iko, brings in what it needs and picks the right package fo
 
 ## One command
 
-\`curl -fsSL https://github.com/simoneM05/iko/releases/latest/download/install.sh | sh\` installs the package of your system: Debian, Ubuntu, Fedora, openSUSE or Arch. It is about a fifth of the AppImage's download, because it uses the web engine your system already has. Where no package fits, you get the AppImage, with its menu entry and icon.
+\`curl -fsSL https://github.com/simoneM05/iko/releases/latest/download/install.sh | sh\` installs the package of your system: Debian, Ubuntu, Fedora, openSUSE or Arch. It is about a fifth of the AppImage's download, because it uses the web engine of your system. Where no package fits, you get the AppImage, with its menu entry and icon.
 
 Run it again to update. Your settings and conversations stay, and it asks before touching another copy of Iko.
 
@@ -51,7 +51,7 @@ Run it again to update. Your settings and conversations stay, and it asks before
 
 ## Improvements
 
-- **Sound in the Browser:** the packages now bring the audio plugins that pages with sound need.
+- **Sound in the Browser:** the packages now recommend the audio plugins that pages with sound need, so installing them brings those in too.
 
 ## Fixes
 

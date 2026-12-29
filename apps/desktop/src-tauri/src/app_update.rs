@@ -68,6 +68,8 @@ const PACKAGE_MARKER: &str = "/usr/share/iko/package";
 /// Where the Arch package puts the program. A copy running from elsewhere is
 /// not the packaged one, whatever is installed next to it.
 const PACKAGED_PROGRAM: &str = "/usr/bin/iko";
+/// There when the system is replaced as a whole (Silverblue and the like).
+const IMAGE_BASED_SYSTEM: &str = "/run/ostree-booted";
 
 /// The packages that can replace themselves. Anything else (a development
 /// build, macOS, msi) can still see that a version exists but is pointed at
@@ -97,9 +99,27 @@ impl Package {
     }
 
     fn of_this_copy() -> Option<Self> {
-        let packaged = std::env::current_exe().is_ok_and(|exe| exe == Path::new(PACKAGED_PROGRAM));
+        // The path at startup: after an upgrade from outside the app, the
+        // system calls this same program "/usr/bin/iko (deleted)".
+        let packaged = tauri::utils::platform::current_exe().is_ok_and(|exe| exe == Path::new(PACKAGED_PROGRAM));
         let marker = if packaged { std::fs::read_to_string(PACKAGE_MARKER).ok() } else { None };
         Self::of(tauri::utils::platform::bundle_type(), marker.as_deref())
+            .filter(|package| package.can_replace_itself(Path::new(IMAGE_BASED_SYSTEM).exists()))
+    }
+
+    /// On an image-based system (Silverblue) /usr is read-only: rpm would fail
+    /// after asking for the password.
+    pub fn can_replace_itself(self, image_based: bool) -> bool {
+        !(image_based && self == Self::Rpm)
+    }
+
+    /// The manifest this copy reads. A pre-release has no .rpm and no Arch
+    /// package: on that channel they would never hear of a stable version.
+    pub fn manifest_url(self, channel: UpdateChannel) -> &'static str {
+        match self {
+            Self::Rpm | Self::Pacman => STABLE_MANIFEST_URL,
+            Self::AppImage | Self::Deb | Self::Nsis => manifest_url(channel),
+        }
     }
 
     /// The manifest key to ask for, where the plugin would not find it alone:
@@ -239,11 +259,13 @@ async fn check(
     state: &AppUpdateState,
     info: AppUpdateInfo,
 ) -> Result<AppUpdateCheck, String> {
-    let url: tauri::Url = manifest_url(info.channel)
+    let package = Package::of_this_copy();
+    let url: tauri::Url = package
+        .map_or(manifest_url(info.channel), |package| package.manifest_url(info.channel))
         .parse()
         .map_err(|error| format!("{ERR_CHECK}: {error}"))?;
     let mut builder = app.updater_builder();
-    if let Some(target) = Package::of_this_copy().and_then(Package::manifest_target) {
+    if let Some(target) = package.and_then(Package::manifest_target) {
         builder = builder.target(target);
     }
     let updater = builder
@@ -254,8 +276,7 @@ async fn check(
         .build()
         .map_err(|error| format!("{ERR_CHECK}: {error}"))?;
     let update = match updater.check().await {
-        // The release has no package of this kind (a pre-release has no rpm and
-        // no pacman one): nothing to offer here.
+        // The release has no package of this kind: nothing to offer here.
         Err(tauri_plugin_updater::Error::TargetNotFound(_)) => None,
         other => other.map_err(|error| format!("{ERR_CHECK}: {error}"))?,
     };
@@ -452,6 +473,23 @@ mod tests {
         // An AppImage opened on a system that also has the package.
         assert_eq!(Package::of(Some(BundleType::AppImage), Some("pacman")), Some(Package::AppImage));
         assert_eq!(Package::of(None, Some("pacman")), None);
+    }
+
+    #[test]
+    fn rpm_and_pacman_read_the_stable_manifest_on_every_channel() {
+        for package in [Package::Rpm, Package::Pacman] {
+            assert_eq!(package.manifest_url(UpdateChannel::Prerelease), STABLE_MANIFEST_URL);
+        }
+        for package in [Package::AppImage, Package::Deb, Package::Nsis] {
+            assert_eq!(package.manifest_url(UpdateChannel::Prerelease), PRERELEASE_MANIFEST_URL);
+        }
+    }
+
+    #[test]
+    fn an_rpm_does_not_replace_itself_on_an_image_based_system() {
+        assert!(!Package::Rpm.can_replace_itself(true));
+        assert!(Package::Rpm.can_replace_itself(false));
+        assert!(Package::AppImage.can_replace_itself(true));
     }
 
     #[test]

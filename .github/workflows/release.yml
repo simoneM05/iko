@@ -557,8 +557,10 @@ jobs:
           - { image: "ubuntu:24.04", package: deb }
           - { image: "ubuntu:22.04", package: deb }
           - { image: "debian:12", package: deb }
+          - { image: "debian:13", package: deb }
           - { image: "fedora:latest", package: rpm }
           - { image: "opensuse/tumbleweed", package: rpm }
+          - { image: "opensuse/leap:16.0", package: rpm }
           - { image: "archlinux:latest", package: pacman }
           - { image: "fedora:latest", package: appimage }
     steps:

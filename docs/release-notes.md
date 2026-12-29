@@ -52,7 +52,7 @@ Windows is off by default in `release.yml`: leave its line out unless you tick `
 ## Publishing
 
 1. Push the version bump to a branch named `release/<version>` and open the PR to `main`. The push already builds the Linux packages, while CI runs.
-2. Merge the PR, then run the **Release** workflow on `main` with the version. If `main` has exactly the files of the release branch, the packages are ready and are only published; otherwise the workflow builds them first. Either way `install.sh` has been run with them on clean Ubuntu, Debian, Fedora, openSUSE and Arch systems (`scripts/release/test-install.sh`), and a failure there stops the release.
+2. Merge the PR, then run the **Release** workflow on `main` with the version. If `main` has exactly the files of the release branch, the packages are ready and are only published; otherwise the workflow builds them first. For a stable version `install.sh` has then been run with them on clean Ubuntu, Debian, Fedora, openSUSE and Arch systems (`scripts/release/test-install.sh`), and a failure there stops the release.
 
 ## Pictures
 

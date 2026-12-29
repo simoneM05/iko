@@ -20,9 +20,10 @@ const FILES = {
   appimage: `Iko_${VERSION}_amd64.AppImage`,
 };
 const TOOLS = [
-  "sh", "env", "curl", "awk", "sed", "grep", "mktemp", "chmod", "mkdir", "mv", "cp", "rm", "ln", "cat", "dirname", "readlink", "sha256sum",
+  "sh", "env", "curl", "awk", "sed", "grep", "mktemp", "chmod", "mkdir", "mv", "cp", "rm", "ln", "cat", "dirname", "readlink", "sha256sum", "true",
 ];
 const FAKE_APPIMAGE = `#!/bin/sh
+[ "$1" = --appimage-version ] && exit 0
 [ "$1" = --appimage-extract ] || exit 1
 mkdir -p "squashfs-root/$(dirname "$2")"
 echo picture > "squashfs-root/$2"
@@ -122,14 +123,16 @@ function scenario(name: string, system: System, body: (s: ReturnType<typeof make
 
 const ARCH: System = {
   root: ["var/lib/pacman/local/ALPM_DB_VERSION"],
-  commands: { pacman: 'case "$1" in -Si) echo "Version         : 2.52.1-1" ;; -Q) exit 1 ;; esac' },
+  commands: {
+    pacman: `case "$1 $2" in -Si*) echo "Version         : 2.52.1-1" ;; -U*) echo "iko ${VERSION}-1" > "$HOME/.db" ;; "-Q iko") cat "$HOME/.db" 2> /dev/null ;; *) exit 1 ;; esac`,
+  },
 };
 const DEBIAN: System = {
   root: ["var/lib/dpkg/status"],
   commands: {
-    "apt-get": "",
+    "apt-get": `[ "$1" != install ] || echo "installed ${VERSION}" > "$HOME/.db"`,
     "apt-cache": 'echo "  Candidate: 2.50.4-0ubuntu0.22.04.1"',
-    "dpkg-query": "exit 1",
+    "dpkg-query": 'cat "$HOME/.db" 2> /dev/null',
   },
 };
 
@@ -138,7 +141,7 @@ scenario("an unknown system gets the AppImage, in the menu, without the administ
   assert.equal(first.code, 0, first.output);
   assert.ok(statSync(s.appimage).mode & 0o100, "it can be run");
   assert.match(readFileSync(s.menu, "utf8"), new RegExp(`^Exec="${s.appimage}"$`, "m"));
-  assert.equal(readFileSync(path.join(s.home, ".local/share/icons/hicolor/512x512/apps/iko.png"), "utf8"), "picture\n");
+  assert.equal(readFileSync(path.join(s.home, ".local/share/icons/hicolor/512x512/apps/iko-appimage.png"), "utf8"), "picture\n");
   assert.ok(lstatSync(s.command).isSymbolicLink());
   assert.doesNotMatch(s.calls(), /sudo/);
   const second = await s.run();
@@ -161,6 +164,7 @@ scenario("without FUSE the AppImage unpacks itself at each start", { home: "a ho
 scenario("Arch gets the pacman package", ARCH, async (s) => {
   const { code, output } = await s.run();
   assert.equal(code, 0, output);
+  assert.match(output, /is installed/);
   assert.match(s.calls(), new RegExp(`^sudo pacman -U --noconfirm \\S+/${FILES.pacman}$`, "m"));
   assert.doesNotMatch(s.calls(), /-Sy/, "a partial upgrade breaks Arch");
   assert.equal(existsSync(s.appimage), false);
@@ -169,7 +173,7 @@ scenario("Arch gets the pacman package", ARCH, async (s) => {
 scenario("Debian and Ubuntu get the deb", DEBIAN, async (s) => {
   const { code, output } = await s.run();
   assert.equal(code, 0, output);
-  assert.match(s.calls(), new RegExp(`^sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y \\S+/${FILES.deb}$`, "m"));
+  assert.match(s.calls(), new RegExp(`^sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --allow-downgrades \\S+/${FILES.deb}$`, "m"));
   assert.equal(existsSync(s.appimage), false);
 });
 
@@ -177,7 +181,7 @@ for (const [manager, call] of [
   ["dnf", "dnf install -y --setopt=localpkg_gpgcheck=0"],
   ["zypper", "zypper --non-interactive install --allow-unsigned-rpm"],
 ]) {
-  scenario(`${manager} gets the rpm`, { commands: { [manager]: "", rpm: "exit 1" } }, async (s) => {
+  scenario(`${manager} gets the rpm`, { commands: { [manager]: `echo ${VERSION} > "$HOME/.db"`, rpm: 'cat "$HOME/.db" 2> /dev/null' } }, async (s) => {
     const { code, output } = await s.run();
     assert.equal(code, 0, output);
     assert.ok(s.calls().includes(`sudo ${call} `), s.calls());
@@ -292,4 +296,108 @@ scenario("a download cut in half runs nothing", {}, async (s) => {
   const { output } = await s.run([], script.slice(0, script.lastIndexOf("main ")));
   assert.equal(output, "");
   assert.equal(s.calls(), "");
+});
+
+scenario("a newer copy is not replaced by an older one", {
+  ...ARCH, commands: { pacman: 'case "$1" in -Q) echo "iko 9.10.0-1" ;; esac' },
+}, async (s) => {
+  const { code, output } = await s.run();
+  assert.equal(code, 0, output);
+  assert.match(output, /Iko 9\.10\.0 is already installed/);
+  assert.doesNotMatch(s.calls(), /sudo/);
+});
+
+scenario("a pre-release gives way to its version", DEBIAN, async (s) => {
+  writeFileSync(path.join(s.home, ".db"), `installed ${VERSION}-rc.1\n`);
+  const { code, output } = await s.run();
+  assert.equal(code, 0, output);
+  assert.match(output, new RegExp(`Iko ${VERSION} is installed`));
+});
+
+scenario("a manager that did nothing is not a success", {
+  ...ARCH, commands: { pacman: 'case "$1 $2" in -Si*) echo "Version : 2.52.1-1" ;; "-Q iko") echo "iko 9.8.6-1" ;; esac' },
+}, async (s) => {
+  const { code, output } = await s.run();
+  assert.equal(code, 1, output);
+  assert.match(output, /Iko 9\.8\.6 is still there/);
+});
+
+scenario("a menu entry the user made is left alone, and the package removes only ours", ARCH, async (s) => {
+  mkdirSync(path.dirname(s.menu), { recursive: true });
+  writeFileSync(s.menu, "mine");
+  const other = path.join(path.dirname(s.menu), "iko-appimage.desktop");
+  assert.equal((await s.run(["--appimage"])).code, 0);
+  assert.ok(existsSync(other));
+  assert.equal((await s.run()).code, 0);
+  assert.equal(existsSync(other), false);
+  assert.equal(existsSync(s.appimage), false);
+  assert.equal(readFileSync(s.menu, "utf8"), "mine");
+});
+
+scenario("NixOS without appimage-run gets an explanation, not a copy that cannot open", { commands: { "nixos-version": "" } }, async (s) => {
+  const { code, output } = await s.run();
+  assert.equal(code, 1);
+  assert.match(output, /programs\.appimage\.enable/);
+  assert.doesNotMatch(output, /Downloading/);
+});
+
+scenario("NixOS with appimage-run opens the AppImage with it", { commands: { "nixos-version": "", "appimage-run": "" } }, async (s) => {
+  const { code, output } = await s.run();
+  assert.equal(code, 0, output);
+  assert.match(readFileSync(s.menu, "utf8"), new RegExp(`^Exec=appimage-run "${s.appimage}"$`, "m"));
+  assert.match(readFileSync(s.command, "utf8"), /exec appimage-run '/);
+});
+
+scenario("an AppImage that cannot run here does not replace the old one", {}, async (s) => {
+  mkdirSync(path.dirname(s.appimage), { recursive: true });
+  writeFileSync(s.appimage, "the old one");
+  const broken = "#!/bin/sh\nexit 1\n";
+  writeFileSync(path.join(s.packages, FILES.appimage), broken);
+  const sums = path.join(s.packages, "../../latest/download/SHA256SUMS");
+  const sum = createHash("sha256").update(broken).digest("hex");
+  writeFileSync(sums, readFileSync(sums, "utf8").replace(new RegExp(`^\\w+(  ${FILES.appimage})$`, "m"), `${sum}$1`));
+  const { code, output } = await s.run();
+  assert.equal(code, 1);
+  assert.match(output, /cannot run the AppImage/);
+  assert.equal(readFileSync(s.appimage, "utf8"), "the old one");
+});
+
+scenario("a refused password is told as such, before any download of the package", {
+  ...DEBIAN, commands: { ...DEBIAN.commands, sudo: "exit 1", getconf: "echo glibc 2.36" },
+}, async (s) => {
+  const { code, output } = await s.run();
+  assert.equal(code, 1);
+  assert.match(output, /administrator password, and this system is too old/);
+  assert.doesNotMatch(output, /Downloading/);
+});
+
+scenario("the AppImage does not go in the home of root", { commands: { id: "echo 0" } }, async (s) => {
+  const { code, output } = await s.run([], `SUDO_USER=somebody\n${readFileSync(SCRIPT, "utf8")}`);
+  assert.equal(code, 1);
+  assert.match(output, /without sudo/);
+});
+
+scenario("the AppImage next to an installed package says so and keeps the package's command", ARCH, async (s) => {
+  assert.equal((await s.run()).code, 0);
+  const { code, output } = await s.run(["--appimage"]);
+  assert.equal(code, 0, output);
+  assert.match(output, new RegExp(`package of Iko ${VERSION} is installed too`));
+  assert.equal(existsSync(s.command), false);
+});
+
+scenario("Arch without its lists uses the web engine already there", {
+  ...ARCH, commands: { pacman: ARCH.commands!.pacman.replace('-Si*) echo "Version         : 2.52.1-1" ;;', '"-Q webkit2gtk-4.1") echo "webkit2gtk-4.1 2.52.1-1" ;;') },
+}, async (s) => {
+  const { code, output } = await s.run();
+  assert.equal(code, 0, output);
+  assert.match(s.calls(), /pacman -U/);
+});
+
+scenario("only copies of Iko are offered for removal", {}, async (s) => {
+  mkdirSync(path.join(s.home, "Downloads"));
+  writeFileSync(path.join(s.home, "Downloads/ikona-1.0.AppImage"), "");
+  writeFileSync(path.join(s.home, "Downloads/Iko_0.7.1_amd64.AppImage"), "");
+  const { output } = await s.run();
+  assert.doesNotMatch(output, /ikona/);
+  assert.match(output, /Iko_0\.7\.1/);
 });

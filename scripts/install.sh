@@ -28,9 +28,10 @@ MIN_APPIMAGE_GLIBC=2.38
 DATA_HOME=${XDG_DATA_HOME:-$HOME/.local/share}
 APPIMAGE=$DATA_HOME/iko/Iko.AppImage
 MENU_ENTRY=$DATA_HOME/applications/iko.desktop
-ICON=$DATA_HOME/icons/hicolor/512x512/apps/iko.png
+ICON=$DATA_HOME/icons/hicolor/512x512/apps/iko-appimage.png
 COMMAND=$HOME/.local/bin/iko
 MARK='X-Iko-Installer=true'
+OTHER_MENU_ENTRY=$DATA_HOME/applications/iko-appimage.desktop
 
 say() { printf '%s\n' "$*"; }
 warn() { printf '%s\n' "$*" >&2; }
@@ -43,6 +44,16 @@ usage() {
   say "  --help       show this text"
 }
 
+# newer <version> <than>: comparing major.minor.patch. A pre-release (1.2.3-rc.1)
+# comes before its version; dpkg alone would say the opposite.
+newer() {
+  printf '%s %s\n' "$1" "$2" | awk '{
+    split($1, a, /[^0-9]+/); split($2, b, /[^0-9]+/)
+    for (i = 1; i <= 3; i++) if (a[i] + 0 != b[i] + 0) exit !(a[i] + 0 > b[i] + 0)
+    exit !(index($1, "-") == 0 && index($2, "-") > 0)
+  }'
+}
+
 # at_least <version> <minimum>, comparing major.minor.
 at_least() {
   printf '%s %s\n' "$1" "$2" | awk '{
@@ -53,9 +64,14 @@ at_least() {
 
 # --- Download ---------------------------------------------------------------
 
+# The curl of Ubuntu's snap cannot write outside its own folders.
+have_curl() {
+  case "$(command -v curl 2> /dev/null)" in '' | /snap/*) return 1 ;; esac
+}
+
 # fetch <url> <file> [quiet]
 fetch() {
-  if have curl; then
+  if have_curl; then
     set -- "$1" "$2" "${3:-}" -fL --retry 3
     # From here "$@" is: url file quiet options…
     fetch_url=$1 fetch_file=$2 fetch_quiet=$3
@@ -65,6 +81,8 @@ fetch() {
     curl "$@" -o "$fetch_file" "$fetch_url" < /dev/null
   elif have wget; then
     wget -q -O "$2" "$1" < /dev/null
+  elif have curl; then
+    die "the curl installed as a snap cannot save files here. Install the system's one: sudo apt install curl"
   else
     die "curl or wget is needed to download it."
   fi
@@ -128,6 +146,10 @@ as_root() {
 
 can_be_root() { [ "$(id -u)" -eq 0 ] || have sudo || have doas || have pkexec; }
 
+# Asked once, before the download: a refused password is not a broken package.
+# doas and pkexec may ask at every command, so they are not tried in advance.
+may_be_root() { [ "$(id -u)" -eq 0 ] || ! have sudo || sudo true < /dev/null; }
+
 # Systems that replace or hide /usr: a package does not belong there.
 fixed_system() {
   [ -e "$SYSTEM_ROOT/run/ostree-booted" ] || have transactional-update || have nixos-version || have steamos-readonly
@@ -172,7 +194,13 @@ installed_version() {
 webkit_candidate() {
   case "$1" in
     deb) LC_ALL=C apt-cache policy libwebkit2gtk-4.1-0 2> /dev/null | awk '$1 == "Candidate:" && $2 != "(none)" { sub(/^[0-9]+:/, "", $2); print $2 }' ;;
-    pacman) LC_ALL=C pacman -Si webkit2gtk-4.1 2> /dev/null | awk '$1 == "Version" { sub(/^[0-9]+:/, "", $3); print $3; exit }' ;;
+    pacman)
+      {
+        LC_ALL=C pacman -Si webkit2gtk-4.1 2> /dev/null | awk '$1 == "Version" { print $3; exit }'
+        # Already there, on a system that never fetched its lists.
+        pacman -Q webkit2gtk-4.1 2> /dev/null | awk '{ print $2 }'
+      } | awk 'NR == 1 { sub(/^[0-9]+:/, ""); print }'
+      ;;
   esac
 }
 
@@ -189,13 +217,15 @@ webkit_ok() {
   [ -n "$webkit" ] && at_least "$webkit" "$MIN_WEBKIT"
 }
 
+# Never called with something older than what is installed (see main).
 install_package() {
   case "$1" in
+    # --allow-downgrades: for dpkg a pre-release is newer than its version.
     deb)
-      as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y "$2" < /dev/null && return
+      as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y --allow-downgrades "$2" < /dev/null && return
       # Old package lists name files that are gone.
       as_root apt-get update -q < /dev/null &&
-        as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y "$2" < /dev/null
+        as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y --allow-downgrades "$2" < /dev/null
       ;;
     # The rpm carries no OpenPGP signature, which Fedora 45 asks for: its
     # checksum was verified above.
@@ -221,11 +251,36 @@ refresh_menu() {
 
 ours() { [ -f "$1" ] && grep -q "$MARK" "$1"; }
 
+# Whatever package of Iko is there, on systems where none is installed by this.
+any_package() {
+  for db in deb dnf pacman; do
+    found=$(installed_version "$db")
+    if [ -n "$found" ]; then say "$found"; return; fi
+  done
+}
+
 install_appimage() {
+  # Why there is no package, when that is not the user's choice.
+  why=${1:+"$1, and "}
+  # It would end in the home of root, where nobody finds it.
+  if [ "$(id -u)" -eq 0 ] && [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ]; then
+    die "${why}the AppImage goes in your own home: run this again without sudo."
+  fi
+  RUNNER=
+  if have nixos-version; then
+    have appimage-run || die "NixOS opens AppImages with appimage-run. Set 'programs.appimage.enable = true;' in its configuration and run this again."
+    RUNNER="appimage-run "
+  fi
   glibc=$(getconf GNU_LIBC_VERSION 2> /dev/null | awk '{ print $2 }') || glibc=
-  [ -n "$glibc" ] || die "this system does not use glibc, which Iko needs."
+  [ -n "$glibc" ] || die "${why}this system does not use glibc, which Iko needs."
   at_least "$glibc" "$MIN_APPIMAGE_GLIBC" ||
-    die "this system is too old for the AppImage (glibc $glibc, it needs $MIN_APPIMAGE_GLIBC)."
+    die "${why}this system is too old for the AppImage (glibc $glibc, it needs $MIN_APPIMAGE_GLIBC)."
+
+  packaged=$(any_package)
+  [ -z "$packaged" ] || warn "The package of Iko $packaged is installed too: the menu will show both. Remove it with your package manager to keep only this one."
+
+  # An entry the user made is not replaced.
+  if [ -e "$MENU_ENTRY" ] && ! ours "$MENU_ENTRY"; then MENU_ENTRY=$OTHER_MENU_ENTRY; fi
 
   file=$(file_named "$(suffix_of appimage)")
   [ -n "$file" ] || die "the release has no AppImage."
@@ -238,32 +293,39 @@ install_appimage() {
     PART=$APPIMAGE.part
     download "$file" "$PART"
     chmod 755 "$PART"
+    # Before it takes the place of one that works.
+    if [ -z "$RUNNER" ] && ! "$PART" --appimage-version > /dev/null 2>&1 < /dev/null; then
+      die "${why}this system cannot run the AppImage."
+    fi
     mv -f "$PART" "$APPIMAGE"
   fi
 
   picture=usr/share/icons/hicolor/512x512/apps/iko.png
-  if (cd "$TMP" && "$APPIMAGE" --appimage-extract "$picture" > /dev/null 2>&1 < /dev/null) && [ -f "$TMP/squashfs-root/$picture" ]; then
+  if [ -z "$RUNNER" ] && (cd "$TMP" && "$APPIMAGE" --appimage-extract "$picture" > /dev/null 2>&1 < /dev/null) && [ -f "$TMP/squashfs-root/$picture" ]; then
     cp "$TMP/squashfs-root/$picture" "$ICON"
   else
     warn "The icon could not be read: the menu shows a generic one."
   fi
 
-  run=$(exec_quote "$APPIMAGE")
-  if ! can_mount; then
+  run=$RUNNER$(exec_quote "$APPIMAGE")
+  if [ -z "$RUNNER" ] && ! can_mount; then
     say "FUSE is missing: Iko unpacks itself at each start, which is slower. Installing 'fuse3' and running this again fixes it."
     run="env APPIMAGE_EXTRACT_AND_RUN=1 $run"
   fi
   printf '%s\n' '[Desktop Entry]' 'Type=Application' 'Name=Iko' 'Comment=Talk to any AI' \
-    "Exec=$run" 'Icon=iko' 'Terminal=false' 'StartupWMClass=iko' 'Categories=Development;' "$MARK" > "$MENU_ENTRY"
+    "Exec=$run" 'Icon=iko-appimage' 'Terminal=false' 'StartupWMClass=iko' 'Categories=Development;' "$MARK" > "$MENU_ENTRY"
 
   # The `iko` command, unless something else already has that name.
-  if [ ! -e "$COMMAND" ] && [ ! -L "$COMMAND" ] || ours "$COMMAND" || [ "$(readlink "$COMMAND" 2> /dev/null)" = "$APPIMAGE" ]; then
+  if [ -n "$packaged" ]; then
+    # It would hide the one of the package.
+    :
+  elif [ ! -e "$COMMAND" ] && [ ! -L "$COMMAND" ] || ours "$COMMAND" || [ "$(readlink "$COMMAND" 2> /dev/null)" = "$APPIMAGE" ]; then
     rm -f "$COMMAND"
-    if can_mount; then
+    if [ -z "$RUNNER" ] && can_mount; then
       ln -s "$APPIMAGE" "$COMMAND"
     else
       quoted=$(printf '%s' "$APPIMAGE" | sed "s/'/'\\\\''/g")
-      printf '%s\n' '#!/bin/sh' "# $MARK" "APPIMAGE_EXTRACT_AND_RUN=1 exec '$quoted' \"\$@\"" > "$COMMAND"
+      printf '%s\n' '#!/bin/sh' "# $MARK" "APPIMAGE_EXTRACT_AND_RUN=1 exec $RUNNER'$quoted' \"\$@\"" > "$COMMAND"
       chmod 755 "$COMMAND"
     fi
   else
@@ -275,6 +337,7 @@ install_appimage() {
 # After a package: the AppImage this script had installed goes away, so the menu
 # has one Iko. The data is in ~/.iko and is the same for both.
 remove_own_appimage() {
+  if ! ours "$MENU_ENTRY"; then MENU_ENTRY=$OTHER_MENU_ENTRY; fi
   ours "$MENU_ENTRY" || return 0
   say "Removing the AppImage this command had installed before: the package replaces it. Your data stays."
   if [ "$(readlink "$COMMAND" 2> /dev/null)" = "$APPIMAGE" ] || ours "$COMMAND"; then rm -f "$COMMAND"; fi
@@ -293,7 +356,8 @@ remove_own_appimage() {
 # reported, and removed after a yes.
 other_copies() {
   for dir in "$HOME" "$HOME/Applications" "$HOME/AppImages" "$HOME/.local/bin" "$HOME/bin" "$HOME/Downloads" "$HOME/Desktop"; do
-    for copy in "$dir"/[Ii]ko*.[Aa]pp[Ii]mage "$dir"/[Tt]hock*.[Aa]pp[Ii]mage; do
+    for copy in "$dir"/[Ii]ko.[Aa]pp[Ii]mage "$dir"/[Ii]ko[_-][0-9]*.[Aa]pp[Ii]mage \
+      "$dir"/[Tt]hock.[Aa]pp[Ii]mage "$dir"/[Tt]hock[_-][0-9]*.[Aa]pp[Ii]mage; do
       [ -f "$copy" ] || continue
       say "There is another copy of Iko: $copy"
       if ask "Delete it? Your data stays. [y/N] "; then
@@ -350,10 +414,15 @@ main() {
   VERSION=$(file_named "$(suffix_of appimage)" | sed -n 's/^Iko_\([0-9][0-9A-Za-z.-]*\)_amd64\.AppImage$/\1/p')
   [ -n "$VERSION" ] || die "the latest release could not be read."
 
+  reason=
   kind=${forced:-$(system_kind)}
+  if [ -z "$forced" ] && ! fixed_system && ! can_be_root; then
+    reason="a package needs sudo, doas or pkexec, which are missing"
+  fi
   if [ "$kind" != appimage ]; then
-    if [ "$(installed_version "$kind")" = "$VERSION" ]; then
-      say "Iko $VERSION is already installed."
+    installed=$(installed_version "$kind")
+    if [ -n "$installed" ] && ! newer "$VERSION" "$installed"; then
+      say "Iko $installed is already installed."
       remove_own_appimage
       other_copies
       exit 0
@@ -362,12 +431,15 @@ main() {
     [ "$(id -u)" -eq 0 ] || say "Installing the package of this system: it may ask for your password."
     if [ -z "$file" ]; then
       reason="this release has no package for this system"
+    elif ! may_be_root; then
+      reason="a package needs the administrator password"
     elif ! webkit_ok "$kind"; then
       reason="this system has no recent enough WebKitGTK"
+      if [ "$kind" = pacman ]; then reason="$reason ('sudo pacman -Syu' fetches the list of what it has)"; fi
     else
       download "$file" "$TMP/$file"
-      if install_package "$kind" "$TMP/$file"; then
-        reason=
+      # What is there afterwards counts, not only what the manager answered.
+      if install_package "$kind" "$TMP/$file" && [ "$(installed_version "$kind")" = "$VERSION" ]; then
         remove_own_appimage
       else
         reason="the package could not be installed"
@@ -378,11 +450,13 @@ main() {
       installed=$(installed_version "$kind")
       # Two copies side by side would only confuse: the old package stays.
       [ -z "$installed" ] || die "$reason. Iko $installed is still there."
-      say "Using the AppImage: $reason."
       kind=appimage
     fi
   fi
-  if [ "$kind" = appimage ]; then install_appimage; fi
+  if [ "$kind" = appimage ]; then
+    if [ -n "$reason" ]; then say "Using the AppImage: $reason."; fi
+    install_appimage "$reason"
+  fi
 
   other_copies
   say "Iko $VERSION is installed. Open it from the menu of your applications."
