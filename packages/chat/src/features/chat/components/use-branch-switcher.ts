@@ -3,7 +3,9 @@ import { useFilesStore } from "@thock/files/features/files/store";
 import { resolveSelectedRepository } from "@thock/files/features/files/repositorySelection";
 import { useGitStore } from "@thock/git/features/git/store";
 import { errorText } from "@thock/ipc/errors";
+import { useLookedFolder } from "@thock/workbench/looking";
 import type { ActiveSession } from "../store";
+import { sessionKey } from "../store/persistence";
 
 function baseName(path: string): string {
   const trimmed = path.replace(/[/\\]+$/, "");
@@ -17,10 +19,13 @@ function baseName(path: string): string {
  * list and checkout follow that repository instead. Selection is resolved
  * through the files store's discovered repository roots; anything else (no
  * selection, plain folder, workspace root itself) falls back to the
- * workspace, matching the previous behavior exactly. */
+ * workspace, matching the previous behavior exactly. While Files looks at
+ * another worktree its selection is not of this conversation, and is ignored. */
 export function useBranchSwitcher(active: ActiveSession | null) {
   const workspacePath = active?.workspacePath;
-  const selectedPath = useFilesStore((s) => s.selectedPath);
+  const looked = useLookedFolder(active ? sessionKey(active.engine, active.sessionId, active.workspacePath) : undefined, workspacePath ?? null);
+  const selected = useFilesStore((s) => s.selectedPath);
+  const selectedPath = looked === (workspacePath ?? null) ? selected : null;
   const repositories = useFilesStore((s) => s.repositories);
   const branchRepo = useMemo(() => {
     if (!workspacePath) return null;

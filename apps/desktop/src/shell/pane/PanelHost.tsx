@@ -4,6 +4,7 @@ import { PanelFrameContext, type PanelFrame } from "@thock/ui/kit/glass-panel";
 import { IconButton, kx } from "@thock/ui/kit/primitives";
 import type { PaneId } from "../layout-state";
 import { panesFor, type Pane } from "./blocks";
+import { LOOKING_PANES, LookStrip } from "./look/LookStrip";
 import { CHAT_MIN, dock, EDGE, fit, fitWidth, MIN_H, MIN_W, pull, SIDE_W, sideOnRight, sideRoom, spawn, WIDTHS, type Edge, type Rect, type Size } from "./panel-places";
 import { usePanelsStore, viewport, type Panels } from "./use-panels";
 
@@ -30,9 +31,12 @@ function useViewport(on: boolean): Size {
  * A panel opened before stays mounted while hidden, and is never moved in the
  * page: a running terminal or a half-written commit message is still there.
  */
-export function PanelHost({ panels, workspacePath, chat, browserProject, left = null, corner }: {
+export function PanelHost({ panels, workspacePath, lookedPath = workspacePath, chat, browserProject, left = null, corner }: {
   panels: Panels;
   workspacePath: string | null;
+  /** The folder Git, Files and Terminal show: the conversation's, or a
+   *  worktree the user chose to look at. */
+  lookedPath?: string | null;
   /** The conversation on screen, by session key. */
   chat?: string;
   /** The project of the Browser (`useBrowserOfProject`). */
@@ -90,7 +94,8 @@ export function PanelHost({ panels, workspacePath, chat, browserProject, left = 
           <FramedPanel
             key={pane.id}
             pane={pane}
-            workspacePath={workspacePath ?? ""}
+            workspacePath={(LOOKING_PANES.includes(pane.id) ? lookedPath : workspacePath) ?? ""}
+            project={workspacePath}
             chat={chat}
             browserProject={browserProject}
             visible={open.includes(pane.id)}
@@ -134,9 +139,11 @@ function follow(start: PointerEvent, onMove: (dx: number, dy: number) => void, o
   window.addEventListener("pointercancel", end);
 }
 
-function FramedPanel({ pane, workspacePath, chat, browserProject, visible, layer, view, docked, maxDocked, canDock, corner }: {
+function FramedPanel({ pane, workspacePath, project, chat, browserProject, visible, layer, view, docked, maxDocked, canDock, corner }: {
   pane: Pane;
   workspacePath: string;
+  /** The folder of the conversation. */
+  project: string | null;
   chat?: string;
   browserProject?: string;
   visible: boolean;
@@ -291,6 +298,7 @@ function FramedPanel({ pane, workspacePath, chat, browserProject, visible, layer
     height,
     docked: isDocked,
     onGrab,
+    top: chat !== undefined && project !== null && LOOKING_PANES.includes(id) ? <LookStrip key={chat} pane={id} chat={chat} project={project} /> : null,
     tools: (
       <span className="flex h-9 shrink-0 items-center">
         {(isDocked || canDock) && (
@@ -336,7 +344,7 @@ function FramedPanel({ pane, workspacePath, chat, browserProject, visible, layer
         />
       ),
     },
-  }), [side, toRight, onSideEdge, resetSide, onSideKey, rect.w, height, isDocked, canDock, corner, name, id, t, hide, onGrab, onEdge, onEdgeKey, reset, toggleDock]);
+  }), [side, toRight, onSideEdge, resetSide, onSideKey, rect.w, height, isDocked, canDock, corner, name, id, chat, project, t, hide, onGrab, onEdge, onEdgeKey, reset, toggleDock]);
 
   const onClose = useCallback(() => hide(id), [hide, id]);
   const content = useMemo(() => <Panel workspacePath={workspacePath} chat={chat} browserProject={browserProject} visible={visible} onClose={onClose} />, [Panel, workspacePath, chat, browserProject, visible, onClose]);

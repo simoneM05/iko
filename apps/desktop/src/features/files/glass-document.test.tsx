@@ -128,6 +128,7 @@ it("text typed while a save is on its way stays unsaved, and the next save waits
   ipc.writeFile.mockImplementationOnce(async (path, text) => {
     await first.promise;
     ipc.disk.set(path, text);
+    return null;
   });
   const view = await openInGlass(FILE);
   await rewrite(view, "one");
@@ -156,7 +157,7 @@ it("a save that fails says so and keeps the text, also after the panel is gone",
 });
 
 it("the panel put away during a save that then fails still leaves the text in a tab", async () => {
-  const write = Promise.withResolvers<void>();
+  const write = Promise.withResolvers<null>();
   ipc.writeFile.mockReturnValue(write.promise);
   await rewrite(await openInGlass(FILE), "not saved");
   await click(i18n.t("filesPanel.save"));

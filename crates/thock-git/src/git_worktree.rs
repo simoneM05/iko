@@ -395,7 +395,57 @@ async fn list_worktrees_cli(repo: &Path) -> Result<Vec<WorktreeInfo>, String> {
     if !out.status.success() {
         return Err(summarize_stderr(&out.stderr));
     }
-    Ok(parse_worktree_porcelain(&out.stdout))
+    let mut listed = parse_worktree_porcelain(&out.stdout);
+    // Of a submodule git names the folder of its data (`.git/modules/x`), not
+    // the one with its files.
+    if let Some(main) = listed.first_mut().filter(|w| !w.path.is_empty() && !Path::new(&w.path).join(".git").exists()) {
+        if let Some(files) = git2::Repository::open(&main.path).ok().and_then(|repo| repo.workdir().map(Path::to_path_buf)) {
+            main.path = files.to_string_lossy().trim_end_matches(['/', '\\']).to_string();
+        }
+    }
+    Ok(listed)
+}
+
+/// The worktree of `project`'s repository found at `path`, or why not. What
+/// git lists comes from files anyone can write inside the repository, so the
+/// folder itself must also say it belongs to that same repository: a forged
+/// entry cannot name an unrelated folder.
+pub async fn worktree_of_project(project: &Path, path: &str) -> Result<WorktreeInfo, String> {
+    if !Path::new(path).is_absolute() {
+        return Err("WORKTREE_NOT_LISTED".into());
+    }
+    let listed = list_worktrees_cli(project).await?;
+    let found = listed
+        .into_iter()
+        .find(|w| same_path(&w.path, path))
+        .ok_or("WORKTREE_NOT_LISTED")?;
+    if found.prunable || !Path::new(&found.path).is_dir() {
+        return Err("WORKTREE_MISSING".into());
+    }
+    let common = |repo: &git2::Repository| std::fs::canonicalize(repo.commondir()).map_err(|e| e.to_string());
+    let repo = git2::Repository::open(&found.path).map_err(|e| e.message().to_string())?;
+    // A bare repository is listed too, and has no files to look at; nor has the
+    // folder of a repository's own data.
+    if repo.is_bare() || same_path(&repo.path().to_string_lossy(), &found.path) || common(&repo)? != common(&crate::git::open_repo(&project.to_string_lossy())?)? {
+        return Err("WORKTREE_NOT_LISTED".into());
+    }
+    Ok(found)
+}
+
+/// The user chose, in a panel, to look at another worktree of `project`: the
+/// file commands may reach that folder until Iko closes. Not for the web
+/// client nor for agents: nothing but the desktop window calls it.
+#[cfg(feature = "tauri")]
+#[tauri::command]
+pub async fn git_look_at_worktree(
+    db: tauri::State<'_, Arc<crate::db::Db>>,
+    project: String,
+    path: String,
+) -> Result<WorktreeInfo, String> {
+    let project = crate::files::ensure_allowed(&project, &db)?;
+    let found = worktree_of_project(&project, &path).await?;
+    crate::files::look_at(Path::new(&found.path))?;
+    Ok(found)
 }
 
 /// Remote prefix of a ref like "origin/main" when "origin" is a real remote.
@@ -1116,6 +1166,102 @@ mod tests {
             cancelled: AtomicBool::new(false),
             notify: Notify::new(),
         })
+    }
+
+    // ---- looking at another worktree ----------------------------------------
+
+    fn git(dir: &Path, args: &[&str]) {
+        let out = std::process::Command::new("git").arg("-C").arg(dir).args(args).output().unwrap();
+        assert!(out.status.success(), "{args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    }
+
+    #[tokio::test]
+    async fn a_worktree_iko_did_not_make_can_be_looked_at() {
+        let scratch = Scratch::new();
+        let (repo, outside) = (scratch.join("repo"), scratch.join("elsewhere/feat"));
+        std::fs::create_dir_all(&repo).unwrap();
+        init_repo(&repo);
+        git(&repo, &["worktree", "add", "-b", "feat", &outside.to_string_lossy()]);
+        let found = worktree_of_project(&repo, &outside.to_string_lossy()).await.unwrap();
+        assert_eq!(found.branch.as_deref(), Some("feat"));
+        // And back: the main folder, asked from the worktree.
+        assert!(worktree_of_project(&outside, &repo.to_string_lossy()).await.unwrap().is_main);
+    }
+
+    #[tokio::test]
+    async fn a_folder_git_does_not_list_is_refused() {
+        let scratch = Scratch::new();
+        let (repo, other) = (scratch.join("repo"), scratch.join("other"));
+        for dir in [&repo, &other] {
+            std::fs::create_dir_all(dir).unwrap();
+            init_repo(dir);
+        }
+        for path in [other.to_string_lossy().as_ref(), "/", "..", ""] {
+            assert_eq!(worktree_of_project(&repo, path).await.unwrap_err(), "WORKTREE_NOT_LISTED", "{path}");
+        }
+    }
+
+    #[tokio::test]
+    async fn an_entry_forged_in_the_repository_opens_nothing() {
+        let scratch = Scratch::new();
+        let (repo, victim) = (scratch.join("repo"), scratch.join("victim"));
+        for dir in [&repo, &victim] {
+            std::fs::create_dir_all(dir).unwrap();
+            init_repo(dir);
+        }
+        let entry = repo.join(".git/worktrees/fake");
+        std::fs::create_dir_all(&entry).unwrap();
+        std::fs::write(entry.join("gitdir"), format!("{}/.git\n", victim.display())).unwrap();
+        std::fs::write(entry.join("commondir"), "../..\n").unwrap();
+        std::fs::write(entry.join("HEAD"), "ref: refs/heads/master\n").unwrap();
+        let listed = list_worktrees_cli(&repo).await.unwrap();
+        assert!(listed.iter().any(|w| same_path(&w.path, &victim.to_string_lossy())), "git lists it: {listed:?}");
+        assert_eq!(worktree_of_project(&repo, &victim.to_string_lossy()).await.unwrap_err(), "WORKTREE_NOT_LISTED");
+    }
+
+    #[tokio::test]
+    async fn detached_and_locked_are_fine_and_a_deleted_one_is_missing() {
+        let scratch = Scratch::new();
+        let (repo, tree) = (scratch.join("repo"), scratch.join("tree"));
+        std::fs::create_dir_all(&repo).unwrap();
+        init_repo(&repo);
+        let path = tree.to_string_lossy().into_owned();
+        git(&repo, &["worktree", "add", "--detach", &path]);
+        git(&repo, &["worktree", "lock", &path]);
+        let found = worktree_of_project(&repo, &path).await.unwrap();
+        assert!(found.branch.is_none() && found.locked);
+        std::fs::remove_dir_all(&tree).unwrap();
+        assert_eq!(worktree_of_project(&repo, &path).await.unwrap_err(), "WORKTREE_MISSING");
+    }
+
+    #[tokio::test]
+    async fn a_bare_repository_has_nothing_to_look_at() {
+        let scratch = Scratch::new();
+        let (repo, bare, tree) = (scratch.join("repo"), scratch.join("bare.git"), scratch.join("tree"));
+        std::fs::create_dir_all(&repo).unwrap();
+        init_repo(&repo);
+        git(&scratch.0, &["clone", "--bare", &repo.to_string_lossy(), &bare.to_string_lossy()]);
+        git(&bare, &["worktree", "add", "-b", "feat", &tree.to_string_lossy()]);
+        assert!(worktree_of_project(&tree, &tree.to_string_lossy()).await.is_ok());
+        assert_eq!(worktree_of_project(&tree, &bare.to_string_lossy()).await.unwrap_err(), "WORKTREE_NOT_LISTED");
+    }
+
+    #[tokio::test]
+    async fn a_submodule_is_looked_at_where_its_files_are() {
+        let scratch = Scratch::new();
+        let (lib, app, tree) = (scratch.join("lib"), scratch.join("app"), scratch.join("tree"));
+        for dir in [&lib, &app] {
+            std::fs::create_dir_all(dir).unwrap();
+            init_repo(dir);
+        }
+        git(&app, &["-c", "protocol.file.allow=always", "submodule", "add", &lib.to_string_lossy(), "lib"]);
+        let sub = app.join("lib");
+        git(&sub, &["worktree", "add", "-b", "feat", &tree.to_string_lossy()]);
+        let listed = list_worktrees_cli(&sub).await.unwrap();
+        assert!(same_path(&listed[0].path, &sub.to_string_lossy()), "{listed:?}");
+        assert!(worktree_of_project(&tree, &sub.to_string_lossy()).await.is_ok());
+        let data = app.join(".git/modules/lib");
+        assert_eq!(worktree_of_project(&sub, &data.to_string_lossy()).await.unwrap_err(), "WORKTREE_NOT_LISTED");
     }
 
     // ---- pure helpers -------------------------------------------------------

@@ -682,6 +682,7 @@ pub fn run() {
             git::git_create_branch,
             git::git_init,
             git_worktree::git_worktree_list,
+            git_worktree::git_look_at_worktree,
             git_worktree::git_worktree_create,
             git_worktree::git_worktree_create_cancel,
             git_worktree::git_worktree_remove,

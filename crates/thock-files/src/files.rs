@@ -35,6 +35,16 @@ pub struct FileContent {
     pub bom: bool,
     pub decode_error: bool,
     pub line_ending: Option<String>,
+    /// What these bytes were, for `write_file` to refuse to go over someone
+    /// else's change. Only for a text read whole: nothing else can be saved.
+    pub version: Option<String>,
+}
+
+/// A save found bytes on disk that are not the ones the editor had read.
+pub const FILE_CHANGED_ON_DISK: &str = "FILE_CHANGED_ON_DISK";
+
+fn version_of(bytes: &[u8]) -> Option<String> {
+    git2::Oid::hash_object(git2::ObjectType::Blob, bytes).ok().map(|id| id.to_string())
 }
 
 #[derive(Clone, Copy)]
@@ -192,10 +202,37 @@ fn mtime_ms(meta: &std::fs::Metadata) -> i64 {
 
 pub use thock_core::paths::canonicalize_lenient;
 
+/// Worktrees the user chose to look at from the panels. In memory only and
+/// kept apart from the granted roots, which are also handed to the engines:
+/// looking at a folder must not widen what an agent may touch.
+static LOOKED_AT: parking_lot::Mutex<std::collections::BTreeSet<PathBuf>> =
+    parking_lot::Mutex::new(std::collections::BTreeSet::new());
+
+/// Lets the file commands reach `dir`. The caller has already checked that it
+/// is a worktree of a registered project (see `git_look_at_worktree`).
+pub fn look_at(dir: &Path) -> Result<(), String> {
+    let dir = canonicalize_lenient(dir)?;
+    LOOKED_AT.lock().insert(dir);
+    Ok(())
+}
+
+/// Whether only a choice in the desktop window opens `path`. The web dispatch
+/// refuses these: it runs the same commands as the window.
+pub fn only_looked_at(path: &str, db: &crate::db::Db) -> bool {
+    let looked: Vec<PathBuf> = LOOKED_AT.lock().iter().cloned().collect();
+    if looked.is_empty() || path.trim().is_empty() {
+        return false;
+    }
+    canonicalize_lenient(Path::new(path)).is_ok_and(|real| {
+        looked.iter().any(|root| real.starts_with(root)) && !registered_roots(db).iter().any(|root| real.starts_with(root))
+    })
+}
+
 /// Workspace roots, user-granted directories and the pasted-images sandbox
-/// are the only trees the file commands may touch: `path` comes over IPC and
-/// would otherwise be an arbitrary-filesystem primitive.
-fn allowed_roots(db: &crate::db::Db) -> Vec<PathBuf> {
+/// are the only trees the file commands may touch, with the worktrees looked
+/// at from the window: `path` comes over IPC and would otherwise be an
+/// arbitrary-filesystem primitive.
+fn registered_roots(db: &crate::db::Db) -> Vec<PathBuf> {
     let mut roots: Vec<PathBuf> = db
         .workspace_paths()
         .unwrap_or_default()
@@ -210,14 +247,26 @@ fn allowed_roots(db: &crate::db::Db) -> Vec<PathBuf> {
     roots
 }
 
+/// For what the desktop window asks. Agents and the web go through
+/// `ensure_registered` and `only_looked_at`.
 pub fn ensure_allowed(path: &str, db: &crate::db::Db) -> Result<PathBuf, String> {
+    let looked = LOOKED_AT.lock().iter().cloned().collect();
+    ensure_inside(path, db, looked)
+}
+
+/// Like `ensure_allowed`, without the worktrees the user only looks at.
+pub fn ensure_registered(path: &str, db: &crate::db::Db) -> Result<PathBuf, String> {
+    ensure_inside(path, db, Vec::new())
+}
+
+fn ensure_inside(path: &str, db: &crate::db::Db, mut roots: Vec<PathBuf>) -> Result<PathBuf, String> {
     // No trim: a trailing-space filename is a real, distinct path. Only a
     // whitespace-only input is rejected as empty.
     if path.trim().is_empty() {
         return Err("empty path".to_string());
     }
     let resolved = canonicalize_lenient(Path::new(path))?;
-    let roots = allowed_roots(db);
+    roots.extend(registered_roots(db));
     if roots.iter().any(|root| resolved.starts_with(root)) {
         Ok(resolved)
     } else {
@@ -425,6 +474,7 @@ pub fn read_file_blocking(
             bom: false,
             decode_error: false,
             line_ending: None,
+            version: None,
         });
     }
     let mut bytes = Vec::new();
@@ -458,6 +508,7 @@ pub fn read_file_blocking(
             bom: false,
             decode_error: false,
             line_ending: None,
+            version: None,
         });
     }
     let (text, encoding, bom, decode_error, line_ending) =
@@ -471,6 +522,7 @@ pub fn read_file_blocking(
         bom,
         decode_error,
         line_ending: Some(line_ending.to_string()),
+        version: if truncated { None } else { version_of(&bytes) },
     })
 }
 
@@ -498,7 +550,8 @@ pub async fn write_file(
     encoding: Option<String>,
     bom: Option<bool>,
     line_ending: Option<String>,
-) -> Result<(), String> {
+    expected_version: Option<String>,
+) -> Result<Option<String>, String> {
     let db = Arc::clone(db.inner());
     thock_core::process::runtime_handle().spawn_blocking(move || {
         let file = ensure_allowed(&path, &db)?;
@@ -508,10 +561,30 @@ pub async fn write_file(
             bom.unwrap_or(false),
             line_ending.as_deref(),
         )?;
-        std::fs::write(&file, bytes).map_err(|e| format!("write {}: {e}", file.display()))
+        write_checked(&file, &bytes, expected_version.as_deref())
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// Writes `bytes` and tells their version. With `expected`, only over the
+/// bytes that had that version (or over the very same ones). Something written
+/// between the reading and the writing is not seen: files have no lock that
+/// other programs respect.
+pub fn write_checked(file: &Path, bytes: &[u8], expected: Option<&str>) -> Result<Option<String>, String> {
+    let version = version_of(bytes);
+    if let Some(expected) = expected {
+        let on_disk = match std::fs::read(file) {
+            Ok(found) => version_of(&found),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            Err(e) => return Err(format!("read {}: {e}", file.display())),
+        };
+        if on_disk.as_deref() != Some(expected) && (on_disk.is_none() || on_disk != version) {
+            return Err(FILE_CHANGED_ON_DISK.to_string());
+        }
+    }
+    std::fs::write(file, bytes).map_err(|e| format!("write {}: {e}", file.display()))?;
+    Ok(version)
 }
 
 #[cfg(feature = "tauri")]
@@ -1196,6 +1269,53 @@ mod tests {
                 .as_slice(),
             &source
         );
+    }
+
+    #[test]
+    fn a_save_never_goes_over_a_change_it_has_not_seen() {
+        let dir = std::env::temp_dir().join(format!("thock-files-version-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("a.txt");
+        std::fs::write(&file, "read").unwrap();
+        let read = version_of(b"read").unwrap();
+
+        let mine = write_checked(&file, b"mine", Some(&read)).unwrap().unwrap();
+        assert_eq!(std::fs::read(&file).unwrap(), b"mine");
+        // The version it returns is the one the next save starts from.
+        std::fs::write(&file, "agent").unwrap();
+        assert_eq!(write_checked(&file, b"mine 2", Some(&mine)).unwrap_err(), FILE_CHANGED_ON_DISK);
+        assert_eq!(std::fs::read(&file).unwrap(), b"agent");
+        // Someone wrote the very same thing: nothing is lost.
+        assert!(write_checked(&file, b"agent", Some(&mine)).is_ok());
+        // Told to go over it, and a file that is gone.
+        assert!(write_checked(&file, b"mine 2", None).is_ok());
+        std::fs::remove_file(&file).unwrap();
+        assert_eq!(write_checked(&file, b"mine 3", Some(&mine)).unwrap_err(), FILE_CHANGED_ON_DISK);
+        assert!(!file.exists());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_folder_looked_at_opens_only_itself_and_is_not_a_grant() {
+        let dir = std::env::temp_dir().join(format!("thock-files-look-{}", uuid::Uuid::new_v4()));
+        for name in ["tree", "tree-2"] {
+            std::fs::create_dir_all(dir.join(name)).unwrap();
+            std::fs::write(dir.join(name).join("a.txt"), "x").unwrap();
+        }
+        let db = crate::db::Db::open_at(&dir.join("test.db")).unwrap();
+        let at = |name: &str| dir.join(name).join("a.txt").to_string_lossy().into_owned();
+        assert!(ensure_allowed(&at("tree"), &db).is_err());
+        look_at(&dir.join("tree")).unwrap();
+        assert!(ensure_allowed(&at("tree"), &db).is_ok());
+        assert!(ensure_allowed(&at("tree-2"), &db).is_err());
+        // Agents and the web stay out, until the folder is a project too.
+        assert!(ensure_registered(&at("tree"), &db).is_err());
+        assert!(only_looked_at(&at("tree"), &db));
+        assert!(only_looked_at(&dir.join("tree-2/../tree/a.txt").to_string_lossy(), &db));
+        assert!(!only_looked_at(&at("tree-2"), &db));
+        // The engines are handed the granted folders: this one is not there.
+        assert!(db.granted_roots().unwrap().is_empty());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
