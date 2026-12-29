@@ -371,6 +371,12 @@ export const it: Messages = {
     newTab: "Nuova scheda",
     closeTab: "Chiudi {{name}}",
     unseen: "Pagina nuova",
+    readsOn: "Gli agenti possono leggere {{site}}. Premi per impedirlo.",
+    readsOff: "Gli agenti non possono leggere {{site}}. Premi per permetterlo.",
+    readAsk: "Un agente vuole leggere {{site}}.",
+    readNote: "Vede quello che vedi tu, con il tuo accesso, finché non chiudi Iko.",
+    readNo: "Non ora",
+    readYes: "Consenti",
     noAnswer: "{{site}} non risponde. È avviato?",
     noPage: "{{site}} non si apre. Controlla la connessione.",
   },
@@ -2368,6 +2374,10 @@ export const it: Messages = {
       typingInterrupt: "Si ferma e legge subito il nuovo messaggio.",
       queue: "Aspetta il turno",
       interrupt: "Interrompe",
+      readPages: {
+        name: "Gli agenti possono leggere le pagine",
+        desc: "Testo e immagine delle pagine web nel Browser. Per ogni sito te lo chiede prima.",
+      },
       app: {
         name: "Gli agenti possono aprire cose in Iko",
         desc: "Pagine, file e pannelli, con un MCP integrato. Dal prossimo messaggio.",

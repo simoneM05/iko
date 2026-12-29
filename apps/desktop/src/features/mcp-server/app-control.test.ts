@@ -30,6 +30,7 @@ vi.mock("@thock/chat/features/chat/artifact-panel/store", () => ({
   useArtifacts: { getState: () => ({ open: openArtifact }) },
 }));
 
+import { setViewOfTab, useReaders } from "@thock/workbench/features/site/readers";
 import { hasUnseen, tabsOf, useSites } from "@thock/workbench/features/site/store";
 import { usePanelsStore } from "../../shell/pane/use-panels";
 import { controlApp } from "./app-control";
@@ -45,6 +46,7 @@ beforeEach(() => {
   session.sessions = [];
   session.streamingByKey = { "claude:s1": true };
   useSites.setState({ byProject: {}, requests: 0, shown: null });
+  useReaders.setState({ byProject: {} });
   usePanelsStore.setState({ open: [] });
   openFile.mockReset();
   openArtifact.mockReset();
@@ -205,14 +207,66 @@ it.each(["open_file", "show_panel", "reload_page"])("%s leaves another project a
 it("tells what is open without what follows an address", () => {
   ask("open_page", { url: "https://example.com/a?key=secret#t" });
   ask("show_panel", { panel: "files" });
-  const text = ask("status");
+  const text = ask("status") as string;
   expect(JSON.parse(text)).toEqual({
     projectOnScreen: true,
     pages: [{ address: "https://example.com/a", front: true }],
     fileOnScreen: "/w/a.ts",
     openPanels: ["files"],
   });
-  expect(JSON.parse(ask("status", {}, "/other"))).toEqual({ projectOnScreen: false, pages: [] });
+  expect(JSON.parse(ask("status", {}, "/other") as string)).toEqual({ projectOnScreen: false, pages: [] });
+});
+
+describe.each(["read_page", "page_image"])("%s", (tool) => {
+  const site = "https://example.com";
+  const allow = (yes: boolean, project = "/w") => useReaders.getState().answer(project, site, yes);
+  const front = (project = "/w") => tabs(project).active!;
+
+  it("reads nothing before the user allowed the site, and shows them the question", () => {
+    useSites.getState().open(`${site}/a?key=secret`, "/w");
+    expect(() => ask(tool)).toThrow(`has to allow ${site} first`);
+    expect(useReaders.getState().byProject).toEqual({ "/w": { [site]: "asked" } });
+    expect(usePanelsStore.getState().open).toEqual(["site"]);
+    expect(() => ask(tool)).toThrow("Nothing was read");
+  });
+
+  it("gives the view of the page in front once allowed", () => {
+    useSites.getState().open(`${site}/a`, "/w");
+    allow(true);
+    expect(() => ask(tool)).toThrow("not loaded yet");
+    setViewOfTab(front(), 41);
+    expect(ask(tool)).toEqual({ view: 41, origin: site });
+    setViewOfTab(front(), null);
+  });
+
+  it("takes a no for good, and asks again for another site", () => {
+    useSites.getState().open(`${site}/a`, "/w");
+    allow(false);
+    expect(() => ask(tool)).toThrow("Do not ask again");
+    useSites.getState().open("https://example.org/", "/w");
+    expect(() => ask(tool)).toThrow("has to allow https://example.org first");
+  });
+
+  it("a yes given in a project says nothing for another", () => {
+    useSites.getState().open(`${site}/a`, "/other");
+    allow(true);
+    expect(() => ask(tool, {}, "/other")).toThrow("has to allow");
+  });
+
+  it("from behind it marks the tab and opens no panel", () => {
+    useSites.getState().open(`${site}/a`, "/other");
+    expect(() => ask(tool, {}, "/other")).toThrow("has to allow");
+    expect(usePanelsStore.getState().open).toEqual([]);
+    expect(pages("/other")).toEqual([`${site}/a`]);
+    expect(hasUnseen(useSites.getState(), "/other")).toBe(true);
+  });
+
+  it("has nothing to give without a page, and leaves the sites of this computer to the agent", () => {
+    expect(() => ask(tool)).toThrow("No page is open");
+    useSites.getState().open("http://localhost:5173/", "/w");
+    expect(() => ask(tool)).toThrow("read it with your own tools");
+    expect(useReaders.getState().byProject).toEqual({});
+  });
 });
 
 it("does nothing in the classic interface", () => {

@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   getAppSettings: vi.fn(),
   updateAppSettings: vi.fn(),
   setAppControl: vi.fn(),
+  setAppReadPages: vi.fn(),
   autostartGet: vi.fn(),
   autostartSet: vi.fn(),
   terminalShells: vi.fn(),
@@ -19,6 +20,7 @@ vi.mock("@thock/ipc", () => ({
       getAppSettings: mocks.getAppSettings,
       updateAppSettings: mocks.updateAppSettings,
       setAppControl: mocks.setAppControl,
+      setAppReadPages: mocks.setAppReadPages,
       autostartGet: mocks.autostartGet,
       autostartSet: mocks.autostartSet,
       terminalShells: mocks.terminalShells,
@@ -26,6 +28,7 @@ vi.mock("@thock/ipc", () => ({
     { get: (target, prop) => (prop in target ? Reflect.get(target, prop) : async () => null) },
   ),
 }));
+vi.mock("@thock/ipc/platform", async (original) => ({ ...(await original<object>()), IS_LINUX: true, isWeb: false }));
 vi.mock("@thock/ipc/transport", async (original) => ({
   ...(await original<typeof import("@thock/ipc/transport")>()),
   isWeb: false,
@@ -271,5 +274,16 @@ describe("agents opening things in Iko", () => {
     await click(toggle("appControl"));
     expect(toggle("appControl").getAttribute("aria-checked")).toBe("true");
     expect(row("appControl")!.textContent).toContain("disk full");
+  });
+
+  it("lets them read pages only with the first one on, and by a choice of its own", async () => {
+    await render(<AgentsWorkSection />);
+    expect(toggle("appReadPages").hasAttribute("disabled")).toBe(true);
+    await click(toggle("appControl"));
+    expect(toggle("appReadPages").hasAttribute("disabled")).toBe(false);
+    expect(toggle("appReadPages").getAttribute("aria-checked")).toBe("false");
+    await click(toggle("appReadPages"));
+    expect(mocks.setAppReadPages).toHaveBeenLastCalledWith(true);
+    expect(toggle("appReadPages").getAttribute("aria-checked")).toBe("true");
   });
 });

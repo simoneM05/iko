@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use serde_json::{json, Value};
 use tauri::{Emitter, Manager};
-use thock_agents::app_control::{link_path, Answer, Call, Link, MAX_LINE};
+use thock_agents::app_control::{link_path, Answer, Call, Link, Picture, MAX_LINE};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
 
@@ -29,22 +29,40 @@ fn is_on() -> bool {
     crate::settings::read_settings().is_ok_and(|settings| settings.app_control == Some(true))
 }
 
+/// Reading a page is a choice of its own: whoever turned the tools on before
+/// there was any does not get it with them.
+fn reads_pages() -> bool {
+    crate::settings::read_settings().is_ok_and(|settings| settings.app_read_pages == Some(true))
+}
+
 /// The user's choice, from the question at the first start or from Settings.
 /// Desktop only, never in web/dispatch.rs: a remote client must not be able to
 /// hand the agents the window of this computer.
 #[tauri::command(async)]
 pub fn app_control_set(app: tauri::AppHandle, on: bool) -> Result<(), String> {
-    {
-        let _guard = crate::settings::settings_write_lock();
-        let mut settings = crate::settings::read_settings()?;
-        settings.app_control = Some(on);
-        // A warning is about some other field; ours is on disk by then.
-        if let Some(warning) = crate::settings::persist_settings_committed(&mut settings)? {
-            eprintln!("[app-link] settings saved with a warning: {warning}");
-        }
-    }
+    save(|settings| settings.app_control = Some(on))?;
     start(&app);
     let _ = app.emit("settings://changed", ());
+    Ok(())
+}
+
+/// Whether the agents may read the pages of the Browser panel, a site at a
+/// time. Desktop only, like `app_control_set`.
+#[tauri::command(async)]
+pub fn app_read_pages_set(app: tauri::AppHandle, on: bool) -> Result<(), String> {
+    save(|settings| settings.app_read_pages = Some(on))?;
+    let _ = app.emit("settings://changed", ());
+    Ok(())
+}
+
+fn save(change: impl FnOnce(&mut crate::settings::AppSettings)) -> Result<(), String> {
+    let _guard = crate::settings::settings_write_lock();
+    let mut settings = crate::settings::read_settings()?;
+    change(&mut settings);
+    // A warning is about some other field; ours is on disk by then.
+    if let Some(warning) = crate::settings::persist_settings_committed(&mut settings)? {
+        eprintln!("[app-link] settings saved with a warning: {warning}");
+    }
     Ok(())
 }
 
@@ -85,9 +103,21 @@ async fn listen(app: tauri::AppHandle) -> Result<(), String> {
     }
 }
 
+/// What a tool gives back.
+struct Said {
+    text: String,
+    image: Option<Picture>,
+}
+
+impl From<String> for Said {
+    fn from(text: String) -> Self {
+        Self { text, image: None }
+    }
+}
+
 async fn serve<F>(mut stream: TcpStream, token: &str, run: impl FnOnce(Call) -> F)
 where
-    F: std::future::Future<Output = Result<String, String>>,
+    F: std::future::Future<Output = Result<Said, String>>,
 {
     let mut line = String::new();
     let read = async { BufReader::new((&mut stream).take(MAX_LINE)).read_line(&mut line).await };
@@ -98,17 +128,17 @@ where
     if !crate::mcp_server::same_secret(&call.token, token) {
         return;
     }
-    let (ok, text) = match run(call).await {
-        Ok(text) => (true, text),
-        Err(text) => (false, text),
+    let answer = match run(call).await {
+        Ok(Said { text, image }) => Answer { ok: true, text, image },
+        Err(text) => Answer { ok: false, text, image: None },
     };
-    if let Ok(mut answer) = serde_json::to_vec(&Answer { ok, text }) {
+    if let Ok(mut answer) = serde_json::to_vec(&answer) {
         answer.push(b'\n');
         let _ = stream.write_all(&answer).await;
     }
 }
 
-async fn run(app: &tauri::AppHandle, call: Call) -> Result<String, String> {
+async fn run(app: &tauri::AppHandle, call: Call) -> Result<Said, String> {
     // A CLI started before the user changed their mind still has the tools.
     if !is_on() {
         return Err("The user turned these tools off in Iko's settings.".into());
@@ -124,13 +154,34 @@ async fn run(app: &tauri::AppHandle, call: Call) -> Result<String, String> {
         }
         "show_panel" => args["panel"] = call.args["panel"].clone(),
         "reload_page" | "status" => {}
+        "read_page" | "page_image" if !reads_pages() => {
+            return Err("The user has not turned this on. If it would help, tell them where: Settings, General, Agents at work, \"Let agents read pages\".".into());
+        }
+        "read_page" | "page_image" => {}
         other => return Err(format!("unknown tool: {other}")),
     }
     let answer = crate::mcp_server::ask_window(app, "app_control", args, WINDOW_TIMEOUT).await?;
+    // The window said which page, and that the user allows its site.
+    match call.tool.as_str() {
+        "read_page" => {
+            let from = call.args["from"].as_u64().and_then(|from| usize::try_from(from).ok()).unwrap_or(0);
+            return Ok(crate::site_read::text(app, allowed(answer)?, from).await?.into());
+        }
+        "page_image" => {
+            let (text, image) = crate::site_read::image(app, allowed(answer)?).await?;
+            return Ok(Said { text, image: Some(image) });
+        }
+        _ => {}
+    }
     Ok(match answer {
         Value::String(text) => text,
         other => other.to_string(),
-    })
+    }
+    .into())
+}
+
+fn allowed(answer: Value) -> Result<crate::site_read::Allowed, String> {
+    serde_json::from_value(answer).map_err(|error| format!("Iko did not say which page: {error}"))
 }
 
 /// The file as the window opens it. Outside the projects and the allowed
@@ -163,7 +214,7 @@ mod tests {
         let mut ran = false;
         serve(stream, "secret", |call| {
             ran = true;
-            async move { Ok(format!("did {}", call.tool)) }
+            async move { Ok(format!("did {}", call.tool).into()) }
         })
         .await;
         let mut answer = String::new();
