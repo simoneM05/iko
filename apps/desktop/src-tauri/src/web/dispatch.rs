@@ -287,6 +287,13 @@ struct RecordAcceptedFramesArgs {
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+struct ApplyToSessionsArgs {
+    action: crate::history::reader::SessionAction,
+    sessions: Vec<crate::history::SessionMeta>,
+    last: bool,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct ArchiveSessionArgs {
     session: crate::history::SessionMeta,
 }
@@ -979,6 +986,10 @@ pub(crate) async fn dispatch(
         "delete_session" => {
             let a: EngineSessionArgs = parse_args(&raw)?;
             ser(crate::history::reader::delete_session(app.state(), a.engine, a.session_id).await)
+        }
+        "apply_to_sessions" => {
+            let a: ApplyToSessionsArgs = parse_args(&raw)?;
+            ser(crate::history::reader::apply_to_sessions(app.state(), a.action, a.sessions, a.last).await)
         }
         "pin_session" => {
             let a: PinSessionArgs = parse_args(&raw)?;

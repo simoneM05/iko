@@ -1,7 +1,7 @@
 use super::{parse_session_file, Message, ParsedSession, SessionMeta};
 use parking_lot::Mutex;
 use rusqlite::OptionalExtension;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
@@ -1101,6 +1101,17 @@ pub(super) fn delete_session_blocking(
     engine: &str,
     session_id: &str,
 ) -> Result<(), String> {
+    delete_session_after_scan(db, engine, session_id, &mut false)
+}
+
+/// `scanned`: whether the group this deletion belongs to already looked for
+/// files not indexed yet. One scan is enough for all of them.
+fn delete_session_after_scan(
+    db: &crate::db::Db,
+    engine: &str,
+    session_id: &str,
+    scanned: &mut bool,
+) -> Result<(), String> {
     // A failed first turn can announce an id before its transcript is indexed.
     // Hold the scan lock through deletion so an older scan cannot reinsert it.
     if !crate::config::ENGINES.contains(&engine) {
@@ -1108,9 +1119,10 @@ pub(super) fn delete_session_blocking(
     }
     let scan_guard = super::scanner::SCAN_LOCK.lock();
     let mut path = find_session_file_path(db, engine, session_id)?;
-    if path.is_none() {
+    if path.is_none() && !*scanned {
         super::scanner::scan_with_guard(db, || {}, &scan_guard)
             .map_err(|e| format!("scan before deleting {engine}/{session_id}: {e}"))?;
+        *scanned = true;
         path = find_session_file_path(db, engine, session_id)?;
     }
     if let Some(path) = path {
@@ -1164,6 +1176,87 @@ pub async fn delete_session(
     .map_err(|e| e.to_string())??;
     sink.emit_sessions_changed();
     Ok(())
+}
+
+/// What to do with a group of conversations.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SessionAction {
+    Delete,
+    Archive,
+    Restore,
+}
+
+/// How it went for one conversation of the group; no error = done.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionOutcome {
+    pub engine: String,
+    pub session_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+fn apply_to_sessions_in(
+    db: &crate::db::Db,
+    processes: &crate::engine::ProcessRegistry,
+    action: SessionAction,
+    sessions: &[SessionMeta],
+) -> Vec<SessionOutcome> {
+    let mut scanned = false;
+    sessions
+        .iter()
+        .map(|session| {
+            let (engine, id) = (session.engine.as_str(), session.session_id.as_str());
+            let result = if action != SessionAction::Restore && processes.get(id).is_some() {
+                Err("THOCK_SESSION_WORKING".to_string())
+            } else {
+                match action {
+                    SessionAction::Delete => with_native_session_mutation(processes, engine, id, || {
+                        delete_session_after_scan(db, engine, id, &mut scanned)
+                    }),
+                    SessionAction::Archive => archive_session_in(db, session),
+                    SessionAction::Restore => restore_session_in(db, engine, id),
+                }
+            };
+            SessionOutcome {
+                engine: session.engine.clone(),
+                session_id: session.session_id.clone(),
+                error: result.err(),
+            }
+        })
+        .collect()
+}
+
+/// Delete, archive or restore a group of conversations, one after the other:
+/// one that cannot be done says why and does not stop the others. The caller
+/// sends small groups, so it can show how far it is and stop between two of
+/// them; the lists are told to refresh only with the last one (`last`, which
+/// may be empty).
+pub async fn apply_to_sessions(
+    state: &crate::HistoryState,
+    action: SessionAction,
+    sessions: Vec<SessionMeta>,
+    last: bool,
+) -> Result<Vec<SessionOutcome>, String> {
+    if action == SessionAction::Delete {
+        // As in `delete_session`: a resident daemon must not write the file back.
+        for session in &sessions {
+            if session.engine == "omp" && state.processes.get(&session.session_id).is_none() {
+                state.omp_daemon.close_session(&session.session_id).await;
+            }
+        }
+    }
+    let db = Arc::clone(&state.db);
+    let processes = Arc::clone(&state.processes);
+    let outcomes = thock_core::process::runtime_handle()
+        .spawn_blocking(move || apply_to_sessions_in(&db, &processes, action, &sessions))
+        .await
+        .map_err(|e| e.to_string())?;
+    if last {
+        state.sink.emit_sessions_changed();
+    }
+    Ok(outcomes)
 }
 
 pub async fn pin_session(
@@ -2031,6 +2124,53 @@ mod tests {
         assert!(!project.join("sid").exists());
         super::super::scanner::scan_with(&db, || {}).unwrap();
         assert!(list_sessions_from(&db).unwrap().is_empty());
+        match previous {
+            Some(value) => std::env::set_var("CLAUDE_CONFIG_DIR", value),
+            None => std::env::remove_var("CLAUDE_CONFIG_DIR"),
+        }
+        drop(db);
+        std::fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn a_group_goes_on_after_one_that_cannot_be_deleted() {
+        let _lock = crate::history::scanner::tests::HOME_LOCK.lock();
+        let home = scratch_dir("group-delete");
+        let previous = std::env::var_os("CLAUDE_CONFIG_DIR");
+        std::env::set_var("CLAUDE_CONFIG_DIR", &home);
+        let project = home.join("projects/project");
+        std::fs::create_dir_all(&project).unwrap();
+        let db = crate::db::Db::open_at(&home.join("app.db")).unwrap();
+        let file = |id: &str| project.join(format!("{id}.jsonl"));
+        for id in ["one", "stuck", "busy", "last"] {
+            std::fs::write(file(id), "transcript").unwrap();
+            db.0.lock().execute("INSERT INTO sessions(engine,session_id,workspace_path,file_path,file_size,file_mtime_ms) VALUES('claude',?1,'/ws',?2,1,1)", [id, file(id).to_string_lossy().as_ref()]).unwrap();
+        }
+        // A file where the tool-result folder should be: this one is refused.
+        std::fs::write(project.join("stuck"), "invalid directory").unwrap();
+        let processes = crate::engine::ProcessRegistry::default();
+        let busy = processes.begin_session_edit("busy").unwrap();
+        let sessions = list_sessions_from(&db).unwrap();
+        assert_eq!(sessions.len(), 4);
+
+        let outcomes = apply_to_sessions_in(&db, &processes, SessionAction::Delete, &sessions);
+        let failed = |id: &str| outcomes.iter().find(|o| o.session_id == id).unwrap().error.clone();
+        assert_eq!(outcomes.len(), 4);
+        assert_eq!(failed("one"), None);
+        assert_eq!(failed("last"), None);
+        assert!(failed("stuck").is_some());
+        assert!(failed("busy").unwrap().starts_with("THOCK_SESSION_NATIVE_BUSY"));
+        assert!(!file("one").exists() && !file("last").exists());
+        assert!(file("stuck").exists() && file("busy").exists());
+        drop(busy);
+
+        let left = list_sessions_from(&db).unwrap();
+        assert_eq!(left.len(), 2);
+        let all_done = |outcomes: Vec<SessionOutcome>| outcomes.iter().all(|o| o.error.is_none());
+        assert!(all_done(apply_to_sessions_in(&db, &processes, SessionAction::Archive, &left)));
+        assert_eq!(list_archived_sessions_from(&db).unwrap().len(), 2);
+        assert!(all_done(apply_to_sessions_in(&db, &processes, SessionAction::Restore, &left)));
+        assert!(list_archived_sessions_from(&db).unwrap().is_empty());
         match previous {
             Some(value) => std::env::set_var("CLAUDE_CONFIG_DIR", value),
             None => std::env::remove_var("CLAUDE_CONFIG_DIR"),

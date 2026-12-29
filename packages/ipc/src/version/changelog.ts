@@ -32,6 +32,28 @@ export function changelogEntryFor(version: string): ChangelogEntry | undefined {
 
 export const CHANGELOG_DATA: ChangelogEntry[] = [
   {
+    version: "0.7.15",
+    date: "2026-12-29",
+    content: {
+      en: `# Clean up many conversations at once
+
+Choose as many as you like, in one or more projects, and delete or archive them together.
+
+## Choose
+
+"Select" in the menu of a conversation, or "Select conversations" in the menu of a project. Click the rows you want, or Shift+click to take those in between. The box beside a project takes all of its conversations, hidden ones included; a worktree has its own box. Esc leaves everything as it was.
+
+## Delete or archive
+
+One question for all of them: how many, of which projects, and how many are pinned. You can stop halfway, and at the end you read what was done and what was not, with the reason.
+
+## Improvements
+
+- **Archive:** Settings › Projects › Archive has the same choice, to delete many or bring them back. "Select all" follows the project you are looking at.
+- **Conversations at work:** they are left alone and stay chosen, so you can try again later.`,
+    },
+  },
+  {
     version: "0.7.14",
     date: "2026-12-29",
     content: {

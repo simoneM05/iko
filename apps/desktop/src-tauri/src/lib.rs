@@ -575,6 +575,7 @@ pub fn run() {
             history::edit::open_session_file_in_default_editor,
             history::search::search_messages,
             history::reader::delete_session,
+            history::reader::apply_to_sessions,
             history::reader::pin_session,
             history::reader::rename_session,
             // Session fork: resolve the fork point, allocate a new id, and **immediately** write the inherited prefix transcript and register the `sessions` row (persisted on click, not in two steps)

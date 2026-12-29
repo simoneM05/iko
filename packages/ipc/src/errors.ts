@@ -32,6 +32,9 @@ export function errorText(err: unknown): string {
     if (text === "THOCK_SESSION_NOT_FOUND") {
       return i18n.t("chat.renameSessionMissing") || text;
     }
+    if (text === "THOCK_SESSION_WORKING") {
+      return i18n.t("chat.select.working") || text;
+    }
     if (text.startsWith("THOCK_SESSION_NATIVE_BUSY:")) {
       return i18n.t("chat.nativeSessionBusy") || text;
     }

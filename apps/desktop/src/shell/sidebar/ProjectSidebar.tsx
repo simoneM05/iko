@@ -1,6 +1,7 @@
 import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
-import { useCallback, useEffect, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { AppVersionButton } from "./AppVersionButton";
+import { ChosenBar, PickProject, pickRow, useLeaveOnEscape, usePicked } from "./choosing";
 import { useTranslation } from "react-i18next";
 import type {
   AiChatRepo,
@@ -26,6 +27,8 @@ import { ProjectIcon } from "@thock/ui/kit/project-icons";
 import { Icon, IconButton, Kbd, StatusMark, kx, type RunStatus } from "@thock/ui/kit/primitives";
 import type { IconName } from "@thock/ui/kit/icons";
 import { useUiPrefs } from "@thock/ui/kit/ui-prefs";
+import { PickBox } from "@thock/workbench/features/select/PickBox";
+import { useChatSelection } from "@thock/workbench/features/select/selection";
 import { useShortcutKeys } from "@thock/workbench/features/shortcuts/keys";
 
 export interface ProjectSidebarProps {
@@ -83,6 +86,9 @@ export function ProjectSidebar(props: ProjectSidebarProps) {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
     if (sidebarListKey(event.currentTarget, event.target as HTMLElement, event.key)) event.preventDefault();
   }, []);
+  const nav = useRef<HTMLElement>(null);
+  useLeaveOnEscape(nav);
+  const startChoosing = useChatSelection((s) => s.start);
   const [threadMenu, setThreadMenu] = useState<ThreadMenuState | null>(null);
   const [projectMenu, setProjectMenu] = useState<WorkspaceMenuState | null>(null);
   const setWorkspaceIcon = useChatStore((s) => s.setWorkspaceIcon);
@@ -108,7 +114,7 @@ export function ProjectSidebar(props: ProjectSidebarProps) {
   };
 
   return (
-    <nav aria-label={t("shell.projects")} className="k-sidebar flex h-full min-h-0 flex-col">
+    <nav ref={nav} aria-label={t("shell.projects")} className="k-sidebar flex h-full min-h-0 flex-col">
       {/* The one main action, with "add project" beside it: one icon column
           shared with every row below. */}
       <div className="flex shrink-0 items-center gap-1 px-2 pt-2 pb-3">
@@ -138,6 +144,8 @@ export function ProjectSidebar(props: ProjectSidebarProps) {
 
       </div>
 
+      <ChosenBar sections={props.sections} />
+
       {/* Footer: Settings (Skills and MCP live there) and the running version,
           which opens About. Plan limits are under the composer, their one place. */}
       <div className="flex h-11 shrink-0 items-center gap-1 px-2">
@@ -154,6 +162,7 @@ export function ProjectSidebar(props: ProjectSidebarProps) {
           onThreadAction={props.onThreadAction}
           onCopyId={props.onCopyThreadId}
           onOpenWith={props.onThreadSelect}
+          onSelectMany={startChoosing}
         />
       )}
       {projectMenu && (
@@ -166,6 +175,7 @@ export function ProjectSidebar(props: ProjectSidebarProps) {
           onSetIcon={(id, icon) => void setWorkspaceIcon(id, icon)}
           onNewWorktree={props.onNewWorktree}
           onDeleteWorktree={props.onDeleteWorktree}
+          onSelectMany={() => startChoosing()}
         />
       )}
     </nav>
@@ -267,6 +277,7 @@ function ProjectGroup({
   shut?: boolean;
 }) {
   const { t } = useTranslation();
+  const choosing = useChatSelection((s) => s.on);
   const hasActive = repo.threads.some((th) => th.id === row.activeThreadId);
   const [unfolded, setOpen] = useState(repo.threads.length > 0 || hasActive || Boolean(repo.defaultOpen));
   const open = unfolded && !shut;
@@ -329,7 +340,8 @@ function ProjectGroup({
             )}
           />
         </PlainButton>
-        {(folded !== "idle" || count > 0) && (
+        {choosing && <PickProject repo={repo} />}
+        {!choosing && (folded !== "idle" || count > 0) && (
           <span
             data-project-end
             className={kx(
@@ -340,7 +352,7 @@ function ProjectGroup({
             {folded !== "idle" ? <StatusMark status={folded} label={t(`shell.status.${folded}`)} /> : count}
           </span>
         )}
-        {repo.id && (
+        {!choosing && repo.id && (
           <IconButton
             icon="newConversation"
             size="sm"
@@ -400,6 +412,8 @@ function ThreadRow({
   const id = thread.id;
   const selected = id != null && id === activeThreadId;
   const color = useChatColor(id);
+  const picked = usePicked(thread);
+  const choosing = picked !== null;
   const status = threadStatus(thread, id != null && waitingIds.has(id));
   const statusLabel = status === "idle" ? undefined : t(`shell.status.${status}`);
   // Dragged onto the conversation area: into a tab row, or onto a pane's edge to split (#84).
@@ -413,21 +427,26 @@ function ThreadRow({
     <li>
       <PlainButton
         aria-current={selected ? "true" : undefined}
+        {...(choosing && { role: "checkbox", "aria-checked": picked === true, "aria-disabled": picked === "no" || undefined })}
         data-nav-row="conversation"
         data-thread-id={id}
         data-chat-color={color ?? undefined}
-        onClick={(e) => id && onSelect(id, openModeFromEvent(e))}
+        onClick={(e) => {
+          if (!id) return;
+          if (!choosing) onSelect(id, openModeFromEvent(e));
+          else if (picked !== "no") pickRow(e.currentTarget, id, e.shiftKey);
+        }}
         onAuxClick={(e) => {
           // Middle click: a new tab, like Ctrl+click.
           if (!id || e.button !== 1) return;
           e.preventDefault();
-          onSelect(id, "tab");
+          if (!choosing) onSelect(id, "tab");
         }}
         onMouseDown={(e) => {
-          if (e.button === 1) e.preventDefault();
+          if (e.button === 1 || (choosing && e.shiftKey)) e.preventDefault();
         }}
-        onPointerDown={startDrag}
-        onContextMenu={id ? (e) => onMenu(e, id) : undefined}
+        onPointerDown={choosing ? undefined : startDrag}
+        onContextMenu={id ? (e) => (choosing ? e.preventDefault() : onMenu(e, id)) : undefined}
         // Full title only when the row cuts it; otherwise the tooltip just
         // repeats the visible text and covers the row above. The subfolder is
         // there in full: the row has room for its last part only.
@@ -442,11 +461,13 @@ function ThreadRow({
           "group relative flex h-8 w-full cursor-pointer items-center gap-2 rounded-md pr-2.5 pl-8 text-left text-ui transition-colors duration-(--k-dur-instant) [[data-k-density=compact]_&]:h-7",
           color
             ? "k-chat-tint text-fg-1"
-            : selected ? "bg-selected text-fg-1" : "text-fg-2 hover:bg-hover hover:text-fg-1",
+            : (choosing ? picked === true : selected) ? "bg-selected text-fg-1" : "text-fg-2 hover:bg-hover hover:text-fg-1",
+          picked === "no" && "cursor-default opacity-50",
         )}
       >
         {/* In the icon column, which conversations leave empty. */}
-        {color && <span aria-hidden className="absolute top-1/2 left-3 size-2 -translate-y-1/2 rounded-full bg-(--k-chat-color)" />}
+        {choosing && picked !== "no" && <PickBox picked={picked} className="absolute top-1/2 left-2 -translate-y-1/2" />}
+        {color && !choosing && <span aria-hidden className="absolute top-1/2 left-3 size-2 -translate-y-1/2 rounded-full bg-(--k-chat-color)" />}
         <span data-row-label className={kx("min-w-0 flex-1 truncate", thread.unseen && "font-medium text-fg-1")}>{thread.label}</span>
         {thread.pinned && (
           <span role="img" aria-label={t("chat.panes.pinned")} className="flex shrink-0 text-fg-3">
