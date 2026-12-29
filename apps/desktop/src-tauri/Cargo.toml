@@ -1,6 +1,6 @@
 [package]
 name = "thock"
-version = "0.7.16"
+version = "0.7.17"
 description = "Iko - multi-CLI AI chat desktop"
 edition = "2021"
 rust-version = "1.90"
@@ -151,7 +151,8 @@ base64 = { workspace = true }
 # Feature-unify openssl-sys to "vendored" on macOS only: git2 → libgit2-sys/libssh2-sys
 # otherwise dynamically links Homebrew's libssl/libcrypto (e.g. libssl.4.dylib), which
 # crashes the shipped .app at launch on any machine without that exact Homebrew install.
-# On Linux the system OpenSSL is used, so no build compiles OpenSSL from source.
+# On Linux no build compiles OpenSSL from source: development uses the system's,
+# and release.yml links the static one of the build machine (OPENSSL_STATIC).
 openssl-sys = { version = "0.9", features = ["vendored"] }
 # NSPasteboard file-URL reads in clipboard.rs (Finder copies expose no path to
 # the webview). NSWorkspace resolves

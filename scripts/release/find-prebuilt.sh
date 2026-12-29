@@ -39,7 +39,7 @@ fi
 # A run can succeed without packages (version already released) or lose them
 # with time (artifact retention).
 WANTED=(appimage-x86_64 deb-x86_64)
-case "$VERSION" in *-*) ;; *) WANTED+=(rpm-x86_64) ;; esac
+case "$VERSION" in *-*) ;; *) WANTED+=(rpm-x86_64 pacman-x86_64) ;; esac
 FOUND=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN}/artifacts" \
   --jq '.artifacts[] | select(.expired | not) | .name') || FOUND=""
 for name in "${WANTED[@]}"; do

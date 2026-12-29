@@ -41,16 +41,18 @@ In the GitHub file, add this before Improvements, with the previous version:
 ## Install
 
 - From <previous version>: Settings › About › "Check for updates", then "Update and restart". For a pre-release the channel must be "Pre-releases too".
-- Linux: AppImage (any distribution, Fedora included) or `.deb` (Ubuntu, Debian).
+- Linux: `curl -fsSL https://github.com/simoneM05/iko/releases/latest/download/install.sh | sh` picks the package of your system. By hand: `.deb` (Ubuntu, Debian), `.rpm` (Fedora, openSUSE), `.pkg.tar.zst` (Arch) or the AppImage (any distribution).
 - Windows: the `-setup.exe` installer. It is not signed yet, so SmartScreen may show "Windows protected your PC": choose "More info", then "Run anyway".
 ```
+
+The command installs the latest stable version: in the notes of a pre-release keep only the packages, which are `.deb` and AppImage.
 
 Windows is off by default in `release.yml`: leave its line out unless you tick `windows` when you run the workflow.
 
 ## Publishing
 
 1. Push the version bump to a branch named `release/<version>` and open the PR to `main`. The push already builds the Linux packages, while CI runs.
-2. Merge the PR, then run the **Release** workflow on `main` with the version. If `main` has exactly the files of the release branch, the packages are ready and are only published; otherwise the workflow builds them first.
+2. Merge the PR, then run the **Release** workflow on `main` with the version. If `main` has exactly the files of the release branch, the packages are ready and are only published; otherwise the workflow builds them first. For a stable version `install.sh` has then been run with them on clean Ubuntu, Debian, Fedora, openSUSE and Arch systems (`scripts/release/test-install.sh`), and a failure there stops the release.
 
 ## Pictures
 
