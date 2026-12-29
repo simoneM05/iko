@@ -18,11 +18,11 @@ import { cn } from "@thock/ui/shadcn/utils";
 import { recall, remember } from "./prefs";
 
 /**
- * The gh login of the Tracker: whether it is allowed, and the confirmation
+ * The gh login of the Tracker and of the sidebar's panels: whether it is allowed, and the confirmation
  * that names the command and the only host before it is. Reading the state
  * checks Thock's own consent file and whether `gh` is installed, nothing else.
  */
-export function useGhLogin(onChanged: () => void) {
+export function useGhLogin(onChanged: (enabled: boolean) => void) {
   /** undefined until known, and always on the web client (no route). */
   const [gh, setGh] = useState<GhLogin | undefined>(undefined);
   const [asking, setAsking] = useState(false);
@@ -36,7 +36,7 @@ export function useGhLogin(onChanged: () => void) {
     try {
       await ipc.ghLoginSet(enabled);
       setGh(await ipc.ghLoginGet());
-      onChanged();
+      onChanged(enabled);
     } catch (e) {
       setError(String(e));
     }

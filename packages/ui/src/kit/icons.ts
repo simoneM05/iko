@@ -67,6 +67,8 @@ import Copy from "../icons/copy";
 import MessageSquare from "../icons/message-square";
 import RotateCcw from "../icons/rotate-ccw";
 import GitFork from "../icons/git-fork";
+import GitPullRequest from "../icons/git-pull-request";
+import CircleDot from "../icons/circle-dot";
 import Square from "../icons/square";
 import Paperclip from "../icons/paperclip";
 import AtSign from "../icons/at-sign";
@@ -170,6 +172,8 @@ const drawnIcons = {
   commit: GitCommitHorizontal,
   branch: GitBranch,
   worktree: FolderGit2,
+  pullRequest: GitPullRequest,
+  issue: CircleDot,
   // Message
   check: Check,
   copy: Copy,

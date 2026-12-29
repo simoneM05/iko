@@ -665,6 +665,8 @@ pub fn run() {
             thock_git::issues::edit::git_github_issue_comment,
             thock_git::issues::edit::git_github_issue_relation,
             thock_git::issues::read::git_github_choices,
+            // The sidebar's pull requests and issues (desktop-only: they need the gh login).
+            thock_git::issues::mine::git_github_mine,
             // gh login for the Tracker (desktop-only: not in web/dispatch.rs).
             thock_git::gh_login::gh_login_get,
             thock_git::gh_login::gh_login_set,

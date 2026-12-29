@@ -447,6 +447,7 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
         onNewWorktree={sidebar.handleNewWorktree}
         onDeleteWorktree={sidebar.handleDeleteWorktree}
         onReorderProjects={sidebar.handleReorderWorkspaces}
+        onPageOpened={closeDrawer}
       />
   );
 

@@ -1,6 +1,7 @@
 import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { AppVersionButton } from "./AppVersionButton";
+import { GithubPanels } from "./GithubPanels";
 import { orderAttributes, useReorder, type OrderItem, type Reorder } from "./reorder";
 import { ChosenBar, PickProject, pickRow, useLeaveOnEscape, usePicked } from "./choosing";
 import { useTranslation } from "react-i18next";
@@ -23,6 +24,7 @@ import { useChatColor } from "@thock/chat/features/chat/chat-color";
 import { chatOrder, setChatOrder, useChatOrders } from "@thock/chat/features/chat/chat-order";
 import { isKept, moveAmong, orderAfterMove, shownThreads } from "@thock/chat/features/chat/sidebar-order";
 import { relativeTime } from "@thock/i18n/relative-time";
+import { isWeb } from "@thock/ipc/platform";
 import { openModeFromEvent, sessionFromThreadId, type OpenMode } from "@thock/chat/features/chat/split/store";
 import { useDragSource } from "@thock/chat/features/chat/split/drag";
 import { ProjectIcon } from "@thock/ui/kit/project-icons";
@@ -55,6 +57,8 @@ export interface ProjectSidebarProps {
   onDeleteWorktree: (workspaceId: string) => void;
   /** The projects listed, in the order the user gave them. */
   onReorderProjects?: (orderedIds: string[]) => void;
+  /** A pull request or an issue opened in the Browser panel. */
+  onPageOpened?: () => void;
 }
 
 function threadStatus(thread: AiChatThread, waiting: boolean): RunStatus {
@@ -168,6 +172,9 @@ export function ProjectSidebar(props: ProjectSidebarProps) {
         ))}
 
       </div>
+
+      {/* The web client has no route to the gh login they need. */}
+      {!isWeb && <GithubPanels onOpened={props.onPageOpened} />}
 
       <ChosenBar sections={props.sections} />
 
