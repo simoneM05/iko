@@ -495,6 +495,7 @@ struct WriteFileArgs {
     encoding: Option<String>,
     bom: Option<bool>,
     line_ending: Option<String>,
+    expected_version: Option<String>,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -673,11 +674,24 @@ fn keep_desktop_owned_settings(
 /// milliseconds-scale, and the per-invoke tokio task keeps the read loop
 /// unblocked. Commands that genuinely need a thread pool already
 /// spawn_blocking internally (git_status, read_file, search_text…).
+/// A worktree the user looks at in the desktop window is open to that window
+/// alone, and the commands below are the ones the window uses.
+fn refuse_looked_at(raw: &Value, db: &crate::db::Db) -> Result<(), String> {
+    const FOLDERS: [&str; 6] = ["path", "from", "to", "source", "targetDir", "gitIgnoreRoot"];
+    for path in FOLDERS.iter().filter_map(|key| raw.get(key)?.as_str()) {
+        if crate::files::only_looked_at(path, db) {
+            return Err(format!("path is outside the registered workspaces: {path}"));
+        }
+    }
+    Ok(())
+}
+
 pub(crate) async fn dispatch(
     app: &tauri::AppHandle,
     cmd: &str,
     raw: Value,
 ) -> Result<Value, String> {
+    refuse_looked_at(&raw, app.state::<std::sync::Arc<crate::db::Db>>().inner())?;
     match cmd {
         // config
         "get_cli_config" => ser(crate::config::get_cli_config()),
@@ -1142,6 +1156,7 @@ pub(crate) async fn dispatch(
                     a.encoding,
                     a.bom,
                     a.line_ending,
+                    a.expected_version,
                 )
                 .await,
             )
@@ -1577,6 +1592,20 @@ pub(crate) async fn dispatch(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_worktree_looked_at_in_the_window_is_closed_to_the_web() {
+        let dir = std::env::temp_dir().join(format!("iko-web-look-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(dir.join("tree")).unwrap();
+        let db = crate::db::Db::open_at(&dir.join("test.db")).unwrap();
+        crate::files::look_at(&dir.join("tree")).unwrap();
+        let inside = dir.join("tree/a.txt").to_string_lossy().into_owned();
+        for key in ["path", "from", "to", "source", "targetDir", "gitIgnoreRoot"] {
+            assert!(refuse_looked_at(&serde_json::json!({ key: inside }), &db).is_err(), "{key}");
+        }
+        assert!(refuse_looked_at(&serde_json::json!({ "path": dir.to_string_lossy(), "text": inside }), &db).is_ok());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn remote_settings_updates_keep_the_desktop_owned_fields() {

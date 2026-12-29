@@ -3,6 +3,7 @@ import { filterEngineOptions } from "../components/engine-options";
 import { writeStored } from "@thock/ipc/storage";
 import { readUiPrefs } from "@thock/ui/kit/ui-prefs";
 import { migrateSingleUse } from "../single-use";
+import { carryLook, dropLook } from "@thock/workbench/looking";
 import {
   ENGINE_PREF_KEY,
   UNBOUND_DRAFT_KEY,
@@ -324,6 +325,7 @@ export function createTabActions(
     const openTabs = s.openTabs.filter((_, i) => i !== idx);
     set({ openTabs });
     rememberClosedTab(sessionKey(engine, sessionId, workspacePath));
+    if (!sessionId) dropLook(sessionKey(engine, null, workspacePath));
     if (s.active && sameTab(s.active, engine, sessionId, workspacePath)) {
       // activateTab fires one sessionEnded for this closed session.
       activateTab(openTabs[Math.min(idx, openTabs.length - 1)] ?? null);
@@ -581,10 +583,10 @@ export function createTabActions(
         };
       });
       if (retargets && beforeActive) {
-        migrateSingleUse(
-          sessionKey(beforeActive.engine, null, beforeActive.workspacePath),
-          sessionKey(engine, null, beforeActive.workspacePath),
-        );
+        const oldKey = sessionKey(beforeActive.engine, null, beforeActive.workspacePath);
+        const newKey = sessionKey(engine, null, beforeActive.workspacePath);
+        migrateSingleUse(oldKey, newKey);
+        carryLook(oldKey, newKey);
         const nextActive = get().active;
         if (nextActive) prewarmOmpSession(nextActive);
       }

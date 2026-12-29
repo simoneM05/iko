@@ -1,6 +1,6 @@
 [package]
 name = "thock"
-version = "0.7.15"
+version = "0.7.16"
 description = "Iko - multi-CLI AI chat desktop"
 edition = "2021"
 rust-version = "1.90"
@@ -45,7 +45,6 @@ tauri = { version = "2", features = ["protocol-asset", "macos-private-api", "tra
 # tray-icon: the icon in the computer's bar (src/tray.rs).
 # macos-private-api: WebviewWindowBuilder::transparent on macOS (companion
 # window, src/companion_overlay.rs) is gated behind it.
-tauri-plugin-opener = "2"
 tauri-plugin-dialog = "2"
 # Desktop click reporting (onAction) needs 2.6+, which requires tauri 2.12.
 # `tauri build` refuses a crate and npm package on different major.minor, so

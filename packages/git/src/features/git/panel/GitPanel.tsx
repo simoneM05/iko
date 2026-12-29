@@ -12,6 +12,7 @@ import { ContextMenu, type ContextMenuEntry } from "@thock/ui/components/context
 import { PromptDialog } from "@thock/ui/components/dialogs";
 import { GlassPanel, PanelTools, type GlassPanelContent } from "@thock/ui/kit/glass-panel";
 import { passToAgent } from "@thock/workbench/handoff";
+import { useLooking } from "@thock/workbench/looking";
 import { changedFiles, filterFiles } from "../changed-files";
 import { ChangesConfirmDialogs } from "../ChangesConfirmDialogs";
 import { ChangesFileContextMenu, useChangesFileMenu } from "../ChangesFileContextMenu";
@@ -63,6 +64,7 @@ const EMPTY: ReadonlySet<string> = new Set();
 
 function RepoPanel({ repoPath, nested, visible, onClose }: { repoPath: string; nested: boolean; visible: boolean; onClose: () => void }) {
   const { t } = useTranslation();
+  const elsewhere = useLooking((s) => Object.values(s.looks).some((look) => look.path === repoPath));
   const git = useGitStore.getState;
   const status = useVisibleGitValue(visible, (s) => s.statusByWorkspace[repoPath]);
   const notRepo = useVisibleGitValue(visible, (s) => s.notRepoByWorkspace[repoPath]);
@@ -264,6 +266,7 @@ function RepoPanel({ repoPath, nested, visible, onClose }: { repoPath: string; n
                   count={taken.length}
                   {...sums}
                   busy={pending.commit === true}
+                  branch={elsewhere ? status.branch : undefined}
                   onCommit={actions.handleCommitSelected}
                   folded={folded}
                   onToggleFolded={() => setFolded(!folded)}

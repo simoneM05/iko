@@ -14,7 +14,7 @@ import { useUiPrefs } from "@thock/ui/kit/ui-prefs";
 import { useActionFeedback } from "@thock/ui/components/base/action-feedback";
 import { CenteredSpinner, EmptyState } from "@thock/ui/components/base/empty-state";
 import { IS_MAC, isWeb } from "@thock/ipc/platform";
-import { fileName, useFilesStore } from "./store";
+import { FileChangedOnDisk, fileName, useFilesStore } from "./store";
 import type { OpenFileState } from "./store";
 import { BinaryFileView, ImageFileView } from "./EditorFallbackViews";
 import {
@@ -260,6 +260,10 @@ function FileEditor({ path, header, content, viewMode, onViewModeChange, wordWra
   const editDraft = useCallback((text: string) => useFilesStore.getState().setDraft(path, text), [path]);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [changedOnDisk, setChangedOnDisk] = useState(false);
+  // Read again, or saved from another editor of the same file.
+  const readVersion = content.version;
+  useEffect(() => setChangedOnDisk(false), [readVersion]);
   // HTML preview reload: bumped to remount the iframe (the frame reads the
   // saved file itself, so there is nothing else to refresh).
   const [previewReloadKey, setPreviewReloadKey] = useState(0);
@@ -450,12 +454,14 @@ function FileEditor({ path, header, content, viewMode, onViewModeChange, wordWra
     };
   }, [name]);
 
-  const save = useCallback(async () => {
+  const save = useCallback(async (overwrite = false) => {
     setSaving(true);
     setSaveError(null);
+    setChangedOnDisk(false);
     try {
-      await saveFile(path, draft);
+      await saveFile(path, draft, overwrite);
     } catch (e) {
+      if (e instanceof FileChangedOnDisk) return setChangedOnDisk(true);
       const message = errorText(e);
       setSaveError(
         (() => {
@@ -564,7 +570,7 @@ function FileEditor({ path, header, content, viewMode, onViewModeChange, wordWra
         reloadFeedback={reloadPreview.feedback}
         onReloadPreview={handleReloadPreview}
         saving={saving}
-        onSave={save}
+        onSave={() => save()}
         searchOpen={previewSearchOpen}
         onToggleSearch={() => setPreviewSearchOpen((open) => !open)}
         wordWrap={wordWrap}
@@ -574,6 +580,13 @@ function FileEditor({ path, header, content, viewMode, onViewModeChange, wordWra
         <p className="shrink-0 px-4 pb-2 text-[12.5px] text-muted-foreground">
           {t(content.decodeError ? "files.encodingDecodeError" : "files.fileTruncated")}
         </p>
+      )}
+      {changedOnDisk && (
+        <div role="alert" className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-border-button-default px-3 py-1.5 text-caption-1-regular text-text-primary">
+          <span className="min-w-40 flex-1">{t("files.changedOnDisk")}</span>
+          <Button variant="secondary" size="small" onClick={() => void reloadFile(path)}>{t("files.changedReload")}</Button>
+          <Button variant="secondary" size="small" disabled={saving} onClick={() => void save(true)}>{t("files.changedOverwrite")}</Button>
+        </div>
       )}
       {saveError && (
         <p className="shrink-0 break-all border-b border-border-button-default px-3 py-1.5 text-caption-1-regular text-text-error-primary">

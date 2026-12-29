@@ -278,7 +278,7 @@ impl Publisher {
 
 fn child_env(settings: &Value) -> Vec<(OsString, OsString)> {
     env::child_env(
-        std::env::vars_os(),
+        thock_core::process::appimage::outside_vars(),
         settings,
         thock_core::process::resolve::cli_search_path(),
         &crate::resolve_locale(),

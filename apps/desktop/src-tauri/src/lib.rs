@@ -174,7 +174,6 @@ pub fn run() {
     }
 
     preview_protocol::register(tauri::Builder::default())
-        .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         // App updates (#121): public key from tauri.conf.json, endpoints
@@ -683,6 +682,7 @@ pub fn run() {
             git::git_create_branch,
             git::git_init,
             git_worktree::git_worktree_list,
+            git_worktree::git_look_at_worktree,
             git_worktree::git_worktree_create,
             git_worktree::git_worktree_create_cancel,
             git_worktree::git_worktree_remove,
@@ -694,6 +694,7 @@ pub fn run() {
             open_app::get_program_icon,
             open_app::reveal_in_file_manager,
             open_app::browser::open_in_browser,
+            open_app::browser::open_external,
             // publish as artifact: desktop only, never in web/dispatch.rs.
             artifact::artifact_inspect,
             artifact::artifact_publish,

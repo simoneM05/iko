@@ -5200,7 +5200,7 @@ dependencies = [
 
 [[package]]
 name = "thock"
-version = "0.7.15"
+version = "0.7.16"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -5232,7 +5232,6 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-dialog",
  "tauri-plugin-notification",
- "tauri-plugin-opener",
  "tauri-plugin-updater",
  "thock-acp",
  "thock-agents",

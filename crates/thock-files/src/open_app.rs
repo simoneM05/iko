@@ -355,6 +355,7 @@ pub async fn open_custom_program(
 
     let login_path = thock_core::process::login_path::path_async().await;
     let mut cmd = std::process::Command::new(&expanded);
+    thock_core::process::appimage::clean_std(&mut cmd);
     if let Some(login_path) = login_path {
         cmd.env("PATH", login_path);
     }

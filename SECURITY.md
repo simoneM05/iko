@@ -63,6 +63,12 @@ Please keep the details private until the fix is out.
 
 ---
 
+## Worktrees you look at
+
+"Looking at" in Git, Files and Terminal opens another worktree of the project, also one outside its folder. Iko asks git for the list again at every choice and refuses a folder that is not in it, is missing, or whose `.git` does not lead back to the project. What is opened is that folder alone, in memory, until Iko closes. Only a choice in the window does it, and only the window can use it: web access and the tools Iko gives to agents are refused there, and the folder is not added to what agents may reach.
+
+---
+
 ## What Iko writes outside its own folder
 
 "Open Iko when the computer starts" (Settings › General) is off by default. Only that switch writes it, for the current user: `~/.config/autostart/iko.desktop` on Linux, the `Iko` value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` on Windows. Turning it off deletes it. No process runs to read or write it.

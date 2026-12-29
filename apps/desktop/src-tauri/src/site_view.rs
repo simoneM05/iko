@@ -191,7 +191,6 @@ mod platform {
     use std::collections::BTreeMap;
     use std::rc::Rc;
     use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
-    use tauri_plugin_opener::OpenerExt;
     use webkit2gtk::{
         ContextMenuAction, ContextMenuExt, ContextMenuItemExt, CookieAcceptPolicy, CookieManager, CookieManagerExt, CookiePersistentStorage, DownloadExt, LoadEvent,
         NavigationAction, NavigationPolicyDecision, NavigationPolicyDecisionExt, NavigationType, NetworkError, PermissionRequestExt, PolicyDecisionExt,
@@ -476,7 +475,7 @@ mod platform {
                     (Target::Here, Some(view)) if url.starts_with("https://") && asks_for_a_tab_behind(&action) => new_tab(&app, view, &url, false),
                     (Target::Here, _) => return false,
                     (Target::SystemBrowser, _) if action.is_user_gesture() => {
-                        if let Err(error) = app.opener().open_url(url.as_str(), None::<&str>) {
+                        if let Err(error) = crate::open_app::browser::open_link(url.as_str()) {
                             eprintln!("[site-view] link not opened in the system browser: {error}");
                         }
                     }
