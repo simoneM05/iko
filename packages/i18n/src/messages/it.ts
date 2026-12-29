@@ -600,21 +600,8 @@ export const it: Messages = {
       starting: "Una nuova chat di questo progetto si sta ancora avviando. Riprova tra un momento.",
     },
     btw: {
-      label: "Domanda al volo, fuori dalla chat",
-      close: "Chiudi (Esc)",
-      none: "Ancora nessuna domanda al volo. Scrivi /btw seguito dalla domanda.",
-      waiting: "Claude sta rispondendo…",
-      goOn: "Continua in una nuova chat",
-      goOnHint: "Apre una copia di questa chat, con questa risposta nel messaggio",
-      goOnBusy: "Disponibile quando la risposta finisce",
-      error: {
-        empty: "Questa chat è ancora vuota: non c'è niente su cui fare domande.",
-        starting: "Questa chat si sta ancora avviando. Riprova quando la risposta è iniziata.",
-        engine: "Per ora solo Claude sa rispondere alle domande al volo. Non è stato inviato nulla: scrivila senza /btw per farla in questa chat.",
-        unsupported: "Questa versione di Claude Code non sa rispondere alle domande al volo. Aggiornala e riprova.",
-        slow: "Nessuna risposta in tempo. La chat è rimasta com'era: riprova.",
-        failed: "Nessuna risposta: {{reason}}",
-      },
+      empty: "Questa chat è ancora vuota: scrivi pure qui.",
+      starting: "Questa chat sta ancora partendo. Riprova quando la risposta è iniziata.",
     },
     singleUse: {
       label: "Monouso",
@@ -1348,7 +1335,7 @@ export const it: Messages = {
     removeTag: "Rimuovi {{name}}",
     slashAppNew: "Nuova chat",
     slashAppClear: "Svuota questa scheda; la chat resta nella cronologia",
-    slashAppBtw: "Domanda al volo, fuori dalla chat",
+    slashAppBtw: "Una seconda chat accanto, mentre questa va avanti",
     slashAppCompact: "Riassume la chat e libera contesto",
     slashAppMcp: "I server MCP",
     slashAppCua:

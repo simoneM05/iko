@@ -1350,7 +1350,7 @@ export function createSessionActions(
       }
     },
 
-    forkSession: async (engine, sessionId, workspacePath, anchor) => {
+    forkSession: async (engine, sessionId, workspacePath, anchor, how) => {
       const key = sessionKey(engine, sessionId, workspacePath);
       // Re-entry guard: a fork is a "persisted on click" IPC; a double click makes the backend create two branches -
       // each gets its own title number, and the user ends up with two identical-looking sessions. While a fork from the same source session is in flight,
@@ -1361,7 +1361,7 @@ export function createSessionActions(
       // runs forks one at a time (the in-process lock of `fork_session_blocking`), so numbers don't collide. The only case still not covered
       // is two processes running on the same data directory (the app has no single-instance lock): numbering is "read title snapshot ->
       // write later" in two steps, not atomic across processes, so both may pick the same `#N`.
-      if (get().forkingByKey[key]) return;
+      if (get().forkingByKey[key]) return null;
       set((s) => ({ forkingByKey: { ...s.forkingByKey, [key]: true } }));
       try {
         // The backend **persists on click**: it computes the cut point, writes the inherited prefix transcript and registers the sessions
@@ -1378,8 +1378,9 @@ export function createSessionActions(
         } catch (error) {
           // Say **what** failed: a bare raw error doesn't tell the user that the fork went wrong
           // (e.g. the turn couldn't be located, or the source file was changed externally).
-          set({ actionError: i18n.t("chat.forkFailed", { reason: errorText(error) }) });
-          return;
+          if (how?.quiet) console.warn("[fork] no copy of the conversation", error);
+          else set({ actionError: i18n.t("chat.forkFailed", { reason: errorText(error) }) });
+          return null;
         }
         // The branch's `sessions` row is written by the backend under the **source session's workspace**, and the tab must follow it,
         // otherwise when the source was opened from search/plugins etc. and the caller's workspace differs, the branch's first turn
@@ -1396,12 +1397,13 @@ export function createSessionActions(
             }),
           });
         }
+        const tab: ActiveSession = {
+          engine: plan.sourceEngine,
+          sessionId: plan.targetSessionId,
+          workspacePath: branchWorkspace,
+        };
+        how?.beforeOpen?.();
         set((s) => {
-          const tab: ActiveSession = {
-            engine: plan.sourceEngine,
-            sessionId: plan.targetSessionId,
-            workspacePath: branchWorkspace,
-          };
           // Don't insert this branch again if it is already open (repeated click).
           const openTabs = s.openTabs.some((t) =>
             sameTab(t, tab.engine, tab.sessionId, branchWorkspace),
@@ -1426,6 +1428,7 @@ export function createSessionActions(
         } catch (error) {
           console.error("[fork] conversation forked, but reading its history failed", error);
         }
+        return tab;
       } finally {
         // Clear on failure too, otherwise the entry point stays "in progress" forever.
         set((s) => {

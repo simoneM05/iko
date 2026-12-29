@@ -336,9 +336,13 @@ describe("a cited chat that is nowhere in the text", () => {
     expect(send).not.toHaveBeenCalled();
   });
   it("goes away with a /btw that cites it", async () => {
-    vi.spyOn(ipc, "sideQuestion").mockResolvedValue("Because.");
+    const send = vi.fn(async (_prompt: string) => {});
+    useChatStore.setState({ send, bySession: { [KEY]: { messages: [message("user", "hi")] } } } as never);
+    vi.spyOn(ipc, "forkSession").mockRejectedValue(new Error("no"));
+    vi.spyOn(console, "warn").mockImplementation(() => {});
     await submit("/btw what is [chat a2]?");
     expect(attached()).toEqual([]);
+    expect(readPrompt(send.mock.calls[0][0]).texts.map((text) => text.chat?.sessionId)).toEqual(["a1", "a2"]);
   });
   it("does not make an emptied waiting message worth saving", async () => {
     const onRewrite = vi.fn();

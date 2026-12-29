@@ -28,7 +28,6 @@ pub use thock_engine_api::events;
 pub use thock_engine_grok::grok;
 use thock_engine_grok::grok_acp;
 pub mod claude_context;
-pub mod side_question;
 pub mod images;
 #[cfg(windows)]
 pub use thock_core::process::job;
@@ -68,7 +67,7 @@ pub use reader::sweep_staging_dirs;
 pub(crate) use reader::{
     run_process_reader,
     spawn_stderr_capture, spawn_stdin_writer,
-    RunContext, TurnCore, TurnState, VirtualRunGuard, MAX_LINE_BYTES,
+    RunContext, TurnCore, TurnState,
 };
 
 use serde::Serialize;

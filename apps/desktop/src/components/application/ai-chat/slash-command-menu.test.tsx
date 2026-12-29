@@ -62,7 +62,7 @@ describe("SlashCommandMenu", () => {
       .filter((text) => text?.startsWith("chat.slashGroup"));
     expect(headers).toEqual(["chat.slashGroupApp", "chat.slashGroupCommands", "chat.slashGroupSkills"]);
     // Built-in app rows lead, then commands (backend catalog order), then skills.
-    expect(names(node)).toEqual(["/new", "/clear", "/compact", "/mcp", "/commit", "/ccg:review", "/code-review"]);
+    expect(names(node)).toEqual(["/new", "/clear", "/compact", "/mcp", "/btw", "/commit", "/ccg:review", "/code-review"]);
   });
 
   it("offers /compact only where the agent can do it", async () => {
@@ -79,12 +79,12 @@ describe("SlashCommandMenu", () => {
     }
   });
 
-  it("offers /btw in Claude chats only", async () => {
+  it("offers /btw with every agent", async () => {
     const show = (engine: string) => act(async () => root.render(<SlashCommandMenu root="/ws" engine={engine} query="btw" onSelect={vi.fn()} onClose={vi.fn()} />));
     await show("claude");
     expect(names(node)).toEqual(["/btw"]);
     await show("codex");
-    expect(names(node)).toEqual([]);
+    expect(names(node)).toEqual(["/btw"]);
   });
 
   it("groups engine-advertised CLI commands after the disk catalog and hides app-owned names", async () => {
@@ -183,9 +183,9 @@ describe("SlashCommandMenu", () => {
       ),
     );
     const rows = optionTexts(node);
-    // /clear, /compact and /mcp remain in the app group; the user's /new
+    // /clear, /compact, /mcp and /btw remain in the app group; the user's /new
     // renders as a command row instead.
-    expect(group(node, "chat.slashGroupApp")).toHaveLength(3);
+    expect(group(node, "chat.slashGroupApp")).toHaveLength(4);
     expect(rows.filter((text) => text?.includes("/new"))).toHaveLength(1);
     expect(group(node, "chat.slashGroupCommands").some((text) => text.includes("/new"))).toBe(true);
   });
@@ -206,9 +206,9 @@ describe("SlashCommandMenu", () => {
       ),
     );
     // The ref is re-registered as activeIndex changes; read it fresh per
-    // keypress (a cached handle closes over a stale `active`). Rows: four
-    // app entries, then commands, then the skill — six downs reach it.
-    for (let i = 0; i < 6; i++) {
+    // keypress (a cached handle closes over a stale `active`). Rows: five
+    // app entries, then commands, then the skill — seven downs reach it.
+    for (let i = 0; i < 7; i++) {
       act(() => {
         expect(menuRef.current!.handleKey("ArrowDown")).toBe(true);
       });

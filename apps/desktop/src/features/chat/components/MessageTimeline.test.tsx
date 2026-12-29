@@ -680,7 +680,7 @@ describe("fork entry through the real row build", () => {
         _sessionId: string,
         _workspacePath: string,
         _anchor?: { userTextSha256: string; seqHint?: number; tailOccurrence?: number } | null,
-      ) => {},
+      ) => null,
     );
     useChatStore.setState({ forkSession });
     return forkSession;

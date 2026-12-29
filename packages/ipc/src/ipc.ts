@@ -1805,11 +1805,6 @@ export const ipc = {
    *  `contextSummaryCancel` stops it. */
   commitMessage: (material: string, requestId: string) =>
     invoke<string>("commit_message", { material, requestId }),
-  /** `/btw`: a question a Claude conversation answers without keeping it.
-   *  Rejects with "unsupported" when the CLI is too old;
-   *  `contextSummaryCancel` stops the wait. */
-  sideQuestion: (target: ContextTarget, question: string, history: { question: string; response: string }[], requestId: string) =>
-    invoke<string>("side_question", { target, question, history, requestId }),
   contextSummaryCancel: (requestId: string) => invoke<void>("context_summary_cancel", { requestId }),
   /** Skill, whole plugin or MCP server on/off for every chat of the project (desktop only). */
   contextSetProject: (workspacePath: string, kind: "skill" | "plugin" | "mcp", name: string, enabled: boolean) =>

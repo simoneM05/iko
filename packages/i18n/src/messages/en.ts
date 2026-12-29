@@ -599,21 +599,8 @@ export const en = {
       starting: "A new chat of this project is still starting. Try again in a moment.",
     },
     btw: {
-      label: "Quick question, outside the chat",
-      close: "Close (Esc)",
-      none: "No quick questions yet. Write /btw followed by a question.",
-      waiting: "Claude is answering…",
-      goOn: "Go on in a new chat",
-      goOnHint: "Opens a copy of this chat, with this answer in the message",
-      goOnBusy: "Available when the reply ends",
-      error: {
-        empty: "This chat is still empty: there is nothing to ask about yet.",
-        starting: "This chat is still starting. Try again when the reply has begun.",
-        engine: "For now only Claude can answer quick questions. Nothing was sent: write it without /btw to ask it in this chat.",
-        unsupported: "This version of Claude Code cannot answer quick questions. Update it and try again.",
-        slow: "No answer in time. The chat is as it was: try again.",
-        failed: "No answer: {{reason}}",
-      },
+      empty: "This chat is still empty: write here, there is nothing to step aside from yet.",
+      starting: "This chat is still starting. Try again when the reply has begun.",
     },
     singleUse: {
       label: "Single use",
@@ -1348,7 +1335,7 @@ export const en = {
     removeTag: "Remove {{name}}",
     slashAppNew: "New chat",
     slashAppClear: "Empties this tab; the chat stays in the history",
-    slashAppBtw: "Quick question, outside the chat",
+    slashAppBtw: "A second chat beside this one, which goes on",
     slashAppCompact: "Sums up the chat and frees context",
     slashAppMcp: "The MCP servers",
     slashAppCua:

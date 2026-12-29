@@ -519,7 +519,6 @@ pub fn run() {
             engine::claude_context::context_summary,
             engine::claude_context::context_summary_cancel,
             engine::claude_context::commit_message,
-            engine::side_question::side_question,
             engine::claude_context::context_read_instructions,
             engine::claude_context::context_set_project,
             engine::claude_context::context_write_instructions,
