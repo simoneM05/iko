@@ -52,7 +52,8 @@ prepare() {
     # An AppImage leaves the graphics, font and Wayland libraries to the
     # system: libwayland-server comes with GNOME, KDE and every Wayland desktop.
     if [ "$EXPECTED" = appimage ]; then
-      dnf install -y gtk3 mesa-libEGL mesa-libGL mesa-libgbm libwayland-server
+      dnf install -y gtk3 mesa-libEGL mesa-libGL mesa-libgbm libglvnd-gles \
+        libwayland-server
     fi
   fi
 }

@@ -6,20 +6,26 @@ import test from "node:test";
 const read = (path: string) =>
   readFileSync(new URL(path.startsWith(".github/") ? `../../../${path}` : `../${path}`, import.meta.url), "utf8");
 
-test("Linux release installs the GBM development library before linking", () => {
+test("the Linux program is compiled on the oldest system it must start on", () => {
+  const base = read("../../scripts/release/linux-base/Dockerfile");
+  assert.match(base, /^FROM ubuntu:22\.04$/m);
+  assert.match(base, /\blibgbm-dev\b/);
   const workflow = read(".github/workflows/release.yml");
   const linuxJob = workflow.split("  build_linux:")[1].split("  build_windows:")[0];
-  assert.match(linuxJob, /sudo apt-get install[^\n]*\blibgbm-dev\b/);
+  const compile = linuxJob.split("- name: Build application")[1].split("- name:")[0];
+  assert.match(compile, /run: bash scripts\/release\/build-linux\.sh/);
+  assert.ok(linuxJob.indexOf("build-linux.sh") < linuxJob.indexOf("- name: Bundle AppImage"));
+  // Any other compile would put a program for newer systems in the shared cache.
+  assert.doesNotMatch(workflow.split("  refresh_cache:")[1], /tauri build/);
+  assert.match(read("../../scripts/release/build-linux.sh"), /^OLDEST_GLIBC=2\.35$/m);
 });
 
 // Fedora 45 and Arch no longer have libssl.so.3: a program that asks for it
 // does not start there.
 test("the Linux program carries its own OpenSSL, and the build stops if it does not", () => {
-  const linuxJob = read(".github/workflows/release.yml").split("  build_linux:")[1].split("  build_windows:")[0];
-  const compile = linuxJob.split("- name: Build application")[1].split("- name:")[0];
-  assert.match(compile, /OPENSSL_STATIC: "1"/);
-  const guard = linuxJob.indexOf("grep -E 'libssl|libcrypto'");
-  assert.ok(guard > 0 && guard < linuxJob.indexOf("- name: Bundle AppImage"));
+  const script = read("../../scripts/release/build-linux.sh");
+  const guard = script.indexOf("grep -E 'libssl|libcrypto'");
+  assert.ok(script.indexOf("OPENSSL_STATIC=1") > 0 && guard > script.indexOf("tauri build --no-bundle"));
   assert.doesNotMatch(read("../../scripts/release/arch/PKGBUILD"), /\bopenssl\b/);
 });
 

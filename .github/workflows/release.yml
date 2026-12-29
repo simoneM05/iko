@@ -391,7 +391,7 @@ jobs:
         with:
           workspaces: '. -> target'
           cache-bin: false
-          shared-key: v1-linux-x64-rust
+          shared-key: v2-linux-x64-rust
           cache-on-failure: true
           # A cache saved on a release branch is invisible to the next one:
           # those builds only read, refresh_cache keeps the shared one fresh.
@@ -401,28 +401,12 @@ jobs:
         run: pnpm install --frozen-lockfile --ignore-scripts
 
       # Compile once, unbundled, so a cold Rust build is never killed by the
-      # bundling timeouts below.
+      # bundling timeouts below. In a container with an older system, so that
+      # the program starts there too; the packages are made out here.
       - name: Build application
         env:
           NODE_OPTIONS: "--max-old-space-size=8192"
-          # OpenSSL (git over HTTPS and SSH) goes inside the program: Fedora
-          # and Arch have already moved past libssl.so.3, and without that
-          # file the app does not start. The folders are spelled out because
-          # pkg-config refuses static libraries under /usr.
-          OPENSSL_STATIC: "1"
-          OPENSSL_LIB_DIR: /usr/lib/x86_64-linux-gnu
-          OPENSSL_INCLUDE_DIR: /usr/include
-        run: pnpm --filter @thock/desktop exec tauri build --no-bundle
-
-      - name: Check that the program does not ask for the system's OpenSSL
-        run: |
-          set -euo pipefail
-          NEEDED=$(readelf -d target/release/iko | grep NEEDED)
-          echo "$NEEDED"
-          if grep -E 'libssl|libcrypto' <<< "$NEEDED"; then
-            echo "::error::the program needs an OpenSSL that newer systems do not have"
-            exit 1
-          fi
+        run: bash scripts/release/build-linux.sh
 
       # AppImage and RPM are separate invocations. tauri-bundler restores the
       # unpatched binary after each package type (tauri-bundler/src/bundle.rs),
@@ -973,15 +957,9 @@ jobs:
         with:
           workspaces: '. -> target'
           cache-bin: false
-          shared-key: v1-linux-x64-rust
+          shared-key: v2-linux-x64-rust
           lookup-only: true
           save-if: false
-
-      - name: Install dependencies (linux only)
-        if: steps.lookup.outputs.cache-hit != 'true'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y cmake libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev patchelf libfuse2 xdg-utils libasound2-dev libpipewire-0.3-dev libgbm-dev
 
       - name: Setup pnpm
         if: steps.lookup.outputs.cache-hit != 'true'
@@ -1000,7 +978,7 @@ jobs:
         with:
           workspaces: '. -> target'
           cache-bin: false
-          shared-key: v1-linux-x64-rust
+          shared-key: v2-linux-x64-rust
 
       - name: Build application
         if: steps.lookup.outputs.cache-hit != 'true'
@@ -1008,4 +986,4 @@ jobs:
           NODE_OPTIONS: "--max-old-space-size=8192"
         run: |
           pnpm install --frozen-lockfile --ignore-scripts
-          pnpm --filter @thock/desktop exec tauri build --no-bundle
+          bash scripts/release/build-linux.sh
