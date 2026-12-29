@@ -3019,6 +3019,11 @@ export const it: Messages = {
     title: "Note di rilascio",
     newVersion: "Nuova versione",
     versions: "Versioni",
+    highlights: "In evidenza",
+    contents: "In questo aggiornamento",
+    released: "Uscita il",
+    stable: "Stabile",
+    prerelease: "Pre-release",
   },
   appUpdate: {
     section: "Aggiornamenti",

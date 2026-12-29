@@ -3017,6 +3017,11 @@ export const en = {
     title: "Release Notes",
     newVersion: "New version",
     versions: "Versions",
+    highlights: "Highlights",
+    contents: "In this update",
+    released: "Released on",
+    stable: "Stable",
+    prerelease: "Pre-release",
   },
   appUpdate: {
     section: "Updates",

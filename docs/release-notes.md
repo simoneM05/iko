@@ -31,6 +31,7 @@ Two or three sentences.
 - **Area:** one sentence.
 ```
 
+- The app shows "Highlights" on top by itself: the title and the first sentence of each `##` story, as a link to it. So make that first sentence say what the reader gains, on its own. In the GitHub file write the same list by hand under the opening (`- **[A highlight](#a-highlight)**: its first sentence`), when there are two or more.
 - Two to four highlights. Everything else is one line under Improvements or Fixes. Leave out an empty section.
 - A picture only where it says more than the text: one at the top, at most one per highlight. A small release can have none.
 - Links are shown as plain text in the app.
