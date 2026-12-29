@@ -5,6 +5,7 @@ import { sessionKey, type ActiveSession } from "@thock/chat/features/chat/store/
 import { useChatStore } from "@thock/chat/features/chat/store";
 import { SplitDragProvider, useDragSource } from "@thock/chat/features/chat/split/drag";
 import { resetSplitSyncForTests, useSplitStore } from "@thock/chat/features/chat/split/store";
+import { registerPaneComposerRef } from "@thock/chat/features/chat/split/composer-bridge";
 import { SplitLayout } from "@thock/chat/features/chat/split/SplitLayout";
 import { itemKey, listPanes, makeBranch, makePane } from "@thock/chat/features/chat/split/tree";
 
@@ -153,6 +154,24 @@ describe("SplitLayout", () => {
     await act(async () => close.click());
     expect(closeTab).toHaveBeenCalledWith("claude", "b", "/repo");
     expect(tabsIn(paneElements()[0])).toEqual(["claude/a"]);
+  });
+
+  it("clicking a chat's tab puts the cursor in the composer of its pane, from another field too", async () => {
+    const { left, right } = setTwoPanes();
+    await render();
+    const fields = [left.id, right.id].map((id) => {
+      const field = document.createElement("textarea");
+      node.append(field);
+      registerPaneComposerRef(id, { current: { focus: () => field.focus() } as never });
+      return field;
+    });
+    fields[0].focus();
+    const tab = paneElements()[1].querySelector<HTMLElement>("[role=tab]")!;
+    await act(async () => {
+      tab.click();
+      await new Promise((done) => requestAnimationFrame(() => done(null)));
+    });
+    expect(document.activeElement).toBe(fields[1]);
   });
 
   it("the classic page keeps a single pane without a tab row", async () => {

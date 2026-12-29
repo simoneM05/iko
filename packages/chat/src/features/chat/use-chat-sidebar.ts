@@ -17,7 +17,7 @@ import { claudeResumeCommand } from "./claude-resume-command";
 import { dismissCenterSurfaces } from "@thock/workbench/features/chat/center-surfaces";
 import { sessionFromThreadId } from "./split/store";
 import { relativeTime } from "@thock/i18n/relative-time";
-import { showNewChat } from "./new-chat-cue";
+import { focusChosenChat, showNewChat } from "./new-chat-cue";
 import { ownerWorkspacePath, subfolder } from "./session-owner";
 import { arrangeChats, byLastMessage } from "./sidebar-order";
 import { useChatOrders } from "./chat-order";
@@ -324,8 +324,9 @@ export function useChatSidebar({
         void selectSession(session.engine, session.sessionId, session.workspacePath);
       }
       collapseSidebarOnMobile();
+      focusChosenChat(composerInputRef);
     },
-    [sessionById, selectSession, focusTab, collapseSidebarOnMobile],
+    [sessionById, selectSession, focusTab, collapseSidebarOnMobile, composerInputRef],
   );
 
   const handleThreadAction = useCallback(
