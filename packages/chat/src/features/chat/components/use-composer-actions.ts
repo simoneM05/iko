@@ -4,8 +4,9 @@ import { useShallow } from "zustand/react/shallow";
 import type { ComposerInputHandle } from "../../../components/application/ai-chat/ai-chat-composer";
 import { pickDirectories, pickFiles } from "@thock/ipc/platform";
 import { useChatStore, sessionKey as toSessionKey, type ActiveSession } from "../store";
-import { matchAppCommand, matchSideQuestion } from "../../../components/application/ai-chat/app-commands";
+import { matchAppCommand, matchCompact, matchSideQuestion } from "../../../components/application/ai-chat/app-commands";
 import { answersSideQuestions, askSideQuestion, reopenSideQuestions } from "../side-question";
+import { compactRefusal } from "../compaction";
 import { useSplitStore } from "../split/store";
 import { openMcpSettings } from "@thock/mcp/features/mcp/labels";
 import { recordPrompt } from "../prompt-history";
@@ -88,6 +89,18 @@ export function useComposerActions({
         else reopenSideQuestions(active);
         return;
       }
+      // In the queue it stays what it is: the store runs it in its turn.
+      const keep = attached ? null : matchCompact(value, active.workspacePath);
+      if (keep !== null && !streaming && sendAt === undefined) {
+        // Refused, it stays in the composer under the reason.
+        if (!compactRefusal(useChatStore.getState().engines, active, keep)) {
+          recordPrompt(value);
+          setDraft(sessionKey, "");
+          forgetCitedChats(sessionKey);
+        }
+        void compactContext(sessionKey, { keep });
+        return;
+      }
       const appCommand =
         attached || sendAt !== undefined
           ? null
@@ -110,11 +123,6 @@ export function useComposerActions({
       recordPrompt(historyText(value, refs));
       setDraft(sessionKey, "");
       clearImages();
-      // App commands are handled locally; catalog commands take precedence.
-      if (appCommand === "compact" && active.sessionId && !streaming) {
-        void compactContext(sessionKey);
-        return;
-      }
       if (appCommand === "mcp") {
         openMcpSettings(active.engine);
         return;

@@ -548,6 +548,7 @@ export function StatusBar({
   compacting,
   refreshing,
   canCompact,
+  compactUnsupported,
   autoCompact,
   autoCompactDisabled,
   onAutoCompactEnabledChange,
@@ -577,6 +578,8 @@ export function StatusBar({
   compacting?: boolean;
   refreshing?: boolean;
   canCompact?: boolean;
+  /** This agent cannot sum up a chat. */
+  compactUnsupported?: boolean;
   autoCompact?: AutoCompactSettings;
   /** No active session: keep the controls visible but inert. */
   autoCompactDisabled?: boolean;
@@ -658,6 +661,7 @@ export function StatusBar({
           compacting={compacting}
           refreshing={refreshing}
           canCompact={canCompact}
+          compactUnsupported={compactUnsupported}
           onManage={onManageContext}
           onFreshStart={onFreshStart}
           autoCompact={

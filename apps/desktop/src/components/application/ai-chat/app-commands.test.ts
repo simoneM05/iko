@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import i18n from "@thock/i18n";
 import { ipc } from "@thock/ipc";
-import { matchAppCommand, matchSideQuestion } from "@thock/chat/components/application/ai-chat/app-commands";
+import { matchAppCommand, matchCompact, matchSideQuestion } from "@thock/chat/components/application/ai-chat/app-commands";
 import { useChatStore } from "@thock/chat/features/chat/store";
 import { handleEngineEvents, type EngineEventDeps } from "@thock/chat/features/chat/store/engine-events";
 import { sessionKey } from "@thock/chat/features/chat/store/persistence";
@@ -54,13 +55,12 @@ describe("matchAppCommand", () => {
     useSlashCommandStore.setState({ byRoot: {} });
   });
 
-  it("matches bare /new, /compact and /mcp only", () => {
+  it("matches bare /new, /clear and /mcp only", () => {
     expect(matchAppCommand("/new", WS)).toBe("new");
     expect(matchAppCommand("/clear", WS)).toBe("clear");
-    expect(matchAppCommand("  /compact  ", WS)).toBe("compact");
+    expect(matchAppCommand("  /mcp  ", WS)).toBe("mcp");
     expect(matchAppCommand("/mcp", WS)).toBe("mcp");
     expect(matchAppCommand("/mcp args", WS)).toBeNull();
-    expect(matchAppCommand("/compact focus on the changes", WS)).toBeNull();
     expect(matchAppCommand("/news", WS)).toBeNull();
     expect(matchAppCommand("hello /new", WS)).toBeNull();
     expect(matchAppCommand("/new", null)).toBe("new");
@@ -72,7 +72,6 @@ describe("matchAppCommand", () => {
         [WS]: {
           entries: [
             { name: "new", description: null, source: "workspace", kind: "command" },
-            { name: "compact", description: null, source: "workspace", kind: "command" },
           ],
           status: "ready",
           fetchedAt: Date.now(),
@@ -80,8 +79,24 @@ describe("matchAppCommand", () => {
       },
     });
     expect(matchAppCommand("/new", WS)).toBeNull();
-    expect(matchAppCommand("/compact", WS)).toBeNull();
     expect(matchAppCommand("/mcp", WS)).toBe("mcp");
+  });
+});
+
+describe("matchCompact", () => {
+  beforeEach(() => useSlashCommandStore.setState({ byRoot: {} }));
+
+  it("takes what to keep, and nothing else that starts alike", () => {
+    expect(matchCompact("  /compact  ", WS)).toBe("");
+    expect(matchCompact("/compact focus on\nthe changes", WS)).toBe("focus on\nthe changes");
+    for (const other of ["/compactor", "say /compact", "compact"]) expect(matchCompact(other, WS)).toBeNull();
+  });
+
+  it("gives way to a command of the user with the same name", () => {
+    useSlashCommandStore.setState({
+      byRoot: { [WS]: { entries: [{ name: "compact", description: null, source: "global", kind: "command" }], status: "ready", fetchedAt: Date.now() } },
+    });
+    expect(matchCompact("/compact", WS)).toBeNull();
   });
 });
 
@@ -160,6 +175,50 @@ describe("compaction progress", () => {
     });
     handleEngineEvents([compactionEvent(false)], deps());
     expect(useChatStore.getState().bySession[KEY].compaction).toMatchObject({ automatic: false });
+  });
+
+  const engine = (id: string, over: object) =>
+    ({ id, available: true, enabled: true, supportsImages: false, permissions: [], ...over }) as never;
+  const chat = (over: object = {}) => {
+    const tab = { engine: "omp", sessionId: "s-1" as string | null, workspacePath: WS, ...over };
+    useChatStore.setState({ active: tab, openTabs: [tab], engines: [] });
+    return tab;
+  };
+
+  it("asks nothing of an agent that cannot do it, and says why", async () => {
+    chat();
+    const refused = async (keep?: string) => {
+      await useChatStore.getState().compactContext(undefined, { keep });
+      return useChatStore.getState().bySession[KEY];
+    };
+    useChatStore.setState({ engines: [engine("omp", { supportsCompact: false })] });
+    expect(await refused()).toMatchObject({ error: i18n.t("chat.compactUnsupported"), compaction: null });
+    useChatStore.setState({ engines: [engine("omp", { supportsCompact: true, supportsCompactInstructions: false })] });
+    expect((await refused("the names")).error).toBe(i18n.t("chat.compactPlainOnly"));
+    chat({ sessionId: null });
+    await useChatStore.getState().compactContext();
+    expect(useChatStore.getState().bySession[sessionKey("omp", null, WS)].error).toBe(i18n.t("chat.compactEmpty"));
+    expect(ipc.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it("typed as a message, or sent from the queue, it is still a compaction", async () => {
+    const tab = chat();
+    await useChatStore.getState().send("/compact the names", [], undefined, tab);
+    expect(ipc.sendMessage).toHaveBeenCalledWith(expect.objectContaining({ prompt: "/compact the names", nativeCompact: true }));
+    expect(useChatStore.getState().bySession[KEY].compaction).toMatchObject({ automatic: false, trigger: "manual" });
+  });
+
+  it("never enters the turn at work as a message", async () => {
+    const tab = chat({ engine: "claude" });
+    const key = sessionKey("claude", "s-1", WS);
+    const item = { id: "q-1", text: "/compact", images: [], queuedAt: 1 };
+    useChatStore.setState({
+      bySession: { [key]: { ...EMPTY_SESSION, streaming: true, queue: [item] } },
+      streamingByKey: { [key]: true },
+    });
+    expect(await useChatStore.getState().steerQueued("q-1", key)).toBe(false);
+    expect(useChatStore.getState().bySession[key].queue).toEqual([item]);
+    expect(tab.engine).toBe("claude");
   });
 
   it("compactContext flags the session and sends /compact", async () => {

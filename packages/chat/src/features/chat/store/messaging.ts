@@ -31,6 +31,8 @@ import {
 import { mergeUsage, parseUsage } from "../usage";
 import { moveComposerState } from "./attachments";
 import { compactCommand, isCompactCommandRow } from "../internal-rows";
+import { compactRefusal } from "../compaction";
+import { matchCompact } from "../../../components/application/ai-chat/app-commands";
 import { useArtifacts } from "../artifact-panel/store";
 import { getContextOff } from "../context-off";
 import { compactAtOf } from "../auto-compact-context";
@@ -661,12 +663,38 @@ export function createMessagingActions(
     return true;
   }
 
+  /** Ask the engine to sum the chat up; false when it cannot, and the chat
+   *  says why. */
+  async function sendCompaction(tab: ActiveSession, trigger: "manual" | "threshold", keep?: string): Promise<boolean> {
+    const key = sessionKey(tab.engine, tab.sessionId, tab.workspacePath);
+    const refusal = compactRefusal(get().engines, tab, keep);
+    if (refusal) {
+      patchSession(set, key, { error: i18n.t(refusal) });
+      return false;
+    }
+    // The tail status strip swaps its label for the whole run. `automatic`
+    // stays false: this is a /compact turn we own, so the settle path of
+    // compactContext (and the done/end handlers) clear it. The engine's own
+    // mid-turn compaction events are the only producer of automatic: true, and
+    // they must not take ownership of this flag. `trigger` records who asked.
+    patchSession(set, key, { compaction: { automatic: false, startedAt: Date.now(), trigger } });
+    try {
+      await sendPrompt(tab, compactCommand(keep), [], { nativeCompact: true });
+    } catch (error) {
+      patchSession(set, key, { compaction: null });
+      throw error;
+    }
+    return true;
+  }
+
   /** `sendPrompt`, holding a place from the first instant. */
   async function start(tab: ActiveSession, prompt: string, images: string[]) {
     const key = sessionKey(tab.engine, tab.sessionId, tab.workspacePath);
     launching.add(key);
     try {
-      await sendPrompt(tab, prompt, images);
+      const keep = images.length === 0 ? matchCompact(prompt, tab.workspacePath) : null;
+      if (keep === null) await sendPrompt(tab, prompt, images);
+      else await sendCompaction(tab, "manual", keep);
     } finally {
       if (launching.delete(key)) {
         // It never became a turn: nothing else will look at the queue.
@@ -1246,8 +1274,10 @@ export function createMessagingActions(
     steerQueued: async (id, key) => {
       const targetKey = resolveKey(key, get().active);
       const session = get().bySession[targetKey];
+      // Not something to read while working: it needs a turn of its own.
+      const isCommand = (entry: QueuedMessage) => isCompactCommandRow({ role: "user", text: entry.text });
       const item = id === undefined
-        ? session?.queue.find((entry) => !entry.steerId && entry.editing === undefined && entry.sendAt === undefined)
+        ? session?.queue.find((entry) => !entry.steerId && entry.editing === undefined && entry.sendAt === undefined && !isCommand(entry))
         : session?.queue.find((entry) => entry.id === id);
       const tab = get().openTabs.find((t) => sessionKey(t.engine, t.sessionId, t.workspacePath) === targetKey);
       if (!session || !item || item.steerId || !tab) return true;
@@ -1255,7 +1285,7 @@ export function createMessagingActions(
         await get().sendQueuedNow(item.id, targetKey);
         return true;
       }
-      if (!canSteer(tab.engine)) return false;
+      if (!canSteer(tab.engine) || isCommand(item)) return false;
       const runId = [...runRouting].findLast(([, routed]) => routed === targetKey)?.[0];
       if (!runId) return true;
       const steerId = crypto.randomUUID();
@@ -1302,19 +1332,6 @@ export function createMessagingActions(
         ) ?? active;
       if (!targetTab) return;
 
-      // The tail status strip swaps its label for the whole run. `automatic`
-      // stays false: this is a /compact turn we own, so the settle path below
-      // (and the done/end handlers) clear it. The engine's own mid-turn
-      // compaction events are the only producer of automatic: true, and they
-      // must not take ownership of this flag. `trigger` records who asked.
-      patchSession(set, targetKey, {
-        compaction: {
-          automatic: false,
-          startedAt: Date.now(),
-          trigger: options?.trigger ?? "manual",
-        },
-      });
-
       // Track the compaction turn completion so callers (and UI) can await it.
       let cleanup: (() => void) | undefined;
       const completionPromise = new Promise<void>((resolve) => {
@@ -1354,10 +1371,12 @@ export function createMessagingActions(
       });
 
       try {
-        await sendPrompt(targetTab, compactCommand(options?.keep), [], { nativeCompact: true });
+        if (!(await sendCompaction(targetTab, options?.trigger ?? "manual", options?.keep))) {
+          cleanup?.();
+          return;
+        }
       } catch (error) {
         cleanup?.();
-        patchSession(set, targetKey, { compaction: null });
         throw error;
       }
 

@@ -49,6 +49,12 @@ impl Engine for QoderEngine {
     fn supports_effort(&self) -> bool {
         true
     }
+    fn supports_compact(&self) -> bool {
+        true
+    }
+    fn supports_compact_instructions(&self) -> bool {
+        true
+    }
 
     fn supported_permissions(&self) -> &'static [&'static str] {
         // A headless ACP turn cannot honor an approval flow: the driver

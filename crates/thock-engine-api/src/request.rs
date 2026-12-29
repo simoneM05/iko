@@ -71,7 +71,10 @@ pub struct SendRequest {
     pub prompt: String,
     pub prompt_contributions: Vec<PromptContribution>,
     /// True only for thock's intercepted `/compact`; a user-defined catalog
-    /// command with the same text remains an ordinary CLI prompt.
+    /// command with the same text remains an ordinary CLI prompt. The prompt is
+    /// then the command itself, with what to keep after it
+    /// ([`SendRequest::compact_instructions`]). Set only for engines that
+    /// declare `Engine::supports_compact`.
     pub native_compact: bool,
     pub images: Vec<String>,
     pub model: Option<String>,
@@ -113,6 +116,21 @@ pub struct SendRequest {
     /// cannot honor it (`Engine::supports_no_tools`) prepare_launch refuses outright.
     pub no_tools: bool,
 }
+
+impl SendRequest {
+    /// This turn is a compaction and nothing else.
+    pub fn is_compaction(&self) -> bool {
+        self.native_compact && self.images.is_empty()
+    }
+
+    /// What the user asked the summary to keep: the text after `/compact`.
+    pub fn compact_instructions(&self) -> Option<&str> {
+        let rest = self.prompt.trim().strip_prefix("/compact")?;
+        let wanted = rest.trim();
+        (rest.starts_with(char::is_whitespace) && !wanted.is_empty()).then_some(wanted)
+    }
+}
+
 pub struct BuiltCommand {
     pub command: Command,
     /// Written to stdin after spawn; stdin is then closed.

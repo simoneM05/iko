@@ -65,6 +65,20 @@ describe("SlashCommandMenu", () => {
     expect(names(node)).toEqual(["/new", "/clear", "/compact", "/mcp", "/commit", "/ccg:review", "/code-review"]);
   });
 
+  it("offers /compact only where the agent can do it", async () => {
+    const { useChatStore } = await import("@thock/chat/features/chat/store");
+    useChatStore.setState({ engines: [{ id: "agy", available: true, enabled: true, supportsImages: false, permissions: [], supportsCompact: false }] });
+    try {
+      const show = (engine: string) => act(async () => root.render(<SlashCommandMenu root="/ws" engine={engine} query="compact" onSelect={vi.fn()} onClose={vi.fn()} />));
+      await show("agy");
+      expect(names(node)).toEqual([]);
+      await show("codex");
+      expect(names(node)).toEqual(["/compact"]);
+    } finally {
+      useChatStore.setState({ engines: [] });
+    }
+  });
+
   it("offers /btw in Claude chats only", async () => {
     const show = (engine: string) => act(async () => root.render(<SlashCommandMenu root="/ws" engine={engine} query="btw" onSelect={vi.fn()} onClose={vi.fn()} />));
     await show("claude");

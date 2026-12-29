@@ -16,6 +16,7 @@ import type { ContextSegment } from "../../../components/application/ai-chat/con
 import type { Artifact, BranchInfo, ContextTarget, Message } from "@thock/ipc";
 import type { ActiveSession, QueuedMessage, QueueMoveDirection } from "../store";
 import { useChatStore } from "../store";
+import { canCompactChats } from "../compaction";
 import { ContextMapDialog } from "../context-map/ContextMapDialog";
 import { showNewChat } from "../new-chat-cue";
 import { canSteer, STEER_KEYS } from "../steer";
@@ -364,6 +365,7 @@ function FooterStatusBar({
   );
   const compacting = sessionKeyValue !== "" && compactingKeys.has(sessionKeyValue);
   const autoCompact = useAutoCompactSettings(sessionKeyValue);
+  const supportsCompact = useChatStore((s) => canCompactChats(s.engines, active?.engine));
   const started = useChatStore((s) => Boolean(active?.sessionId) || (s.bySession[sessionKeyValue]?.messages.length ?? 0) > 0);
   const autoCompactLatch = useRef<{
     sessionKey: string;
@@ -412,7 +414,7 @@ function FooterStatusBar({
     if (
       !sessionKeyValue ||
       !shouldAutoCompact({
-        enabled: autoCompact.enabled && !compactsItself(active?.engine),
+        enabled: autoCompact.enabled && supportsCompact && !compactsItself(active?.engine),
         threshold: autoCompact.threshold,
         usagePct,
         streaming,
@@ -436,6 +438,7 @@ function FooterStatusBar({
     compacting,
     sessionKeyValue,
     streaming,
+    supportsCompact,
     usage?.pct,
   ]);
 
@@ -490,6 +493,7 @@ function FooterStatusBar({
       compacting={compacting}
       refreshing={refreshing}
       canCompact={canCompact}
+      compactUnsupported={!supportsCompact}
       autoCompact={autoCompact}
       autoCompactDisabled={!sessionKeyValue}
       onAutoCompactEnabledChange={(enabled) => setAutoCompactEnabled(sessionKeyValue, enabled)}

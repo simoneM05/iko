@@ -101,6 +101,24 @@ describe("ContextMeter", () => {
     expect(at("auto-compact-threshold")).toBeNull();
   });
 
+  it("says that this agent cannot sum up, and leaves the way out", async () => {
+    const onCompact = vi.fn();
+    const onFreshStart = vi.fn();
+    const control = autoCompact({ enabled: true });
+    await open({ onCompact, onFreshStart, autoCompact: control, compactUnsupported: true });
+    const button = at("compact-context-btn")!;
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    expect(button.getAttribute("aria-description")).toBe(i18n.t("chat.compactUnsupported"));
+    await click(button);
+    await click(at("auto-compact-toggle"));
+    expect(onCompact).not.toHaveBeenCalled();
+    expect(control.onEnabledChange).not.toHaveBeenCalled();
+    expect(at("auto-compact-threshold")).toBeNull();
+    expect(document.querySelector("[data-context-threshold]")).toBeNull();
+    await click(at("fresh-start"));
+    expect(onFreshStart).toHaveBeenCalledTimes(1);
+  });
+
   it("marks on the bar where it will compact by itself, only when it will", async () => {
     const mark = () => document.querySelector<HTMLElement>("[data-context-threshold]");
     await open({ autoCompact: autoCompact() });

@@ -1628,12 +1628,9 @@ async fn turn_inner(
         core.dispatch_event(state, EngineEvent::Effort(effort));
     }
 
-    let prompt_text = if req.native_compact && req.images.is_empty() {
-        "/compact"
-    } else {
-        req.prompt.as_str()
-    };
-    let blocks = prompt_blocks(prompt_text, &req.images, &req.workspace)?;
+    // Here a compaction is the CLI's own slash command, with what to keep
+    // after it: the prompt already is that text.
+    let blocks = prompt_blocks(&req.prompt, &req.images, &req.workspace)?;
 
     let (event_tx, mut event_rx) = mpsc::unbounded_channel();
     client.active_turn_count.fetch_add(1, Ordering::SeqCst);

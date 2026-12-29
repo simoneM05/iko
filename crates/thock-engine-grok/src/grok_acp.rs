@@ -34,6 +34,7 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use serde_json::{json, Map, Value};
 use tokio::process::Command;
@@ -50,6 +51,8 @@ use thock_acp::dialect::AcpDialect;
 /// The agent-initiated request that asks the user to choose. `session/update`
 /// notifications never carry it; it is the only method this driver parks.
 const ASK_METHOD: &str = "_x.ai/ask_user_question";
+/// Time left to the CLI to save a summed up conversation.
+const COMPACT_SAVE_GRACE: Duration = Duration::from_secs(1);
 /// grok's answer outcomes (`accepted | chat_about_this | skip_interview |
 /// cancelled`). A dismissal maps to `cancelled`, which the CLI turns into
 /// "carry on with your best judgment".
@@ -157,6 +160,9 @@ async fn turn_inner(
     killed: &Arc<AtomicBool>,
     dialect: &dyn AcpDialect,
 ) -> Result<(), String> {
+    if req.is_compaction() && req.session_id.is_none() {
+        return Err("This conversation has nothing to sum up yet".to_string());
+    }
     let mut spawned = spawn_piped_acp(command, &core.engine_id, &req.workspace)?;
     // The registry entry exists before this task runs, so a parked question's
     // answer always finds this child's stdin (and the session-id alias clones
@@ -207,6 +213,10 @@ async fn handshake_and_prompt(
     };
     core.dispatch_event(state, EngineEvent::SessionId(session_id.clone()));
 
+    if let Some(method) = dialect.compact_method().filter(|_| req.is_compaction()) {
+        return compact(acp, core, state, view, req, &session_id, method, killed, dialect).await;
+    }
+
     let blocks = prompt_blocks(&req.prompt, &req.images, &req.workspace)?;
     let workspace = req.workspace.clone();
     // One router for the whole prompt: updates, agent requests and the ask all
@@ -251,6 +261,48 @@ async fn handshake_and_prompt(
     Ok(())
 }
 
+/// Sum up the session with the engine's own method. Only what the agent asks
+/// is answered on the way: the summary is not a reply of the conversation.
+#[allow(clippy::too_many_arguments)]
+async fn compact(
+    acp: &mut AcpProcess,
+    core: &TurnCore,
+    state: &mut TurnState,
+    view: &mut TurnView,
+    req: &SendRequest,
+    session_id: &str,
+    method: &str,
+    killed: &AtomicBool,
+    dialect: &dyn AcpDialect,
+) -> Result<(), String> {
+    let mut router = |line: &AcpLine| match line {
+        AcpLine::AgentRequest { id, method, params } => {
+            Some(answer_agent_request(&req.workspace, id, method, params))
+        }
+        AcpLine::Notification { method, params } if method == "session/update" => {
+            if let Some(usage) = dialect.usage(params) {
+                view.last_usage = Some(usage.clone());
+                core.dispatch_event(state, EngineEvent::Usage(usage));
+            }
+            None
+        }
+        _ => None,
+    };
+    acp.routed(
+        method,
+        json!({ "sessionId": session_id }),
+        PROMPT_TIMEOUT,
+        killed,
+        Some(session_id),
+        &mut router,
+    )
+    .await?;
+    // The caller kills the CLI next, and the shorter chat is written to disk
+    // behind the answer.
+    tokio::time::sleep(COMPACT_SAVE_GRACE).await;
+    Ok(())
+}
+
 /// Re-attach the conversation's session, or open a fresh one. grok cannot be
 /// handed a session id at launch, so the id adopted from the previous
 /// handshake is the only resume key there is; an unknown or expired id is the
@@ -279,7 +331,8 @@ async fn attach_session(
             // An interrupt is not a failed resume: retrying it as a new
             // session would spawn work the user just cancelled.
             Err(error) => {
-                if killed.load(Ordering::SeqCst) {
+                // Nor is a new session something to sum up.
+                if killed.load(Ordering::SeqCst) || req.is_compaction() {
                     return Err(error);
                 }
             }
@@ -869,5 +922,98 @@ mod tests {
             Some("s-loaded".to_string())
         );
         assert_eq!(extract_session_id(&json!({ "session_id": " " })), None);
+    }
+
+    /// A scripted `grok agent stdio`: it logs what it receives and answers.
+    #[cfg(unix)]
+    async fn compact_turn(session: Option<&str>, load: &str, answer: &str) -> (String, String) {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("grok-compact-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (bin, log) = (dir.join("grok"), dir.join("log"));
+        std::fs::write(
+            &bin,
+            format!(
+                r#"#!/bin/sh
+while IFS= read -r line; do
+  printf '%s\n' "$line" >> '{}'
+  id=$(printf '%s' "$line" | sed -n 's/.*"id":\([0-9]*\).*/\1/p')
+  case "$line" in
+    *'"initialize"'*) body='"result":{{}}' ;;
+    *'"session/load"'*) body='{load}' ;;
+    *compact_conversation*)
+      echo '{{"jsonrpc":"2.0","method":"session/update","params":{{"sessionId":"s-1","update":{{"sessionUpdate":"agent_message_chunk","content":{{"type":"text","text":"SUMMARY"}}}}}}}}'
+      body='{answer}' ;;
+    *) body='"result":{{"sessionId":"other"}}' ;;
+  esac
+  printf '{{"jsonrpc":"2.0","id":%s,%s}}\n' "$id" "$body"
+done
+"#,
+                log.display()
+            ),
+        )
+        .unwrap();
+        std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let (core, _registry, emitter) = test_core();
+        let req = SendRequest {
+            session_id: session.map(str::to_string),
+            workspace: dir.clone(),
+            prompt: "/compact".to_string(),
+            prompt_contributions: Vec::new(),
+            native_compact: true,
+            images: Vec::new(),
+            model: None,
+            effort: None,
+            service_tier: None,
+            permission: None,
+            additional_dirs: Vec::new(),
+            context_off: Default::default(),
+            provider_id: None,
+            memory_bot: None,
+            allowed_tools: None,
+            no_tools: false,
+        };
+        let built = BuiltCommand {
+            command: Command::new(&bin),
+            stdin_payload: None,
+            keep_stdin_open: false,
+            cleanup_files: Vec::new(),
+            mcp_restore: None,
+            preassigned_session_id: None,
+        };
+        let killed = Arc::new(AtomicBool::new(false));
+        run_acp_turn(core, req, built, killed, 4_000_000_099, &thock_acp::dialect::NativeDialect).await;
+        let sent = std::fs::read_to_string(&log).unwrap_or_default();
+        std::fs::remove_dir_all(&dir).unwrap();
+        let events = emitter.0.lock().unwrap().join("\n");
+        (sent, events)
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_compaction_uses_the_method_of_grok() {
+        let loaded = r#""result":{"_meta":{"sessionId":"s-1"}}"#;
+        let (sent, events) = compact_turn(Some("s-1"), loaded, r#""result":{}"#).await;
+        let asked = sent.lines().find(|line| line.contains("compact_conversation")).unwrap();
+        let asked: Value = serde_json::from_str(asked).unwrap();
+        assert_eq!(asked["method"], "_x.ai/compact_conversation");
+        assert_eq!(asked["params"], json!({ "sessionId": "s-1" }));
+        assert!(!sent.contains("session/prompt"), "{sent}");
+        assert!(events.contains(r#""done""#) && !events.contains("SUMMARY"), "{events}");
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_compaction_that_cannot_be_made_is_an_error() {
+        let loaded = r#""result":{"_meta":{"sessionId":"s-1"}}"#;
+        let refused = r#""error":{"code":-32601,"message":"Method not found"}"#;
+        let (_, events) = compact_turn(Some("s-1"), loaded, refused).await;
+        assert!(events.contains("Method not found"), "{events}");
+        // A chat the CLI no longer has is not replaced by an empty one.
+        let gone = r#""error":{"code":-32000,"message":"no such session"}"#;
+        let (sent, events) = compact_turn(Some("s-1"), gone, r#""result":{}"#).await;
+        assert!(events.contains("no such session") && !sent.contains("session/new"), "{sent}{events}");
+        let (sent, events) = compact_turn(None, loaded, r#""result":{}"#).await;
+        assert!(events.contains("nothing to sum up") && sent.is_empty(), "{sent}{events}");
     }
 }

@@ -428,6 +428,15 @@ fn handle_notification(
         return Handled::Ignore;
     }
     match method {
+        // The only place a compaction names its turn.
+        "turn/started" => {
+            if view.turn_id.is_none() {
+                view.turn_id = params
+                    .pointer("/turn/id")
+                    .and_then(Value::as_str)
+                    .map(str::to_string);
+            }
+        }
         "item/agentMessage/delta" => {
             if let Some(delta) = params.get("delta").and_then(Value::as_str) {
                 if !delta.is_empty() {
@@ -815,7 +824,16 @@ fn handle_item(
                 collab_agent_call(core, state, view, item);
             }
         }
-        // Review mode, compaction and the collab calls themselves (a wait, a
+        // Codex summing the thread up, by itself or on request.
+        "contextCompaction" => core.dispatch_event(
+            state,
+            EngineEvent::Compaction {
+                active: !completed,
+                reason: None,
+                failed: false,
+            },
+        ),
+        // Review mode and the collab calls themselves (a wait, a
         // message to an agent) have no row of their own in this client's
         // timeline; what they contain is outside what the app renders, not
         // lost by a missing arm.
@@ -1937,6 +1955,10 @@ async fn handshake_and_start(
     decision: Option<&DecisionCheck>,
     ack_timeout: Option<Duration>,
 ) -> Result<Option<TurnStarted>, String> {
+    // Asked before any thread is opened: a new one would only be left empty.
+    if req.is_compaction() && req.session_id.is_none() {
+        return Err("This conversation has nothing to sum up yet".to_string());
+    }
     let deadline = Instant::now() + RPC_HANDSHAKE_TIMEOUT;
     // collaborationMode and the plan items are EXPERIMENTAL in the 0.154.0
     // schema: the client must opt into the experimental API to negotiate
@@ -2106,6 +2128,9 @@ async fn handshake_and_start(
     if let Some(check) = decision {
         verify_plan_item(server, core, state, view, &thread_id, check, killed).await?;
     }
+    if req.is_compaction() && decision.is_none() {
+        return start_compaction(server, core, state, view, thread_id, killed, ack_timeout).await;
+    }
     let mut turn_params = json!({ "threadId": thread_id, "input": turn_input(req) });
     if codex_read_only::requested(req) {
         turn_params["approvalPolicy"] = json!("never");
@@ -2172,6 +2197,65 @@ async fn handshake_and_start(
         .and_then(Value::as_str)
         .map(str::to_string);
     Ok(Some(TurnStarted { thread_id, turn_id }))
+}
+
+/// `thread/compact/start`: Codex sums the thread up in a turn of its own. The
+/// request takes the thread alone, so what the user asked to keep has no way
+/// in. Its reply is empty and comes at once; the turn's id, which a stop
+/// needs, arrives with `turn/started`.
+async fn start_compaction(
+    server: &mut AppServer,
+    core: &TurnCore,
+    state: &mut TurnState,
+    view: &mut TurnView,
+    thread_id: String,
+    killed: &Arc<AtomicBool>,
+    ack_timeout: Option<Duration>,
+) -> Result<Option<TurnStarted>, String> {
+    let key = server
+        .request("thread/compact/start", json!({ "threadId": thread_id }))
+        .await?;
+    let acknowledged = server
+        .pump(
+            "thread/compact/start",
+            Expect::Reply(&key),
+            ack_timeout.map(|limit| Instant::now() + limit),
+            killed,
+            None,
+            &mut |value| route(core, state, view, value),
+        )
+        .await?;
+    if acknowledged.is_none() {
+        return Ok(None);
+    }
+    let mut over = false;
+    if view.turn_id.is_none() {
+        server
+            .pump(
+                "thread/compact/start",
+                Expect::Turn,
+                ack_timeout.map(|limit| Instant::now() + limit),
+                killed,
+                None,
+                &mut |value| match route(core, state, view, value) {
+                    Handled::Ended => {
+                        over = true;
+                        Handled::Ended
+                    }
+                    // Known at last: this wait is over, the turn is not.
+                    _ if view.turn_id.is_some() => Handled::Ended,
+                    handled => handled,
+                },
+            )
+            .await?;
+    }
+    if over {
+        return Ok(None);
+    }
+    Ok(Some(TurnStarted {
+        thread_id,
+        turn_id: view.turn_id.clone(),
+    }))
 }
 
 /// A resume reply is one NDJSON frame. Asking Codex to hydrate every prior
@@ -3823,6 +3907,92 @@ require('node:readline').createInterface({input: process.stdin}).on('line', line
             .collect();
         assert_eq!(messages, [json!("parent done")]);
         assert_eq!(state.native_session_id.as_deref(), Some("parent"));
+    }
+
+    /// `/compact` over the real pipe: the thread is summed up with Codex's own
+    /// request, never with a prompt, and the run lasts as long as its turn.
+    #[tokio::test]
+    async fn a_compaction_runs_as_a_turn_of_the_thread() {
+        let peer = r#"
+const send = value => process.stdout.write(JSON.stringify(value) + '\n');
+const end = status => send({method: 'turn/completed', params: {threadId: 't', turn: {id: 'c-turn', status}}});
+require('node:readline').createInterface({input: process.stdin}).on('line', line => {
+  const {id, method, params} = JSON.parse(line);
+  if (method === 'initialize') return send({jsonrpc: '2.0', id, result: {}});
+  if (method === 'thread/resume') return send({jsonrpc: '2.0', id, result: {thread: {id: 't'}}});
+  if (method === 'turn/interrupt') {
+    if (params.turnId !== 'c-turn') process.exit(3);
+    return end('interrupted');
+  }
+  if (method !== 'thread/compact/start' || params.threadId !== 't') process.exit(2);
+  send({jsonrpc: '2.0', id, result: {}});
+  send({method: 'turn/started', params: {threadId: 't', turn: {id: 'c-turn', status: 'inProgress'}}});
+  send({method: 'item/started', params: {threadId: 't', item: {id: 'i', type: 'contextCompaction'}}});
+  if (process.argv[1] === 'stop') return;
+  send({method: 'item/completed', params: {threadId: 't', item: {id: 'i', type: 'contextCompaction'}}});
+  end('completed');
+});
+"#;
+        for (mode, session) in [("run", Some("t")), ("stop", Some("t")), ("empty", None)] {
+            let mut child = Command::new("node")
+                .args(["-e", peer, mode])
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .kill_on_drop(true)
+                .spawn()
+                .expect("protocol test requires the project's Node runtime");
+            let stdin = Arc::new(TokioMutex::new(child.stdin.take()));
+            let mut server = AppServer::new(stdin, child.stdout.take().unwrap());
+            let req = SendRequest {
+                session_id: session.map(str::to_string),
+                workspace: std::env::temp_dir(),
+                prompt: "/compact".into(),
+                prompt_contributions: Vec::new(),
+                native_compact: true,
+                images: Vec::new(),
+                model: None,
+                effort: None,
+                service_tier: None,
+                permission: Some("auto".into()),
+                additional_dirs: Vec::new(),
+                context_off: Default::default(),
+                provider_id: None,
+                memory_bot: None,
+                allowed_tools: None,
+                no_tools: false,
+            };
+            let (core, _registry, emitter) = test_core();
+            let mut state = TurnState::new(req.session_id.clone());
+            let mut view = TurnView::default();
+            let killed = Arc::new(AtomicBool::new(false));
+            if mode == "stop" {
+                let killed = Arc::clone(&killed);
+                tokio::spawn(async move {
+                    tokio::time::sleep(Duration::from_secs(1)).await;
+                    killed.store(true, Ordering::SeqCst);
+                });
+            }
+            let result = timeout(
+                Duration::from_secs(10),
+                handshake_and_turn(&mut server, &core, &mut state, &mut view, &req, &killed, None),
+            )
+            .await
+            .expect("a compaction must settle");
+            let _ = child.kill().await;
+            if session.is_none() {
+                assert!(result.unwrap_err().contains("nothing to sum up"));
+                continue;
+            }
+            result.expect(mode);
+            assert_eq!(view.turn_id.as_deref(), Some("c-turn"), "{mode}");
+            let shown: Vec<Value> = flushed(&core, &emitter)
+                .into_iter()
+                .filter(|(kind, _)| kind == "compaction")
+                .map(|(_, data)| data["active"].clone())
+                .collect();
+            let expected = if mode == "stop" { vec![json!(true)] } else { vec![json!(true), json!(false)] };
+            assert_eq!(shown, expected, "{mode}");
+        }
     }
 
     // ==================== plan approval (next_turn) ====================

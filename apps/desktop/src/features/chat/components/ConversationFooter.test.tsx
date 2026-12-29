@@ -171,6 +171,23 @@ describe("ConversationFooter auto-compact", () => {
   });
 });
 
+describe("ConversationFooter with an agent that cannot sum up", () => {
+  it("does not try past the threshold, and says so on the controls", async () => {
+    const compactSpy = vi.fn(async () => {});
+    useChatStore.setState({
+      compactContext: compactSpy as never,
+      engines: [{ id: "omp", available: true, enabled: true, supportsImages: false, permissions: [], supportsCompact: false }],
+    });
+    try {
+      await act(async () => root.render(<ConversationFooter {...footerProps()} />));
+      expect(compactSpy).not.toHaveBeenCalled();
+      expect(statusBarProps.current).toMatchObject({ compactUnsupported: true, canCompact: true });
+    } finally {
+      useChatStore.setState({ engines: [] });
+    }
+  });
+});
+
 describe("ConversationFooter compaction state is isolated per session", () => {
   it("switching from A mid-compaction to B: B's compact button is enabled, and A still shows compacting on return", async () => {
     const deferredA = Promise.withResolvers<void>();

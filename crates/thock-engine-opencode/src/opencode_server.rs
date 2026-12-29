@@ -75,6 +75,9 @@ pub struct ServerHandle {
     auth: Option<String>,
 }
 
+/// Ordinary requests are answered at once.
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
+
 impl ServerHandle {
     pub fn to_json(&self) -> Value {
         json!({
@@ -133,8 +136,9 @@ impl ServerHandle {
         path: &str,
         directory: Option<&str>,
         body: Option<Value>,
+        timeout: Duration,
     ) -> Result<reqwest::Response, String> {
-        let mut request = self.request(method, path, Duration::from_secs(10))?;
+        let mut request = self.request(method, path, timeout)?;
         if self.api == ApiFlavor::V1 {
             if let Some(directory) = directory {
                 request = request.query(&[("directory", directory)]);
@@ -177,8 +181,19 @@ impl ServerHandle {
         directory: &str,
         body: Option<Value>,
     ) -> Result<(), String> {
+        self.post_within(path, directory, body, REQUEST_TIMEOUT).await
+    }
+
+    /// `post` for the routes that answer only once their work is done.
+    pub async fn post_within(
+        &self,
+        path: &str,
+        directory: &str,
+        body: Option<Value>,
+        timeout: Duration,
+    ) -> Result<(), String> {
         let response = self
-            .send(reqwest::Method::POST, path, Some(directory), body)
+            .send(reqwest::Method::POST, path, Some(directory), body, timeout)
             .await?;
         if response.status().is_success() {
             return Ok(());
@@ -202,7 +217,7 @@ impl ServerHandle {
         body: Option<Value>,
     ) -> Result<Value, String> {
         let response = self
-            .send(reqwest::Method::POST, path, Some(directory), body)
+            .send(reqwest::Method::POST, path, Some(directory), body, REQUEST_TIMEOUT)
             .await?;
         let status = response.status();
         if !status.is_success() {
@@ -217,7 +232,7 @@ impl ServerHandle {
 
     pub async fn delete(&self, path: &str, directory: &str) -> Result<(), String> {
         let response = self
-            .send(reqwest::Method::DELETE, path, Some(directory), None)
+            .send(reqwest::Method::DELETE, path, Some(directory), None, REQUEST_TIMEOUT)
             .await?;
         if response.status().is_success() {
             return Ok(());
