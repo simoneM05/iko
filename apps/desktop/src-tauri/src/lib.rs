@@ -47,6 +47,7 @@ pub use thock_agents::skills_hub;
 pub use thock_agents::slash_commands;
 pub mod tasks;
 pub mod terminal;
+mod site_read;
 mod site_view;
 mod tray;
 mod turn_observer;
@@ -492,6 +493,7 @@ pub fn run() {
             // the user's browser in Claude chats: desktop only too
             claude_browser::claude_browser_set,
             app_link::app_control_set,
+            app_link::app_read_pages_set,
             companion_overlay::companion_set_shown,
             companion_overlay::companion_set_hit_areas,
             companion_overlay::companion_place,

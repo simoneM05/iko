@@ -107,6 +107,10 @@ pub struct AppSettings {
     /// `app_control_set`, like `claude_browser`.
     #[serde(default)]
     pub app_control: Option<bool>,
+    /// Let them also read the pages of the Browser panel, a site at a time.
+    /// Written only by `app_read_pages_set`.
+    #[serde(default)]
+    pub app_read_pages: Option<bool>,
     /// Codex config/session home (`CODEX_HOME`). None keeps ~/.codex, or a
     /// CODEX_HOME already present in the process environment at launch.
     #[serde(default)]
@@ -640,6 +644,7 @@ impl Default for AppSettings {
             claude_ai_connectors: true,
             claude_browser: false,
             app_control: None,
+            app_read_pages: None,
             codex_home: None,
             sidebar_thread_limit: default_sidebar_thread_limit(),
             font_family: String::new(),
@@ -1013,6 +1018,7 @@ pub fn update_app_settings_merged<R: tauri::Runtime>(
             settings.companion = current.companion.clone();
             settings.claude_browser = current.claude_browser;
             settings.app_control = current.app_control;
+            settings.app_read_pages = current.app_read_pages;
             settings.mcp_access_levels = current.mcp_access_levels.clone();
         }
         let result = match persist_settings_committed(&mut settings) {

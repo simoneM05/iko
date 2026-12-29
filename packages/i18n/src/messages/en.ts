@@ -370,6 +370,12 @@ export const en = {
     newTab: "New tab",
     closeTab: "Close {{name}}",
     unseen: "New page",
+    readsOn: "Agents can read {{site}}. Click to stop them.",
+    readsOff: "Agents cannot read {{site}}. Click to let them.",
+    readAsk: "An agent wants to read {{site}}.",
+    readNote: "It sees what you see, signed in as you, until you close Iko.",
+    readNo: "Don't allow",
+    readYes: "Allow",
     noAnswer: "{{site}} does not answer. Is it running?",
     noPage: "{{site}} does not open. Check the connection.",
   },
@@ -2367,6 +2373,10 @@ export const en = {
       typingInterrupt: "It stops and reads the new message at once.",
       queue: "Waits its turn",
       interrupt: "Interrupts",
+      readPages: {
+        name: "Let agents read pages",
+        desc: "Text and picture of the web pages in the Browser. Each site asks you first.",
+      },
       app: {
         name: "Let agents open things in Iko",
         desc: "Pages, files and panels, through a built-in MCP. From the next message.",

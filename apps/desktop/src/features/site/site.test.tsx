@@ -6,6 +6,7 @@ import "@thock/i18n";
 import { localSite, siteInText } from "@thock/workbench/features/site/local-site";
 import { openLink } from "@thock/workbench/features/site/open-link";
 import { PUBLISHED_KEY, usePublished } from "@thock/workbench/features/site/published";
+import { consentOf, useReaders, viewOfTab } from "@thock/workbench/features/site/readers";
 import { activeTab, hasUnseen, tabsOf, useSites } from "@thock/workbench/features/site/store";
 import { isClaudeArtifact, webPage } from "@thock/workbench/features/site/web-page";
 import { siteInChat } from "@thock/chat/features/chat/site-in-chat";
@@ -286,6 +287,28 @@ describe("the Browser panel", () => {
       await news({});
       expect(calls).toEqual([`open ${page}`, "place 600x500 0"]);
       expect(container.querySelector('[role="status"]')).toBeNull();
+    });
+
+    it("an agent reads its site only after a yes, which the header takes back", async () => {
+      useReaders.setState({ byProject: {} });
+      useSites.getState().open(page, "/ws");
+      await render();
+      await news({});
+      const said = () => consentOf(useReaders.getState(), "/ws", "https://claude.ai");
+      const question = () => container.querySelector('[role="group"][aria-label*="claude.ai"]');
+      expect(question()).toBeNull();
+      expect(button(/agents can|agents cannot/i)).toBeUndefined();
+      expect(viewOfTab(tabsOf(useSites.getState(), "/ws").active!)).toBe(id);
+      await act(async () => void useReaders.getState().ask("/ws", "https://claude.ai"));
+      expect(question()).not.toBeNull();
+      await press(button(/^don't allow$/i));
+      expect([said(), question()]).toEqual(["denied", null]);
+      expect(document.activeElement).toBe(button(/agents cannot read claude\.ai/i));
+      await press(button(/agents cannot read claude\.ai/i));
+      expect(said()).toBe("allowed");
+      expect(button(/agents can read claude\.ai/i)!.getAttribute("aria-pressed")).toBe("true");
+      await news({ url: "https://example.com/" });
+      expect(button(/agents can/i)).toBeUndefined();
     });
 
     it("another address in its tab closes it, and never before the next one opens", async () => {

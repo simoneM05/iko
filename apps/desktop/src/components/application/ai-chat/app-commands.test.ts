@@ -5,9 +5,12 @@ import { matchAppCommand, matchCompact, matchSideQuestion } from "@thock/chat/co
 import { useChatStore } from "@thock/chat/features/chat/store";
 import { handleEngineEvents, type EngineEventDeps } from "@thock/chat/features/chat/store/engine-events";
 import { sessionKey } from "@thock/chat/features/chat/store/persistence";
+import { createMessagingActions } from "@thock/chat/features/chat/store/messaging";
 import { EMPTY_SESSION } from "@thock/chat/features/chat/store/stream";
 import { compactRequest } from "@thock/chat/features/chat/compaction";
 import { composePrompt } from "@thock/chat/features/chat/attachment-refs";
+import { useUsageLimitsStore } from "@thock/chat/features/chat/usage-limits";
+import { setUiPref } from "@thock/ui/kit/ui-prefs";
 import { useSlashCommandStore } from "./slash-commands";
 
 vi.mock("@thock/ipc", () => ({
@@ -255,6 +258,56 @@ describe("compaction progress", () => {
       streaming: true, error: i18n.t("chat.compactUnsupported"), queue: [{ refused: "chat.compactUnsupported" }],
     });
     expect(ipc.interruptSession).not.toHaveBeenCalled();
+  });
+
+  it("asked for before the first answer has begun, it stops nothing", async () => {
+    const tab = { ...chat(), sessionId: null };
+    const key = sessionKey("omp", null, WS);
+    useChatStore.setState({ active: tab, openTabs: [tab] });
+    waiting(key, [row("q-1", "/compact")], true);
+    await useChatStore.getState().sendQueuedNow("q-1", key);
+    expect(ipc.interruptSession).not.toHaveBeenCalled();
+    expect(useChatStore.getState().bySession[key]).toMatchObject({ streaming: true, queue: [{ refused: "chat.compactEmpty" }] });
+  });
+
+  it("with messages that interrupt, it waits for the answer that opens the chat", async () => {
+    const tab = { ...chat(), sessionId: null };
+    const key = sessionKey("omp", null, WS);
+    useChatStore.setState({ active: tab, openTabs: [tab] });
+    waiting(key, [], true);
+    setUiPref("whileRunning", "interrupt");
+    useChatStore.getState().queueMessage("/compact", [], tab);
+    setUiPref("whileRunning", "queue");
+    expect(ipc.interruptSession).not.toHaveBeenCalled();
+    const [item] = useChatStore.getState().bySession[key].queue;
+    expect([item.text, item.refused]).toEqual(["/compact", undefined]);
+  });
+
+  it("refused by hand in a chat at rest, it does not hold those behind", async () => {
+    chat();
+    useChatStore.setState({ engines: [engine("omp", { supportsCompact: false })] });
+    waiting(KEY, [{ ...row("q-1", "/compact"), waits: "slot" } as never, row("q-2", "go on")]);
+    await useChatStore.getState().sendQueuedNow("q-1", KEY);
+    await vi.waitFor(() => expect(sent()).toMatchObject([{ prompt: "go on" }]));
+  });
+
+  it("at the usage limit it gets no time to leave, unlike the others", () => {
+    chat();
+    setUiPref("resumeAtLimit", true);
+    const resetsAt = Math.floor(Date.now() / 1000) + 3600;
+    useUsageLimitsStore.setState({
+      byEngine: { omp: { engine: "omp", receivedAt: Date.now(), windows: [{ id: "five_hour", usedPercent: 100, status: "rejected", resetsAt }] } } as never,
+    });
+    waiting(KEY, [{ ...row("q-1", "/compact"), refused: "chat.compactUnsupported" } as never, row("q-2", "go on")]);
+    const { resumeAfterLimit } = createMessagingActions({
+      set: useChatStore.setState, get: useChatStore.getState, subscribe: useChatStore.subscribe, loadHistoryPage: vi.fn(),
+    } as never);
+    expect(resumeAfterLimit(KEY, "omp")).toBe(true);
+    const [resume, refused, other] = useChatStore.getState().bySession[KEY].queue;
+    expect([refused.id, refused.sendAt]).toEqual(["q-1", undefined]);
+    expect([other.id, other.sendAt]).toEqual(["q-2", resume.sendAt]);
+    setUiPref("resumeAtLimit", false);
+    useUsageLimitsStore.setState({ byEngine: {} });
   });
 
   it("never takes an attachment for what to keep", async () => {

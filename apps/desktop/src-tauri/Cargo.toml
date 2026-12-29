@@ -1,6 +1,6 @@
 [package]
 name = "thock"
-version = "0.7.13"
+version = "0.7.14"
 description = "Iko - multi-CLI AI chat desktop"
 edition = "2021"
 rust-version = "1.90"
@@ -140,8 +140,13 @@ windows = { version = "0.61", features = [
 # Same version tao/wry already link, so no new crate enters the build.
 gtk = "0.18"
 # A page of the web in the Browser panel (site_view.rs): a view without Tauri's
-# IPC. The version and features wry already links.
-webkit2gtk = { version = "=2.0.2", features = ["v2_38"] }
+# IPC. The version wry already links; 2.40 runs a script in a world of its own
+# (site_read.rs), and every system the packages are for has it.
+webkit2gtk = { version = "=2.0.2", features = ["v2_40"] }
+# What that script gives back, and a picture of the page: both already linked.
+javascriptcore = { package = "javascriptcore-rs", version = "1.1" }
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
+base64 = { workspace = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # Feature-unify openssl-sys to "vendored" on macOS only: git2 → libgit2-sys/libssh2-sys
