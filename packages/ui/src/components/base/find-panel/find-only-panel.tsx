@@ -23,8 +23,9 @@ export interface FindOnlyPanelProps {
   onCaseSensitiveChange: (value: boolean) => void;
   wholeWord: boolean;
   onWholeWordChange: (value: boolean) => void;
-  useRegex: boolean;
-  onUseRegexChange: (value: boolean) => void;
+  /** Left out where the search has no regular expressions (PDF). */
+  useRegex?: boolean;
+  onUseRegexChange?: (value: boolean) => void;
   /** 1-based current match; 0 when there is no match. */
   current: number;
   total: number;
@@ -123,7 +124,7 @@ export function FindOnlyPanel({
           >
             W
           </ToolButton>
-          <ToolButton
+          {onUseRegexChange && <ToolButton
             size="sm"
             active={useRegex}
             className="font-mono"
@@ -134,7 +135,7 @@ export function FindOnlyPanel({
             title={t("files.editorSearch.regex")}
           >
             .*
-          </ToolButton>
+          </ToolButton>}
         </div>
         <span
           role="status"

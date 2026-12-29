@@ -22,6 +22,10 @@ vi.mock("@thock/ipc/platform", async (importOriginal) => ({
   get isWeb() { return platform.isWeb; },
 }));
 
+vi.mock("@thock/files/features/files/pdf/PdfView", () => ({
+  default: ({ path, reference, name }: Record<string, string>) => <div data-pdf={path}>{reference} {name}</div>,
+}));
+
 import { useChatStore } from "@thock/chat/features/chat/store";
 import { closeHandoff, useHandoff } from "@thock/workbench/handoff";
 import { useFilesStore } from "@thock/files/features/files/store";
@@ -135,6 +139,16 @@ describe("session editor recovery and wrapping", () => {
     await openOversized(target);
     expect(button("files.openInDefaultEditor")).toBeNull();
     expect(container.querySelector(".cm-editor")).toBeNull();
+  });
+
+  it("shows a PDF in its own view, not as a binary file", async () => {
+    mocks.readFile.mockResolvedValue({ kind: "pdf", text: null, dataUrl: null, truncated: false } as unknown as FileContent);
+    await useFilesStore.getState().openFile("/repo/report.pdf");
+    await act(async () => root.render(<EditorPane path="/repo/report.pdf" />));
+    await act(async () => { await vi.dynamicImportSettled(); });
+    expect(container.querySelector("[data-pdf='/repo/report.pdf']")).not.toBeNull();
+    expect(container.querySelector(".cm-editor")).toBeNull();
+    expect(container.textContent).not.toContain(i18n.t("files.binaryFile"));
   });
 
   it("does not misclassify unavailable files as oversized", async () => {

@@ -56,6 +56,14 @@ describe("FindOnlyPanel", () => {
       `input[placeholder="${i18n.t("files.editorSearch.find")}"]`,
     )!;
 
+  it("offers no regular expressions where the search does not have them", () => {
+    renderPanel();
+    expect(byLabel(i18n.t("files.editorSearch.regex"))).not.toBeNull();
+    renderPanel({ useRegex: undefined, onUseRegexChange: undefined });
+    expect(byLabel(i18n.t("files.editorSearch.regex"))).toBeNull();
+    expect(byLabel(i18n.t("files.editorSearch.wholeWord"))).not.toBeNull();
+  });
+
   it("shows the new find row and no replace controls", () => {
     renderPanel();
     expect(input()).not.toBeNull();
