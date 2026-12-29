@@ -17,6 +17,14 @@ import { nextChainDir } from "./tree-chain";
 import { useFileTreePreferencesStore } from "./tree-preferences";
 import { workbenchSession, subscribeWorkbenchSession } from "@thock/workbench/session";
 
+/** The file is no longer the one that was read: an agent, a terminal or
+ *  another program changed it. Whoever saves asks what to do. */
+export class FileChangedOnDisk extends Error {
+  constructor() {
+    super(i18n.t("files.changedOnDisk"));
+  }
+}
+
 export const FILES_ROOT_KEY = "thock.filesRoot";
 export const fileTreeWorkspaceKey = (root: string) =>
   `thock.fileTreeWorkspace:${encodeURIComponent(root)}`;
@@ -254,7 +262,9 @@ interface FilesStore {
   openSessionFile: (session: SessionMeta) => Promise<void>;
   /** Ask the host's default text editor to open a stopped, local transcript. */
   openSessionFileExternally: (path: string) => Promise<void>;
-  saveFile: (path: string, content: string) => Promise<string>;
+  /** Rejects with `FileChangedOnDisk` when the file changed since it was
+   *  read, unless told to go over it. */
+  saveFile: (path: string, content: string, overwrite?: boolean) => Promise<string>;
   /** Open a file in the glass of the Files panel, in place of the one there. */
   openInGlass: (path: string, range?: FileLineRange) => Promise<void>;
   /** Close the glass. A file with unsaved text becomes a tab (behind the one
@@ -734,7 +744,7 @@ export const useFilesStore = create<FilesStore>((set, get) => ({
     await promise;
   },
 
-  saveFile: async (path, content) => {
+  saveFile: async (path, content, overwrite = false) => {
     const entry = get().fileStates[path];
     if (!entry?.content || entry.content.kind !== "text" || entry.content.truncated || entry.content.readOnly || entry.content.decodeError) {
       throw new Error("File is not editable");
@@ -771,12 +781,21 @@ export const useFilesStore = create<FilesStore>((set, get) => ({
       }
     } else {
       const { encoding, bom, lineEnding } = entry.content;
-      await writeInTurn(path, () => ipc.writeFile(path, content, encoding ?? "utf-8", bom ?? false, lineEnding ?? "lf"));
-      set((s) => {
-        const current = s.fileStates[path];
-        if (!current?.content || current.session) return s;
-        const fileStates = { ...s.fileStates, [path]: { ...current, content: { ...current.content, text: savedText } } };
-        return { fileStates, ...afterSave({ ...s, fileStates }, path, content) };
+      await writeInTurn(path, async () => {
+        // Read here: a save that waited its turn starts from what the one before wrote.
+        const known = overwrite ? null : get().fileStates[path]?.content?.version;
+        let version: string | null;
+        try {
+          version = await ipc.writeFile(path, content, encoding ?? "utf-8", bom ?? false, lineEnding ?? "lf", known);
+        } catch (error) {
+          throw errorText(error).includes("FILE_CHANGED_ON_DISK") ? new FileChangedOnDisk() : error;
+        }
+        set((s) => {
+          const current = s.fileStates[path];
+          if (!current?.content || current.session) return s;
+          const fileStates = { ...s.fileStates, [path]: { ...current, content: { ...current.content, text: savedText, version } } };
+          return { fileStates, ...afterSave({ ...s, fileStates }, path, content) };
+        });
       });
     }
     return savedText;

@@ -32,6 +32,31 @@ export function changelogEntryFor(version: string): ChangelogEntry | undefined {
 
 export const CHANGELOG_DATA: ChangelogEntry[] = [
   {
+    version: "0.7.16",
+    date: "2026-12-29",
+    content: {
+      en: `# See where the agent works
+
+When an agent works in its own worktree, you can now read its changes and edit its files without leaving the conversation.
+
+## Look at another worktree
+
+Git, Files and Terminal have a "Looking at" row when the project has more than one worktree. Choose one and the panels, the editor and new terminals move there. The conversation and its agent stay where they are.
+
+## Know when the agent moved
+
+A line in the panel says when the agent is working in another worktree, with "Look" to go there. It works with every engine, and nothing moves until you choose.
+
+## Improvements
+
+- **Files changed meanwhile:** if an agent changes a file you are editing, Iko tells you when you save instead of writing over it.
+
+## Fixes
+
+- **Terminal in the AppImage:** commands no longer receive the app's own libraries and names, which broke \`mise\`, \`curl\`, \`git\` and others. The same goes for agents, editors and the browser opened from Iko.`,
+    },
+  },
+  {
     version: "0.7.15",
     date: "2026-12-29",
     content: {

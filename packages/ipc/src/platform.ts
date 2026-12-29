@@ -27,7 +27,7 @@ export function openExternal(url: string) {
     window.open(url, "_blank", "noopener,noreferrer");
     return;
   }
-  void tauriInvoke("plugin:opener|open_url", { url }).catch((error) => {
+  void tauriInvoke("open_external", { url }).catch((error) => {
     // Without the query: a sign-in link holds its state there.
     console.error("[openExternal] failed to open", url.split(/[?#]/)[0], error);
   });

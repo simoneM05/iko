@@ -12,6 +12,8 @@ export interface PanelFrame {
   /** Beside the conversation, as a sheet of its own, instead of over it. */
   docked: boolean;
   tools: ReactNode;
+  /** Over its header: what the host says about the folder it shows. */
+  top?: ReactNode;
   /** The edges that resize it. */
   edges: ReactNode;
   onGrab: (event: PointerEvent<HTMLElement>) => void;
@@ -50,6 +52,7 @@ export const GlassPanel = forwardRef<HTMLElement, ComponentPropsWithoutRef<"sect
         onPointerDown={frame?.onGrab}
         {...props}
       >
+        {frame?.top}
         {children}
         {frame ? frame.edges : given?.side.edge}
       </section>

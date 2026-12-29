@@ -6,7 +6,7 @@ import Sparkles from "@thock/ui/icons/sparkles";
 import Upload from "@thock/ui/icons/upload";
 import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
-import { Button, kx } from "@thock/ui/kit/primitives";
+import { Button, Icon, kx } from "@thock/ui/kit/primitives";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@thock/ui/shadcn/dropdown-menu";
 import { COMMIT_SHORTCUT, useGrowingText } from "../message-box";
 import { DraftDot } from "./LineGraph";
@@ -25,6 +25,8 @@ interface ComposeBoxProps {
   deletions: number;
   /** A commit is in flight. */
   busy: boolean;
+  /** Named beside the button when the panel looks at another worktree. */
+  branch?: string;
   onCommit: (push: boolean) => void;
   /** The list of files under the box is folded. */
   folded: boolean;
@@ -82,9 +84,15 @@ export function ComposeBox(props: ComposeBoxProps) {
               <Stats additions={props.additions} deletions={props.deletions} />
               <ChevronDown aria-hidden className={kx("size-3 shrink-0", props.folded && "-rotate-90")} />
             </PlainButton>
+            {props.branch && (
+              <span title={props.branch} className="ml-auto flex min-w-0 items-center gap-1 pr-1 text-[12.5px] text-muted-foreground">
+                <Icon name="branch" size="inline" />
+                <span className="truncate">{props.branch}</span>
+              </span>
+            )}
             <Button
               variant="primary"
-              className="ml-auto h-[30px] shrink-0 rounded-r-none px-3"
+              className={kx(!props.branch && "ml-auto", "h-[30px] shrink-0 rounded-r-none px-3")}
               disabled={disabled}
               title={count === 0 ? t("git.pickFiles") : COMMIT_SHORTCUT}
               aria-keyshortcuts="Control+Enter Meta+Enter"

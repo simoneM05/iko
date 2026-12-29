@@ -347,6 +347,10 @@ export function isEditToolLabel(text: string): boolean {
     "apply_patch",
     "patch",
     "notebook_edit",
+    "notebookedit",
+    "search_replace",
+    "str_replace_file",
+    "strreplacefile",
     "multiedit",
     "multi_edit",
   ].includes(first);

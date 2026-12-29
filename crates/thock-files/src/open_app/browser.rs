@@ -88,14 +88,90 @@ pub async fn open_in_browser(path: String) -> Result<(), String> {
 
     #[cfg(not(target_os = "macos"))]
     {
+        if open_from_appimage(file.as_os_str()) {
+            return Ok(());
+        }
         tauri_plugin_opener::open_path(&file, None::<&str>)
             .map_err(|error| format!("Failed to open browser: {error}"))
+    }
+}
+
+/// The links the window may send to the system's browser or mail app. A page
+/// of the Browser panel, where the user clicks, may also send plain http ones.
+fn is_external(url: &str) -> bool {
+    ["https://", "mailto:", "http://127.0.0.1:", "http://localhost:"].iter().any(|start| url.starts_with(start))
+}
+
+/// Open a link in the system's browser.
+#[cfg(feature = "tauri")]
+#[tauri::command]
+pub async fn open_external(url: String) -> Result<(), String> {
+    if !is_external(&url) {
+        return Err("Not a link for the system's browser".into());
+    }
+    open_link(&url)
+}
+
+/// Never a file, an option or a program: a web page or a mail address.
+fn is_link(url: &str) -> bool {
+    ["https://", "http://", "mailto:"].iter().any(|start| url.starts_with(start))
+}
+
+#[cfg(feature = "tauri")]
+pub fn open_link(url: &str) -> Result<(), String> {
+    if !is_link(url) {
+        return Err("Not a link for the system's browser".into());
+    }
+    if open_from_appimage(url.as_ref()) {
+        return Ok(());
+    }
+    tauri_plugin_opener::open_url(url, None::<&str>).map_err(|error| format!("Failed to open browser: {error}"))
+}
+
+/// From an AppImage the plugin would start the browser with the libraries of
+/// the app. False when there is nothing to take away, or no `xdg-open`.
+#[cfg(feature = "tauri")]
+fn open_from_appimage(target: &std::ffi::OsStr) -> bool {
+    if thock_core::process::appimage::outside_env().is_empty() {
+        return false;
+    }
+    let mut command = std::process::Command::new("xdg-open");
+    thock_core::process::appimage::clean_std(&mut command);
+    let null = std::process::Stdio::null;
+    // A browser started here must outlive a Ctrl+C in the terminal of Iko.
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut command, 0);
+    match command.arg(target).stdin(null()).stdout(null()).stderr(null()).spawn() {
+        // It may last as long as the browser does.
+        Ok(mut child) => {
+            std::thread::spawn(move || match child.wait() {
+                Ok(status) if status.success() => {}
+                other => eprintln!("[open] xdg-open: {other:?}"),
+            });
+            true
+        }
+        Err(_) => false,
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_links_go_to_the_system() {
+        for url in ["https://example.com/a?b", "mailto:a@example.com", "http://localhost:3000/", "http://127.0.0.1:80/"] {
+            assert!(is_external(url) && is_link(url), "{url}");
+        }
+        // Clicked in a page of the Browser panel.
+        assert!(is_link("http://example.com"));
+        for url in ["http://example.com", "file:///etc/passwd", "javascript:alert(1)", "--help", "/usr/bin/true", ""] {
+            assert!(!is_external(url), "{url}");
+        }
+        for url in ["file:///etc/passwd", "javascript:alert(1)", "--help", "/usr/bin/true", ""] {
+            assert!(!is_link(url), "{url}");
+        }
+    }
 
     struct Scratch(PathBuf);
     impl Scratch {

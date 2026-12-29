@@ -7,6 +7,7 @@ import { registerMessageSearch } from "@thock/chat/features/commands/message-sea
 import { ownerOf } from "@thock/chat/features/chat/session-owner";
 import { requestTimelineJump } from "@thock/chat/features/chat/timeline-jump";
 import type { MessageSearchHit, SearchNear } from "@thock/ipc";
+import { isWeb } from "@thock/ipc/platform";
 import { icons } from "@thock/ui/kit/icons";
 import { panesFor } from "./pane/blocks";
 import { setUiMode, type PaneId } from "./layout-state";
@@ -90,6 +91,7 @@ export function useShellCommands(input: {
   onNewConversation: () => void;
   onAddProject: () => void;
   onOpenPane: (id: PaneId) => void;
+  onLookAtWorktree: () => void;
   onSelectConversation: (id: string) => void;
   onOpenHit: (hit: MessageSearchHit) => void;
 }) {
@@ -125,6 +127,14 @@ export function useShellCommands(input: {
         shortcut: (pane.action && shortcutKeys(pane.action, shortcutValues)) || undefined,
         run: () => latest.current.onOpenPane(pane.id),
       })),
+      // A browser cannot open a folder that is not a project.
+      ...(hasProject && !isWeb ? [{
+        id: "shell:lookAtWorktree",
+        title: () => t("commands.lookAtWorktree"),
+        keywords: keywords("commands.lookAtWorktreeKeywords"),
+        icon: icons.branch,
+        run: () => latest.current.onLookAtWorktree(),
+      } satisfies CommandDef] : []),
       {
         id: "shell:classicUi",
         title: () => t("commands.classicUi"),

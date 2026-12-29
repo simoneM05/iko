@@ -1,6 +1,8 @@
 // The invented project behind ?panels of release-shots: files, changes and
 // history for the top-right panels. No backend, no real account.
 const ROOT = "/home/ada/storefront";
+const worktree = (path: string, branch: string | null, isMain = false) => ({ path, branch, head: "4be1c0d2f7a9", isMain, locked: false, prunable: false });
+const worktrees = [worktree(ROOT, "guest-checkout", true), worktree("/home/ada/worktrees/fix-email", "fix/email-links"), worktree("/home/ada/worktrees/try-queue", null)];
 const ORDER = `import { db } from "../db";
 import { expired } from "../email/link";
 import type { Cart, User } from "../types";
@@ -121,6 +123,8 @@ export function panelAnswers(now: number, emit: (event: string, payload: unknown
       unstaged: [change("src/checkout/Confirm.tsx", "modified", 28, 9), change("test/order.test.ts", "modified", 33, 4), change("db/schema.sql", "modified", 6, 9)],
       untracked: [change("src/email/link.ts", "added", 20, 0)],
     },
+    git_worktree_list: worktrees,
+    git_look_at_worktree: ({ path }: { path: string }) => worktrees.find((worktree) => worktree.path === path),
     git_branches: [{ name: "main", isRemote: false }, { name: "guest-checkout", isRemote: false }, { name: "origin/main", isRemote: true }],
     git_diff: ({ file }: { file: string }) => patch(file),
     git_commit_diff: ({ file }: { file: string }) => patch(file),

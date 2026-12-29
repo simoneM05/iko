@@ -776,6 +776,9 @@ export interface FileContent {
   /** Content is complete but writes are unsupported, so the editor stays
    *  read-only — distinct from `truncated`, which means partial content. */
   readOnly?: boolean;
+  /** What the bytes read were: a save hands it back, and is refused with
+   *  `FILE_CHANGED_ON_DISK` when the file is no longer those. */
+  version?: string | null;
 }
 /** Result of `duplicate_item` / `paste_item`: the created destination. */
 export interface FileOpResult {
@@ -1995,13 +1998,16 @@ export const ipc = {
     encoding?: "utf-8" | "gbk",
     bom?: boolean,
     lineEnding?: "lf" | "crlf" | "cr",
+    /** The version read: without it the file is written whatever it holds. */
+    expectedVersion?: string | null,
   ) =>
-    withGrantRetry(() => invoke<void>("write_file", {
+    withGrantRetry(() => invoke<string | null>("write_file", {
       path,
       content,
       encoding: encoding ?? null,
       bom: bom ?? false,
       lineEnding: lineEnding ?? null,
+      expectedVersion: expectedVersion ?? null,
     })),
   createDir: (path: string) => withGrantRetry(() => invoke<void>("create_dir", { path })),
   /** Fails when the file already exists (unlike write_file, which overwrites). */
@@ -2266,6 +2272,10 @@ export const ipc = {
   // git worktree (child workspaces)
   gitWorktreeList: (repoPath: string) =>
     invoke<WorktreeInfo[]>("git_worktree_list", { repoPath }),
+  /** The panels may read and write that worktree until Iko closes. Refused
+   *  unless git lists it among those of `project` (desktop only). */
+  gitLookAtWorktree: (project: string, path: string) =>
+    invoke<WorktreeInfo>("git_look_at_worktree", { project, path }),
   /** Starts a background worktree creation; progress arrives on
    *  "worktree://create-progress" events keyed by creationId. The invoke
    *  promise resolves when the pipeline settles (failure also arrives as a

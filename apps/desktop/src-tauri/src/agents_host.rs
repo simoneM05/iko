@@ -7,7 +7,7 @@ use tauri::Manager;
 /// Da chiamare all'avvio, prima che un comando degli agenti possa arrivare.
 pub(crate) fn install() {
     fn ensure_allowed(path: &str, db: &crate::db::Db) -> Result<std::path::PathBuf, String> {
-        crate::files::ensure_allowed(path, db)
+        crate::files::ensure_registered(path, db)
     }
     fn move_to_trash(path: &std::path::Path) -> Result<(), String> {
         crate::files::move_to_trash(path).map_err(|error| error.to_string())

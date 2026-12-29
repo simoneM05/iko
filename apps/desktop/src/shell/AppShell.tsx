@@ -52,10 +52,13 @@ import type { ShellView } from "./shell-view";
 import { useArtifacts } from "@thock/chat/features/chat/artifact-panel/store";
 import type { Artifact } from "@thock/ipc";
 import { hasUnseen, useSites } from "@thock/workbench/features/site/store";
+import { refreshWorktrees, useLookedFolder, useLooking } from "@thock/workbench/looking";
 import { reportActionError } from "@thock/workbench/session";
 import { PaneSwitches } from "./pane/PaneSwitches";
 import { PanelHost } from "./pane/PanelHost";
 import { ensureShell } from "./pane/ensure-shell";
+import { LOOKING_PANES } from "./pane/look/LookStrip";
+import { useLookUpkeep } from "./pane/look/use-look";
 import { HandoffHost } from "@thock/chat/features/chat/handoff/HandoffHost";
 import { useBrowserOfProject, usePanels, usePanelsStore } from "./pane/use-panels";
 import { useShellLayout, useShellWidth, type PaneId } from "./layout-state";
@@ -259,7 +262,12 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
   const activeSession = activeThreadId ? sessionById.get(activeThreadId) : undefined;
   // A conversation started in a subfolder belongs to the enclosing project.
   const projectPath = active ? ownerWorkspacePath(active.workspacePath, workspaces.map((w) => w.path)) : null;
-  const gitStatus = useGitStore((s) => (active ? s.statusByWorkspace[active.workspacePath] : undefined));
+  const chat = active ? sessionKey(active.engine, active.sessionId, active.workspacePath) : undefined;
+  // What Git, Files and Terminal show: another worktree, if the user chose it.
+  const looked = useLookedFolder(chat, active?.workspacePath ?? null) ?? undefined;
+  const looksElsewhere = useLooking((s) => chat !== undefined && s.looks[chat] !== undefined);
+  useLookUpkeep(chat, active?.workspacePath, looked, looksElsewhere || LOOKING_PANES.some((id) => panels.isShown(id)));
+  const gitStatus = useGitStore((s) => (looked ? s.statusByWorkspace[looked] : undefined));
   const changes = useMemo(() => {
     const files = gitStatus ? changedFiles(gitStatus) : [];
     const sum = (of: "additions" | "deletions") => files.reduce((n, file) => n + (file[of] ?? 0), 0);
@@ -292,8 +300,11 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
     return item?.kind === "terminal" ? item : null;
   });
   const terminalName = useTerminalTitle(shownTerminal?.id ?? null, shownTerminal?.workspacePath ?? "").title;
-  const panePath = active?.workspacePath;
-  const commandRunning = useCommandRunning(panePath);
+  const panePath = looked;
+  // Also the one of the conversation, which is out of sight meanwhile.
+  const runningHere = useCommandRunning(panePath);
+  const runningAtHome = useCommandRunning(active?.workspacePath);
+  const commandRunning = runningHere || runningAtHome;
   const showPane = useCallback((id: PaneId) => {
     if (id === "terminal") ensureShell(panePath);
     panels.show(id);
@@ -303,6 +314,19 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
     panels.toggle(id);
   }, [panePath, panels.isShown, panels.toggle]);
   const toggleTerminal = () => togglePane("terminal");
+  const chooseWorktree = async () => {
+    if (chat === undefined || !active) return;
+    const project = active.workspacePath;
+    await refreshWorktrees(project);
+    // Another conversation was opened meanwhile.
+    const now = useChatStore.getState().active;
+    if (!now || sessionKey(now.engine, now.sessionId, now.workspacePath) !== chat) return;
+    const { lists, failed } = useLooking.getState();
+    if (failed[project]) return reportActionError(failed[project]);
+    if ((lists[project]?.length ?? 0) < 2) return reportActionError(t("worktree.look.none"));
+    panels.show("changes");
+    useLooking.setState({ asked: chat });
+  };
   // The chat or the terminal named a site of this computer, and it was clicked.
   const browserProject = useBrowserOfProject(active?.workspacePath ?? null);
   const newPage = useSites((s) => hasUnseen(s, browserProject));
@@ -325,6 +349,7 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
     onNewConversation: newConversation,
     onAddProject: () => void sidebar.handleAddWorkspace(),
     onOpenPane: showPane,
+    onLookAtWorktree: () => void chooseWorktree(),
     onSelectConversation: selectConversation,
     onOpenHit: (hit) => {
       const id = `${hit.engine}/${hit.sessionId}`;
@@ -584,7 +609,7 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
 
           </div>
           <ChatPageDialogs dialog={dialog} onClose={() => setDialog(null)} />
-          <PanelHost panels={panels} workspacePath={active?.workspacePath ?? null} chat={active ? sessionKey(active.engine, active.sessionId, active.workspacePath) : undefined} browserProject={browserProject ?? undefined} left={width === "wide" ? leftWidth : null} corner={cornerControls} />
+          <PanelHost panels={panels} workspacePath={active?.workspacePath ?? null} lookedPath={looked ?? null} chat={chat} browserProject={browserProject ?? undefined} left={width === "wide" ? leftWidth : null} corner={cornerControls} />
           <HandoffHost onOpenConversation={selectConversation} onShowConversation={showConversation} />
           <TabSwitcher />
         </div>

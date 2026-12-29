@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@thock/ipc", () => ({ ipc: mocks }));
 import { useChatStore, type SessionState } from "@thock/chat/features/chat/store";
 import { useGitStore } from "@thock/git/features/git/store";
-import { fileTreeWorkspaceKey, useFilesStore } from "@thock/files/features/files/store";
+import { FileChangedOnDisk, fileTreeWorkspaceKey, useFilesStore } from "@thock/files/features/files/store";
 import { useFileTreePreferencesStore } from "@thock/files/features/files/tree-preferences";
 import { buildVisibleNodes } from "@thock/files/features/files/visible-nodes";
 
@@ -663,13 +663,19 @@ describe("native session editor tabs", () => {
     expect(mocks.writeSessionFile).not.toHaveBeenCalled();
   });
 
-  it("keeps ordinary file saves on the unversioned file API", async () => {
+  it("saves an ordinary file only over the version it read", async () => {
     const path = "/repo/notes.txt";
     useFilesStore.setState({ fileStates: { [path]: {
-      path, content: { kind: "text", text: "old", dataUrl: null, truncated: false }, loading: false, error: null, loadNonce: 1,
+      path, content: { kind: "text", text: "old", dataUrl: null, truncated: false, version: "v1" }, loading: false, error: null, loadNonce: 1,
     } } });
+    mocks.writeFile.mockResolvedValueOnce("v2").mockRejectedValueOnce(new Error("FILE_CHANGED_ON_DISK")).mockResolvedValueOnce("v4");
     await useFilesStore.getState().saveFile(path, "new");
-    expect(mocks.writeFile).toHaveBeenCalledWith(path, "new", "utf-8", false, "lf");
+    expect(mocks.writeFile).toHaveBeenLastCalledWith(path, "new", "utf-8", false, "lf", "v1");
+    await expect(useFilesStore.getState().saveFile(path, "mine")).rejects.toThrow(FileChangedOnDisk);
+    expect(mocks.writeFile).toHaveBeenLastCalledWith(path, "mine", "utf-8", false, "lf", "v2");
+    expect(useFilesStore.getState().fileStates[path].content?.text).toBe("new");
+    await useFilesStore.getState().saveFile(path, "new", true);
+    expect(mocks.writeFile).toHaveBeenLastCalledWith(path, "new", "utf-8", false, "lf", null);
     expect(mocks.writeSessionFile).not.toHaveBeenCalled();
     expect(useFilesStore.getState().fileStates[path].content?.text).toBe("new");
   });

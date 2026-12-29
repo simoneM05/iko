@@ -12,7 +12,7 @@ use thock_mcp::{McpError, McpInventory};
 /// Da chiamare all'avvio, prima che un comando MCP possa arrivare.
 pub(crate) fn install() {
     fn ensure_allowed(path: &str, db: &crate::db::Db) -> Result<PathBuf, String> {
-        crate::files::ensure_allowed(path, db)
+        crate::files::ensure_registered(path, db)
     }
     fn require_config_consent(path: &Path, confirmed_path: Option<&str>) -> Result<(), String> {
         use crate::usage_limits::consent::{require, CredentialAccess};

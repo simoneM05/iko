@@ -24,7 +24,10 @@ export function fakeBackend() {
       if (text === undefined) throw new Error(`no such file: ${path}`);
       return { kind: "text", text, dataUrl: null, truncated: false };
     }),
-    writeFile: vi.fn(async (path: string, text: string): Promise<void> => void disk.set(path, text)),
+    writeFile: vi.fn(async (path: string, text: string): Promise<string | null> => {
+      disk.set(path, text);
+      return null;
+    }),
     gitTreeStatus: vi.fn(async () => ({
       repositories: [{ path: "/repo", branch: "main", changed: 1, untracked: 0 }],
       fileColors: {},

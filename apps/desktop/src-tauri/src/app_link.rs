@@ -192,7 +192,7 @@ fn file_to_show(db: &crate::db::Db, workspace: &Path, written: &str) -> Result<P
         return Err("path is empty".into());
     }
     let path = workspace.join(written);
-    let real = crate::files::ensure_allowed(&path.to_string_lossy(), db)
+    let real = crate::files::ensure_registered(&path.to_string_lossy(), db)
         .map_err(|_| format!("{written} is outside the projects and folders open in Iko: the user has to open that folder first"))?;
     if !real.is_file() {
         return Err(format!("{written} is not a file"));

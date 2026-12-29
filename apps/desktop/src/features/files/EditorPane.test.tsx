@@ -510,6 +510,35 @@ describe("session editor recovery and wrapping", () => {
     expect(useFilesStore.getState().fileStates[path].content?.text).toBe("first line\nsecond line");
   });
 
+  it("asks before saving over a change made by someone else", async () => {
+    const path = "/repo/notes.txt";
+    const content: FileContent = { kind: "text", text: "old", dataUrl: null, truncated: false, version: "v1" };
+    useFilesStore.setState({
+      openFiles: [path], activeFilePath: path,
+      fileStates: { [path]: { path, content, loading: false, error: null, loadNonce: 1, name: "notes.txt" } },
+    });
+    await act(async () => root.render(<EditorPane path={path} />));
+    const view = () => EditorView.findFromDOM(container.querySelector<HTMLElement>(".cm-editor")!)!;
+    await act(async () => view().dispatch({ changes: { from: 3, insert: " mine" } }));
+    const button = (key: string) => [...container.querySelectorAll<HTMLButtonElement>("button")].find((node) => node.textContent?.trim() === i18n.t(key))!;
+    mocks.writeFile.mockRejectedValueOnce(new Error("FILE_CHANGED_ON_DISK"));
+    await act(async () => button("files.saveFile").click());
+    expect(container.textContent).toContain(i18n.t("files.changedOnDisk"));
+    expect(view().state.doc.toString()).toBe("old mine");
+    mocks.writeFile.mockResolvedValueOnce("v3");
+    await act(async () => button("files.changedOverwrite").click());
+    expect(mocks.writeFile.mock.lastCall?.slice(1)).toEqual(["old mine", "utf-8", false, "lf", null]);
+    expect(container.textContent).not.toContain(i18n.t("files.changedOnDisk"));
+
+    await act(async () => view().dispatch({ changes: { from: 8, insert: "!" } }));
+    mocks.writeFile.mockRejectedValueOnce(new Error("FILE_CHANGED_ON_DISK"));
+    await act(async () => button("files.saveFile").click());
+    mocks.readFile.mockResolvedValueOnce({ ...content, text: "theirs", version: "v4" });
+    await act(async () => button("files.changedReload").click());
+    expect(view().state.doc.toString()).toBe("theirs");
+    expect(container.textContent).not.toContain(i18n.t("files.changedOnDisk"));
+  });
+
   it("preserves Markdown edit mode while reloading with another encoding", async () => {
     const path = "/repo/README.md";
     const content: FileContent = { kind: "text", text: "# Heading", dataUrl: null, truncated: false, encoding: "utf-8" };
