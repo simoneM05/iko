@@ -32,6 +32,32 @@ export function changelogEntryFor(version: string): ChangelogEntry | undefined {
 
 export const CHANGELOG_DATA: ChangelogEntry[] = [
   {
+    version: "0.7.19",
+    date: "2026-12-29",
+    content: {
+      en: `# PDFs open in Iko
+
+Click a PDF in Files and read it there: pages, zoom, search, text you can select.
+
+## Read a PDF without leaving Iko
+
+Go to a page, zoom with Ctrl and the wheel, or click the percentage to fit the width. Ctrl+F searches the whole document. Links to other pages move in the document, the others open like every link in Iko.
+
+Only the pages you look at are read, so large files open quickly too. If a PDF is protected, Iko asks for its password and does not keep it.
+
+## Give its text to any agent
+
+"Pass the text to an agent" sends the text of the document, with the page numbers, also to agents that cannot open PDFs. Or select a passage and pass only that. Of a very long document Iko takes the pages that fit, starting from the one you are on, and tells you which.
+
+Scans are pictures: you can look at them, but there is no text to search or pass. You can still pass the file.
+
+## Good to know
+
+- **Forms:** you see what a PDF form holds, but you cannot fill it in here.
+- **Size:** the reader loads with the first PDF you open, so Iko starts as before.`,
+    },
+  },
+  {
     version: "0.7.18",
     date: "2026-12-29",
     content: {

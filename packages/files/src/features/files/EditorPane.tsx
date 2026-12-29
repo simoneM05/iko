@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import CodeMirror from "@uiw/react-codemirror";
 import { EditorSelection, type Extension } from "@codemirror/state";
 import { closeSearchPanel, openSearchPanel } from "@codemirror/search";
@@ -47,6 +47,9 @@ import { EditorView, lineNumbers } from "@codemirror/view";
 import { FONT_CHANGE_EVENT } from "@thock/workbench/features/settings/font";
 import { TYPOGRAPHY_CHANGE_EVENT } from "@thock/workbench/features/settings/interface-typography";
 import { useWorkbenchSession } from "@thock/workbench/session";
+
+/** pdf.js is over a megabyte: it loads with the first PDF. */
+const PdfView = lazy(() => import("./pdf/PdfView"));
 
 const AUTO_SAVE_DELAY_MS = 1000;
 /** Same text apart from the line endings, which the editor does not keep. */
@@ -537,6 +540,14 @@ function FileEditor({ path, header, content, viewMode, onViewModeChange, wordWra
 
   if (content.kind === "image") {
     return <ImageFileView name={name} dataUrl={content.dataUrl} header={header?.(null)} />;
+  }
+
+  if (content.kind === "pdf") {
+    return (
+      <Suspense fallback={<>{header?.(null)}<CenteredSpinner /></>}>
+        <PdfView path={path} reference={referencePath ?? path} name={name} header={header?.(null)} active={isActiveTab} />
+      </Suspense>
+    );
   }
 
   if (content.kind === "binary") {

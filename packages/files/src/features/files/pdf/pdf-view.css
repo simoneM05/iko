@@ -1,0 +1,170 @@
+/* The part of pdf.js's viewer stylesheet Iko uses (web/pdf_viewer.css,
+   Apache-2.0): its own file is 168 kB and styles the whole document. */
+.pdf-pages {
+  --scale-factor: 1;
+  padding-bottom: 12px;
+}
+.pdf-pages .page {
+  --user-unit: 1;
+  --total-scale-factor: calc(var(--scale-factor) * var(--user-unit));
+  --scale-round-x: 1px;
+  --scale-round-y: 1px;
+  direction: ltr;
+  position: relative;
+  margin: 12px auto 0;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.08), 0 1px 4px rgb(0 0 0 / 0.14);
+}
+.pdf-pages .hidden,
+.pdf-pages [hidden] {
+  display: none;
+}
+.pdf-pages .canvasWrapper {
+  overflow: hidden;
+  width: 100%;
+  height: 100%;
+}
+.pdf-pages .canvasWrapper canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  contain: content;
+}
+.pdf-pages .canvasWrapper .selection {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  background: rgb(0 90 255 / 0.22);
+}
+.pdf-pages .canvasWrapper .selection svg {
+  display: block;
+}
+.pdf-pages [data-main-rotation="90"] {
+  transform: rotate(90deg) translateY(-100%);
+}
+.pdf-pages [data-main-rotation="180"] {
+  transform: rotate(180deg) translate(-100%, -100%);
+}
+.pdf-pages [data-main-rotation="270"] {
+  transform: rotate(270deg) translateX(-100%);
+}
+
+/* The text to select, transparent over the drawn page. */
+.pdf-pages .textLayer {
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+  color-scheme: only light;
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  text-align: initial;
+  line-height: 1;
+  letter-spacing: normal;
+  word-spacing: normal;
+  -webkit-text-size-adjust: none;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  z-index: 0;
+}
+.pdf-pages .textLayer :is(span, br) {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.pdf-pages .textLayer > :not(.markedContent),
+.pdf-pages .textLayer .markedContent span:not(.markedContent) {
+  --font-height: 0;
+  --scale-x: 1;
+  --rotate: 0deg;
+  z-index: 1;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+.pdf-pages .textLayer .markedContent {
+  display: contents;
+}
+.pdf-pages .textLayer span[role="img"] {
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: default;
+}
+.pdf-pages .textLayer .highlight {
+  margin: -1px;
+  padding: 1px;
+  border-radius: 3px;
+  background-color: rgb(255 200 0 / 0.4);
+}
+.pdf-pages .textLayer .highlight.appended {
+  position: initial;
+}
+.pdf-pages .textLayer .highlight.selected {
+  background-color: rgb(255 120 0 / 0.55);
+  /* Below the search card. */
+  scroll-margin-top: 90px;
+}
+.pdf-pages .textLayer ::selection {
+  background: rgb(0 90 255 / 0.25);
+  color: transparent;
+}
+.pdf-pages .textLayer.selectionRendering ::selection,
+.pdf-pages .textLayer br::selection {
+  background: transparent;
+}
+.pdf-pages .textLayer .endOfContent {
+  display: block;
+  position: absolute;
+  inset: 100% 0 0;
+  z-index: 0;
+  cursor: default;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.pdf-pages .textLayer.selecting .endOfContent {
+  top: 0;
+}
+
+/* Of the annotations only the links do something here. */
+.pdf-pages .annotationLayer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  transform-origin: 0 0;
+}
+.pdf-pages .annotationLayer > * {
+  display: none;
+}
+.pdf-pages .annotationLayer .linkAnnotation {
+  display: block;
+  position: absolute;
+  pointer-events: auto;
+  box-sizing: border-box;
+  transform-origin: 0 0;
+  text-align: initial;
+}
+.pdf-pages .annotationLayer .linkAnnotation > a {
+  position: absolute;
+  inset: 0;
+  border-radius: 2px;
+}
+.pdf-pages .annotationLayer .linkAnnotation > a:hover {
+  background: rgb(0 90 255 / 0.12);
+}
+.pdf-pages .annotationLayer .linkAnnotation > a:focus-visible {
+  outline: 2px solid var(--ring);
+}
+.pdf-pages .textLayer.selecting ~ .annotationLayer .linkAnnotation {
+  pointer-events: none;
+}

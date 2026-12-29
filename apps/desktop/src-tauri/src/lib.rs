@@ -602,6 +602,7 @@ pub fn run() {
             // files
             files::list_dir,
             files::read_file,
+            files::read_file_part,
             // HTML preview roots (desktop only; same boundary as read_file)
             preview_protocol::preview_open,
             files::write_file,

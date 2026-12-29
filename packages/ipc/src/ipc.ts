@@ -765,7 +765,7 @@ export interface DirEntry {
 }
 
 export interface FileContent {
-  kind: "text" | "image" | "binary";
+  kind: "text" | "image" | "pdf" | "binary";
   text: string | null;
   dataUrl: string | null;
   truncated: boolean;
@@ -780,6 +780,16 @@ export interface FileContent {
    *  `FILE_CHANGED_ON_DISK` when the file is no longer those. */
   version?: string | null;
 }
+
+/** A piece of a file (`readFilePart`). */
+export interface FilePart {
+  size: number;
+  /** Changes when the file does. */
+  stamp: string;
+  /** Base64; shorter than asked at the end of the file, or over 4 MiB. */
+  data: string;
+}
+
 /** Result of `duplicate_item` / `paste_item`: the created destination. */
 export interface FileOpResult {
   path: string;
@@ -1998,6 +2008,8 @@ export const ipc = {
   listAllowedDir: (path: string) => invoke<DirEntry[]>("list_dir", { path }),
   readFile: (path: string, encoding?: "utf-8" | "gbk") =>
     withGrantRetry(() => invoke<FileContent>("read_file", { path, encoding: encoding ?? null })),
+  readFilePart: (path: string, start: number, length: number) =>
+    withGrantRetry(() => invoke<FilePart>("read_file_part", { path, start, length })),
   writeFile: (
     path: string,
     content: string,
