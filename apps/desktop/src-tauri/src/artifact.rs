@@ -1,8 +1,9 @@
 //! Tauri commands of the artifacts: the list with its versions (logic in
 //! `thock_files::artifacts`) and "Publish as artifact" (`thock_terminal::artifact`),
-//! for the user's click and for an agent the user asked (`app_link.rs`).
-//! Desktop only, never in web/dispatch.rs: a remote client must not be able
-//! to send the host's files to the host's claude.ai account.
+//! for the user's click and for an agent (`app_link.rs`). The commands are
+//! desktop only, never in web/dispatch.rs: a remote client cannot send the
+//! host's files to the host's claude.ai account by itself. An agent it writes
+//! to can, as on this computer (SECURITY.md).
 
 use std::path::Path;
 use std::sync::Arc;
@@ -11,7 +12,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 use thock_files::artifacts::{Artifact, Found, Store};
 use thock_terminal::artifact::{
-    self, FileInfo, Home, PublishError, PublishRequest, Published, Publisher, Stage, Timeouts,
+    self, FileInfo, Home, PublishError, PublishRequest, Published, Publisher, Stage, Ticket, Timeouts,
 };
 
 pub struct ArtifactState(pub Publisher);
@@ -61,23 +62,33 @@ pub async fn artifact_publish(
     path: String,
     as_new: bool,
 ) -> Result<Published, CommandError> {
-    let file = crate::files::ensure_allowed(&path, &db).map_err(CommandError::Access)?;
-    if file.to_string_lossy() != path {
-        return Err(PublishError::InvalidFile("moved".into()).into());
-    }
-    Ok(publish_file(&app, job_id, file, as_new).await?)
+    let publisher = app.state::<ArtifactState>();
+    let ticket = publisher.0.enter(&job_id, Timeouts::default());
+    crate::files::ensure_allowed(&path, &db).map_err(CommandError::Access)?;
+    let confirmed = || match crate::files::ensure_allowed(&path, &db) {
+        Ok(file) if file.to_string_lossy() == path => Ok(file),
+        _ => Err(PublishError::InvalidFile("moved".into())),
+    };
+    Ok(publish_file(&app, ticket, as_new, confirmed).await?)
 }
 
 /// Tells the window that a file has a page on claude.ai.
 const PUBLISHED_EVENT: &str = "artifact://published";
 
-/// `file` must be canonical and in a folder the app may read.
+/// `file` runs when the turn has come, so what it allows is true then: the
+/// canonical path, in a folder the app may read.
 pub async fn publish_file(
     app: &AppHandle,
-    job_id: String,
-    file: std::path::PathBuf,
+    mut ticket: Ticket<'_>,
     as_new: bool,
+    file: impl FnOnce() -> Result<std::path::PathBuf, PublishError>,
 ) -> Result<Published, PublishError> {
+    let (emitter, job_id) = (app.clone(), ticket.id().to_string());
+    let on_stage = move |stage| {
+        let _ = emitter.emit(artifact::PROGRESS_EVENT, Progress { job_id: job_id.clone(), stage });
+    };
+    ticket.turn(&on_stage).await?;
+    let file = file()?;
     let bin = tauri::async_runtime::spawn_blocking(|| {
         let settings = crate::settings::read_settings().unwrap_or_default();
         crate::engine::engine_bin(&settings, "claude")
@@ -85,17 +96,11 @@ pub async fn publish_file(
     .await
     .map_err(|e| PublishError::Failed(e.to_string()))?;
     let request = PublishRequest {
-        job_id: job_id.clone(),
         bin,
         path: file.clone(),
         as_new,
-        timeouts: Timeouts::default(),
     };
-    let emitter = app.clone();
-    let on_stage = move |stage| {
-        let _ = emitter.emit(artifact::PROGRESS_EVENT, Progress { job_id: job_id.clone(), stage });
-    };
-    let page = app.state::<ArtifactState>().0.publish(&home(), request, on_stage).await?;
+    let page = ticket.publish(&home(), request, on_stage).await?;
     let _ = app.emit(PUBLISHED_EVENT, file.to_string_lossy());
     Ok(page)
 }

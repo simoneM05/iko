@@ -61,8 +61,9 @@ pub const MAX_LINE: u64 = 64 * 1024;
 const MAX_ANSWER: u64 = 16 * 1024 * 1024;
 /// More than the app gives its window to answer.
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(30);
-/// More than one run of "Publish as artifact" may take (its `Timeouts`).
-const PUBLISH_TIMEOUT: Duration = Duration::from_secs(280);
+/// More than "Publish as artifact" may take, its wait included
+/// (`Timeouts::whole` in thock-terminal).
+pub const PUBLISH_TIMEOUT: Duration = Duration::from_secs(280);
 const PUBLISH: &str = "publish_artifact";
 
 pub fn link_path() -> PathBuf {
@@ -88,7 +89,10 @@ async fn ask_app(link: &Path, workspace: &str, tool: &str, args: Value) -> Resul
     let limit = if tool == PUBLISH { PUBLISH_TIMEOUT } else { ANSWER_TIMEOUT };
     tokio::time::timeout(limit, BufReader::new(stream.take(MAX_ANSWER)).read_line(&mut answer))
         .await
-        .map_err(|_| "Iko did not answer in time.")?
+        .map_err(|_| match tool {
+            PUBLISH => "Iko did not answer in time. The page may be on claude.ai all the same: the user can look there before trying again.",
+            _ => "Iko did not answer in time.",
+        })?
         .map_err(io)?;
     let answer: Answer = serde_json::from_str(&answer).map_err(|_| "Iko refused the call.".to_string())?;
     if answer.ok { Ok(answer) } else { Err(answer.text) }

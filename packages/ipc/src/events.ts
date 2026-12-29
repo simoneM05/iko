@@ -170,7 +170,7 @@ export function listenTerminalOutput(
 ): Promise<UnlistenFn> {
   return listen<TerminalOutputPayload[]>("terminal://output", (e) => cb(e.payload));
 }
-export type ArtifactStage = "starting" | "reading" | "publishing";
+export type ArtifactStage = "waiting" | "starting" | "reading" | "publishing";
 
 /** Progress of one "Publish as artifact" run. */
 export function listenArtifactProgress(
@@ -181,7 +181,7 @@ export function listenArtifactProgress(
   );
 }
 
-/** An agent published this file on claude.ai, as the user asked (app_link.rs). */
+/** An agent published this file on claude.ai (app_link.rs). */
 export function listenArtifactPublished(cb: (path: string) => void): Promise<UnlistenFn> {
   return listen<string>("artifact://published", (e) => cb(e.payload));
 }

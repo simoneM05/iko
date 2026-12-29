@@ -14,7 +14,7 @@ use std::time::Duration;
 use serde_json::{json, Value};
 use tauri::{Emitter, Manager};
 use thock_agents::app_control::{link_path, Answer, Call, Link, Picture, MAX_LINE};
-use thock_terminal::artifact::{PublishError, Published};
+use thock_terminal::artifact::{PublishError, Published, Timeouts};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::oneshot;
@@ -160,7 +160,7 @@ async fn closed(stream: &mut TcpStream) {
 async fn run(app: &tauri::AppHandle, call: Call, gone: oneshot::Receiver<()>) -> Result<Said, String> {
     // A CLI started before the user changed their mind still has the tools.
     if !is_on() {
-        return Err("The user turned these tools off in Iko's settings.".into());
+        return Err(TURNED_OFF.into());
     }
     // Nothing for the window to do: the page goes from the file to claude.ai.
     if call.tool == "publish_artifact" {
@@ -203,37 +203,26 @@ async fn run(app: &tauri::AppHandle, call: Call, gone: oneshot::Receiver<()>) ->
     .into())
 }
 
-/// Agents publish on their own, so two chats may finish a page together: one
-/// run at a time, the next waits this long for its turn.
-const PUBLISH_TURN: Duration = Duration::from_secs(100);
-static PUBLISHING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+const TURNED_OFF: &str = "The user turned these tools off in Iko's settings.";
 
-/// The caller's turn to publish, or why it does not get one.
-async fn publish_turn<'a>(
-    line: &'a tokio::sync::Mutex<()>,
-    limit: Duration,
-    gone: &mut oneshot::Receiver<()>,
-) -> Result<tokio::sync::MutexGuard<'a, ()>, PublishError> {
-    tokio::select! {
-        turn = tokio::time::timeout(limit, line.lock()) => turn.map_err(|_| PublishError::Busy),
-        Ok(()) = gone => Err(PublishError::Cancelled),
-    }
-}
-
-async fn publish(app: &tauri::AppHandle, call: &Call, mut gone: oneshot::Receiver<()>) -> Result<String, String> {
-    let file = {
+async fn publish(app: &tauri::AppHandle, call: &Call, gone: oneshot::Receiver<()>) -> Result<String, String> {
+    let file = || {
         let db = app.state::<std::sync::Arc<crate::db::Db>>();
         let written = call.args["path"].as_str().unwrap_or_default();
-        open_file_of(&db, Path::new(&call.workspace), written)?.1
+        open_file_of(&db, Path::new(&call.workspace), written).map(|(_, real)| real)
     };
-    let _turn = publish_turn(&PUBLISHING, PUBLISH_TURN, &mut gone).await.map_err(|error| why_not_published(&error))?;
+    file()?;
+    // Again when its turn comes: the wait is long enough to change them.
+    let still = || if is_on() { file().map_err(PublishError::Failed) } else { Err(PublishError::Failed(TURNED_OFF.into())) };
     let job = uuid::Uuid::new_v4().to_string();
     let as_new = call.args["as_new"].as_bool().unwrap_or(false);
-    let mut run = std::pin::pin!(crate::artifact::publish_file(app, job.clone(), file, as_new));
+    let publisher = app.state::<crate::artifact::ArtifactState>();
+    let ticket = publisher.0.enter(&job, Timeouts::default());
+    let mut run = std::pin::pin!(crate::artifact::publish_file(app, ticket, as_new, still));
     let done = tokio::select! {
         done = &mut run => done,
         Ok(()) = gone => {
-            app.state::<crate::artifact::ArtifactState>().0.cancel(&job);
+            publisher.0.cancel(&job);
             run.await
         }
     };
@@ -365,19 +354,12 @@ mod tests {
         assert!(stopped);
     }
 
-    #[tokio::test]
-    async fn pages_finished_together_are_published_one_after_the_other() {
-        let line = tokio::sync::Mutex::const_new(());
-        let short = Duration::from_millis(50);
-        let long = Duration::from_secs(10);
-        let (_open, mut here) = oneshot::channel();
-        let first = publish_turn(&line, long, &mut here).await.unwrap();
-        assert!(matches!(publish_turn(&line, short, &mut here).await, Err(PublishError::Busy)));
-        let (hang_up, mut gone) = oneshot::channel();
-        hang_up.send(()).unwrap();
-        assert!(matches!(publish_turn(&line, long, &mut gone).await, Err(PublishError::Cancelled)));
-        let (second, ()) = tokio::join!(publish_turn(&line, long, &mut here), async { drop(first) });
-        assert!(second.is_ok());
+    #[test]
+    fn an_agent_waits_longer_than_publishing_can_take() {
+        let limits = Timeouts::default();
+        assert!(limits.whole + Duration::from_secs(10) < thock_agents::app_control::PUBLISH_TIMEOUT);
+        // The last in line still gets a session worth starting.
+        assert!(limits.whole - limits.turn - limits.auth > Duration::from_secs(120));
     }
 
     #[test]

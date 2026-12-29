@@ -5,8 +5,9 @@ import { listenArtifactProgress, type ArtifactStage } from "@thock/ipc/events";
 import { newId } from "@thock/ipc/id";
 
 /**
- * "Publish as artifact": confirm → hidden Claude session → link. One run at a
- * time, started only by the user's click; the dialog is mounted once in
+ * "Publish as artifact": confirm → hidden Claude session → link. Started
+ * only by the user's click (agents publish through app_link.rs); one page at a
+ * time, so it may wait for an agent's. The dialog is mounted once in
  * App.tsx (ArtifactPublishDialog), so every file menu shares it.
  */
 

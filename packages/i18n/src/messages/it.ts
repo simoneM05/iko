@@ -2619,6 +2619,7 @@ export const it: Messages = {
       runningTitle: "Pubblicazione di “{{name}}”",
       cancelling: "Annullamento…",
       stage: {
+        waiting: "In attesa: si sta pubblicando un'altra pagina…",
         starting: "Avvio di Claude…",
         reading: "Claude sta leggendo il file…",
         publishing: "Pubblicazione su claude.ai…",

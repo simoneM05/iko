@@ -18,7 +18,7 @@ const ARTIFACT_RULE: &str = "When the user asks for an artifact, or for a standa
     publish_artifact tool, once and without asking, and give the user the link: it goes on their \
     claude.ai, where only they see it until they share it. Do not publish when the user said not \
     to. If you do not have that tool, say that the page is on this computer only and that \
-    Settings, General, Agents at work lets you publish it.";
+    the user can check Settings, General, Agents at work, where publishing is turned on.";
 
 pub struct ClaudeEngine {
     /// Per-block partial JSON for tool_use inputs. Streamed as

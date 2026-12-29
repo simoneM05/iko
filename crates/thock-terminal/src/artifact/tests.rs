@@ -52,22 +52,28 @@ sleep 60
     Fake { home: Home(root.0.join("home")), root, bin, page }
 }
 
+fn limits() -> Timeouts {
+    Timeouts {
+        auth: Duration::from_secs(10),
+        total: Duration::from_secs(10),
+        stall: Duration::from_secs(2),
+        turn: Duration::from_secs(10),
+        whole: Duration::from_secs(30),
+    }
+}
+
 impl Fake {
     fn request(&self) -> PublishRequest {
         PublishRequest {
-            job_id: "job".into(),
             bin: self.bin.to_string_lossy().into_owned(),
             path: self.page.clone(),
             as_new: false,
-            timeouts: Timeouts {
-                auth: Duration::from_secs(10),
-                total: Duration::from_secs(10),
-                stall: Duration::from_secs(2),
-            },
         }
     }
     async fn publish(&self) -> Result<Published, PublishError> {
-        Publisher::default().publish(&self.home, self.request(), |_| {}).await
+        let publisher = Publisher::default();
+        let ticket = publisher.enter("job", limits());
+        ticket.publish(&self.home, self.request(), |_| {}).await
     }
     fn read(&self, name: &str) -> String {
         std::fs::read_to_string(self.root.0.join(name)).unwrap_or_default()
@@ -108,6 +114,7 @@ async fn publishes_then_updates_the_same_page() {
     let seen = stages.clone();
     let publisher = Publisher::default();
     let page = publisher
+        .enter("job", limits())
         .publish(&fake.home, fake.request(), move |stage| seen.lock().unwrap().push(stage))
         .await
         .unwrap();
@@ -139,7 +146,7 @@ async fn reports_a_missing_cli_and_login() {
     let ok = fake(SIGNED_IN, &success());
     for bin in ["claude".to_string(), "/nonexistent/claude".to_string()] {
         let request = PublishRequest { bin, ..ok.request() };
-        let result = Publisher::default().publish(&ok.home, request, |_| {}).await;
+        let result = Publisher::default().enter("job", limits()).publish(&ok.home, request, |_| {}).await;
         assert_eq!(result, Err(PublishError::ClaudeNotFound));
     }
     for auth in [
@@ -163,13 +170,16 @@ async fn respects_artifacts_turned_off_by_the_user() {
 #[tokio::test]
 async fn a_hung_session_times_out_and_is_killed() {
     let fake = fake(SIGNED_IN, "trap '' HUP TERM INT; sleep 61 & echo $! > ../../child");
-    let mut request = fake.request();
-    request.timeouts.total = Duration::from_millis(800);
-    let started = Instant::now();
-    let result = Publisher::default().publish(&fake.home, request, |_| {}).await;
-    assert_eq!(result, Err(PublishError::Timeout));
-    assert!(started.elapsed() < Duration::from_secs(5));
-    fake.assert_clean();
+    let short = Duration::from_millis(800);
+    // The wait for a turn counts too: what is left is the session's.
+    for timeouts in [Timeouts { total: short, ..limits() }, Timeouts { whole: short, ..limits() }] {
+        let started = Instant::now();
+        let publisher = Publisher::default();
+        let result = publisher.enter("job", timeouts).publish(&fake.home, fake.request(), |_| {}).await;
+        assert_eq!(result, Err(PublishError::Timeout));
+        assert!(started.elapsed() < Duration::from_secs(5));
+        fake.assert_clean();
+    }
 }
 
 #[tokio::test]
@@ -178,20 +188,42 @@ async fn cancelling_kills_the_session_and_allows_another_run() {
     let publisher = Arc::new(Publisher::default());
     let run = {
         let (fake, publisher) = (fake.clone(), publisher.clone());
-        tokio::spawn(async move { publisher.publish(&fake.home, fake.request(), |_| {}).await })
+        tokio::spawn(async move { publisher.enter("job", limits()).publish(&fake.home, fake.request(), |_| {}).await })
     };
     while fake.read("cwd").is_empty() {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    let busy = publisher.publish(&fake.home, fake.request(), |_| {}).await;
-    assert_eq!(busy, Err(PublishError::Busy));
+    let impatient = Timeouts { turn: Duration::from_millis(50), ..limits() };
+    let stages = Mutex::new(Vec::new());
+    let busy = publisher.enter("next", impatient).turn(&|stage| stages.lock().unwrap().push(stage)).await;
+    assert_eq!((busy, stages.into_inner().unwrap()), (Err(PublishError::Busy), vec![Stage::Waiting]));
     publisher.cancel("another job");
     tokio::time::sleep(Duration::from_millis(200)).await;
     assert!(!run.is_finished());
     publisher.cancel("job");
     assert_eq!(run.await.unwrap(), Err(PublishError::Cancelled));
     fake.assert_clean();
-    assert!(publisher.lock().is_none());
+    assert!(publisher.lock().is_empty());
+    assert_eq!(publisher.enter("next", limits()).turn(&|_| {}).await, Ok(()));
+}
+
+#[tokio::test]
+async fn a_stop_counts_from_the_first_moment() {
+    let fake = fake(SIGNED_IN, &success());
+    let publisher = Publisher::default();
+    // Before anything has begun.
+    let ticket = publisher.enter("early", limits());
+    publisher.cancel("early");
+    assert_eq!(ticket.publish(&fake.home, fake.request(), |_| {}).await, Err(PublishError::Cancelled));
+    assert_eq!(fake.read("pid"), "", "no session after a stop");
+    // While another page is being published, and when Iko closes.
+    let mut first = publisher.enter("first", limits());
+    first.turn(&|_| {}).await.unwrap();
+    for stop in [|p: &Publisher| p.cancel("waiting"), |p: &Publisher| p.kill_all()] {
+        let mut waiting = publisher.enter("waiting", limits());
+        let (turn, ()) = tokio::join!(waiting.turn(&|_| {}), async { stop(&publisher) });
+        assert_eq!(turn, Err(PublishError::Cancelled));
+    }
 }
 
 #[tokio::test]

@@ -2619,6 +2619,7 @@ export const en = {
       runningTitle: "Publishing “{{name}}”",
       cancelling: "Cancelling…",
       stage: {
+        waiting: "Waiting for another page to be published…",
         starting: "Starting Claude…",
         reading: "Claude is reading the file…",
         publishing: "Publishing to claude.ai…",
