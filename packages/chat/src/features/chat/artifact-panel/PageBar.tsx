@@ -5,7 +5,7 @@ import { ipc, type Artifact, type Message } from "@thock/ipc";
 import { openLink } from "@thock/workbench/features/site/open-link";
 import { relativeTime } from "@thock/i18n/relative-time";
 import { useFilesStore } from "@thock/files/features/files/store";
-import { ContextMenu, type ContextMenuItems } from "@thock/ui/components/context-menu";
+import { ContextMenu, type ContextMenuEntry, type ContextMenuItems } from "@thock/ui/components/context-menu";
 import { Icon, IconButton, kx } from "@thock/ui/kit/primitives";
 import { versionName } from "./PageBlock";
 import type { PageVersion, Pages } from "./page-places";
@@ -144,7 +144,7 @@ export function pageEntries(t: TFunction, page: Artifact): ContextMenuItems {
   const url = page.publishedUrl;
   return [
     ...(url
-      ? [{ id: "published", label: t("views.artifacts.openPublished"), icon: <Icon name="toolWeb" />, onSelect: () => openLink(url) }]
+      ? [{ id: "published", label: t("views.artifacts.openPublished"), icon: <Icon name="toolWeb" />, onSelect: (held) => void openLink(url, held) } satisfies ContextMenuEntry]
       : []),
     {
       id: "browser",

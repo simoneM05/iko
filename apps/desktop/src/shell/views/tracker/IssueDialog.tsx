@@ -10,7 +10,7 @@ import MessageSquarePlus from "@thock/ui/icons/message-square-plus";
 import Pencil from "@thock/ui/icons/pencil";
 import RotateCcw from "@thock/ui/icons/rotate-ccw";
 import { ipc, type GithubIssue, type GithubIssueDetail } from "@thock/ipc/ipc";
-import { openExternal } from "@thock/ipc/platform";
+import { openLink } from "@thock/workbench/features/site/open-link";
 import { Button } from "@thock/ui/shadcn/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@thock/ui/shadcn/dialog";
 import { Skeleton } from "@thock/ui/shadcn/skeleton";
@@ -71,6 +71,8 @@ export function IssueDialog(props: {
   const bodyChanged = body !== null && body !== detail?.body;
   const unsaved = bodyChanged || comment.trim() !== "";
   const leave = (action: () => void) => (unsaved ? setLeaving(() => action) : action());
+  // The Browser panel is behind this dialog.
+  const opened = () => leave(props.onClose);
 
   const saveBody = async () => {
     if (body === null) return;
@@ -181,7 +183,7 @@ export function IssueDialog(props: {
               ) : (
                 <div onDoubleClick={() => canEdit && setBody(detail.body)}>
                   {detail.body.trim() ? (
-                    <IssueMarkdown text={detail.body} onTask={canEdit && !edit.saving ? (offset) => void tick(offset) : undefined} />
+                    <IssueMarkdown text={detail.body} onOpened={opened} onTask={canEdit && !edit.saving ? (offset) => void tick(offset) : undefined} />
                   ) : (
                     <p className="text-sm text-muted-foreground">{t("views.tracker.noDescription")}</p>
                   )}
@@ -203,7 +205,7 @@ export function IssueDialog(props: {
                         {when(c.createdAt, i18n.language)}
                       </time>
                     </header>
-                    <IssueMarkdown text={c.body} />
+                    <IssueMarkdown text={c.body} onOpened={opened} />
                   </article>
                 ))}
                 {canEdit && (
@@ -262,7 +264,7 @@ export function IssueDialog(props: {
                   )
                 )}
               </span>
-              <Button variant="ghost" size="sm" onClick={() => openExternal(issue.url)}>
+              <Button variant="ghost" size="sm" onClick={(event) => openLink(issue.url, event) && opened()}>
                 <ExternalLink />
                 {t("views.tracker.openOnGithub")}
               </Button>

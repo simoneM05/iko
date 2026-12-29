@@ -18,7 +18,8 @@ import { registerShortcutHandler } from "@thock/workbench/features/shortcuts/run
 import { isRemoteImageSrc, RemoteImage } from "@thock/ui/components/base/remote-image";
 import { FindOnlyPanel } from "@thock/ui/components/base/find-panel/find-only-panel";
 import { useFilesStore } from "./store";
-import { fileUrl, openExternal } from "@thock/ipc/platform";
+import { fileUrl } from "@thock/ipc/platform";
+import { openLink } from "@thock/workbench/features/site/open-link";
 import {
   clearMarkdownSearchHighlights,
   findMarkdownMatches,
@@ -229,7 +230,7 @@ export function MarkdownPreview({
               onClick={(event) => {
                 event.preventDefault();
                 event.stopPropagation();
-                openExternal(url);
+                openLink(url, event);
               }}
             >
               {children}

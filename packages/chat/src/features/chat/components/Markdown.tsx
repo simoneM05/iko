@@ -508,7 +508,7 @@ export default memo(function Markdown({
               onClick={(event) => {
                 event.preventDefault();
                 event.stopPropagation();
-                openLink(url);
+                openLink(url, event);
               }}
             >
               {children}

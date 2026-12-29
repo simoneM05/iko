@@ -592,11 +592,29 @@ describe("the Browser panel", () => {
       expect(JSON.parse(localStorage.getItem(PUBLISHED_KEY)!)).toHaveLength(1);
     });
 
-    it("opens a link to what Claude published, and leaves the others to the browser", () => {
-      const open = vi.spyOn(useSites.getState(), "open").mockImplementation((address) => address === page);
-      expect(openLink(page)).toBe(true);
-      expect(openLink("https://example.com/a")).toBe(false);
-      expect(open).toHaveBeenCalledTimes(1);
+    it("a clicked link opens here, and outside with Ctrl or where the panel cannot show it", () => {
+      const open = vi.spyOn(useSites.getState(), "open").mockImplementation((address) => address.startsWith("https:"));
+      const plain = { ctrlKey: false, metaKey: false };
+      const link = "https://example.com/a";
+      expect(openLink(page, plain)).toBe(true);
+      expect(openLink(link)).toBe(true);
+      expect(host.external).toEqual([]);
+      expect(openLink(link, { ...plain, ctrlKey: true })).toBe(false);
+      expect(openLink(link, { ...plain, metaKey: true })).toBe(false);
+      expect(open).toHaveBeenCalledTimes(2);
+      expect(openLink("mailto:a@example.com", plain)).toBe(false);
+      expect(host.external).toEqual([link, link, "mailto:a@example.com"]);
+    });
+
+    it("a link in Settings goes outside: they cover the panel", () => {
+      const open = vi.spyOn(useSites.getState(), "open");
+      window.location.hash = "#/settings?page=skills";
+      try {
+        expect(openLink("https://example.com/a")).toBe(false);
+      } finally {
+        window.location.hash = "";
+      }
+      expect(open).not.toHaveBeenCalled();
       expect(host.external).toEqual(["https://example.com/a"]);
     });
 

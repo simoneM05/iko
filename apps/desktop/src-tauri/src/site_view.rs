@@ -102,7 +102,7 @@ fn progress(loaded: f64) -> u8 {
 pub struct NewTab {
     pub view: u32,
     pub url: String,
-    /// Shown at once; otherwise it waits behind (middle click, Ctrl+click).
+    /// Shown at once; otherwise it waits behind (middle click).
     pub front: bool,
 }
 
@@ -499,11 +499,31 @@ mod platform {
         cookies.set_persistent_storage(file, CookiePersistentStorage::Sqlite);
     }
 
-    /// Middle click or Ctrl+click on a link: a tab behind the page.
-    fn asks_for_a_tab_behind(action: &NavigationAction) -> bool {
-        action.navigation_type() == NavigationType::LinkClicked
-            && action.is_user_gesture()
-            && (action.mouse_button() == gdk::BUTTON_MIDDLE || action.modifiers() & gdk::ModifierType::CONTROL_MASK.bits() != 0)
+    #[derive(Debug, PartialEq, Eq)]
+    pub(super) enum Aside {
+        TabBehind,
+        SystemBrowser,
+    }
+
+    /// Where a click on a link sends it when not to the page itself: Ctrl+click
+    /// goes out, as everywhere in Iko (`open-link.ts`), a middle click behind.
+    pub(super) fn aside(button: u32, modifiers: u32) -> Option<Aside> {
+        if modifiers & gdk::ModifierType::CONTROL_MASK.bits() != 0 {
+            Some(Aside::SystemBrowser)
+        } else {
+            (button == gdk::BUTTON_MIDDLE).then_some(Aside::TabBehind)
+        }
+    }
+
+    fn asked_aside(action: &NavigationAction) -> Option<Aside> {
+        let clicked = action.navigation_type() == NavigationType::LinkClicked && action.is_user_gesture();
+        clicked.then(|| aside(action.mouse_button(), action.modifiers())).flatten()
+    }
+
+    fn open_outside(url: &str) {
+        if let Err(error) = crate::open_app::browser::open_link(url) {
+            eprintln!("[site-view] link not opened in the system browser: {error}");
+        }
     }
 
     fn new_tab(app: &AppHandle, view: u32, url: &str, front: bool) {
@@ -550,13 +570,13 @@ mod platform {
                 let url = action.request().and_then(|request| request.uri()).unwrap_or_default();
                 match (target(&url), view) {
                     // Only an address the panel itself could be given.
-                    (Target::Here, Some(view)) if url.starts_with("https://") && asks_for_a_tab_behind(&action) => new_tab(&app, view, &url, false),
+                    (Target::Here, Some(view)) if url.starts_with("https://") => match asked_aside(&action) {
+                        Some(Aside::TabBehind) => new_tab(&app, view, &url, false),
+                        Some(Aside::SystemBrowser) => open_outside(&url),
+                        None => return false,
+                    },
                     (Target::Here, _) => return false,
-                    (Target::SystemBrowser, _) if action.is_user_gesture() => {
-                        if let Err(error) = crate::open_app::browser::open_link(url.as_str()) {
-                            eprintln!("[site-view] link not opened in the system browser: {error}");
-                        }
-                    }
+                    (Target::SystemBrowser, _) if action.is_user_gesture() => open_outside(&url),
                     (Target::SystemBrowser | Target::Refused, _) => {}
                 }
                 decision.ignore();
@@ -750,6 +770,18 @@ mod tests {
         ] {
             assert_eq!(place.in_window(1400), None, "{place:?}");
         }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn ctrl_click_goes_out_and_a_middle_click_behind() {
+        use gtk::gdk::ModifierType;
+        use platform::{aside, Aside};
+        let ctrl = ModifierType::CONTROL_MASK.bits();
+        assert_eq!(aside(1, 0), None);
+        assert_eq!(aside(1, ModifierType::SHIFT_MASK.bits()), None);
+        assert_eq!(aside(1, ctrl), Some(Aside::SystemBrowser));
+        assert_eq!(aside(2, 0), Some(Aside::TabBehind));
     }
 
     #[cfg(target_os = "linux")]
