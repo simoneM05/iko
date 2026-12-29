@@ -26,8 +26,12 @@ const KEPT_PROJECTS = 4;
  *  at; after that the pages stay open, out of sight and silent, while the panel
  *  is hidden or another project is on screen, so coming back does not load them
  *  again. Closing its tab ends a page. */
-export function SitePanel({ workspacePath, browserProject, visible }: GlassPanelContent) {
+export function SitePanel({ workspacePath, browserProject, visible: panelOpen }: GlassPanelContent) {
   const project = browserProject ?? workspacePath;
+  // The panel follows the project one step later (use-panels.ts): on the way to
+  // one that has it closed, nothing of it is on screen.
+  const open = useSites((s) => tabsOf(s, project).open);
+  const visible = panelOpen && open && project !== "";
   const [kept, setKept] = useState<string[]>([]);
   // The last one looked at first.
   const projects = visible && kept[0] !== project ? [project, ...kept.filter((other) => other !== project)].slice(0, KEPT_PROJECTS) : kept;

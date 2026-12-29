@@ -7,12 +7,12 @@ import { GlassPanel, PanelTools, type GlassPanelContent } from "@thock/ui/kit/gl
 
 const log = vi.hoisted(() => [] as string[]);
 const stub = vi.hoisted(() => (id: string, use: (fn: () => void, deps: []) => void) =>
-  function Stub({ visible, workspacePath }: GlassPanelContent) {
+  function Stub({ visible, workspacePath, browserProject }: GlassPanelContent) {
     use(() => void log.push(`mount ${id}`), []);
     const list = (
       <GlassPanel main width={440}>
         <header data-panel-grab>{id}<PanelTools /></header>
-        {`${id} ${visible ? "on" : "off"} ${workspacePath}`}<button>{`in ${id}`}</button>
+        {`${id} ${visible ? "on" : "off"} ${workspacePath}`}{id === "site" && <i data-project={browserProject} />}<button>{`in ${id}`}</button>
       </GlassPanel>
     );
     if (id !== "git") return list;
@@ -42,7 +42,7 @@ function Shell({ path }: { path: string | null }) {
     <div className="k-root">
       <textarea aria-label="chat" />
       <PaneSwitches hasProject={path !== null} isShown={panels.isShown} onToggle={panels.toggle} changes={{ files: 2, additions: 12, deletions: 3 }} running={false} newPage={newPage} />
-      <PanelHost panels={panels} workspacePath={path} left={264} corner={<i>window buttons</i>} />
+      <PanelHost panels={panels} workspacePath={path} browserProject={project ?? undefined} left={264} corner={<i>window buttons</i>} />
       <div role="dialog">inline dialog</div>
     </div>
   );
@@ -260,11 +260,14 @@ it("what is on screen does not move under a press: the Browser of the other proj
   await press(host.querySelector("textarea")!);
   await render("/b");
   expect(panels.open).toEqual(["site"]);
+  const project = () => region("site").querySelector("[data-project]")!.getAttribute("data-project");
+  expect(project()).toBe("/a");
   await act(async () => {
     window.dispatchEvent(new Event("pointerup"));
     await new Promise((done) => setTimeout(done));
   });
   expect(panels.open).toEqual([]);
+  expect(project()).toBe("/b");
 });
 
 it("a page that came from behind marks the closed Browser until it is looked at", async () => {

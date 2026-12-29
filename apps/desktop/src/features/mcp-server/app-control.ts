@@ -1,4 +1,5 @@
 import { isArtifactPage, useArtifacts } from "@thock/chat/features/chat/artifact-panel/store";
+import { parseDraftSessionKey } from "@thock/chat/features/chat/store/persistence";
 import { useFilesStore } from "@thock/files/features/files/store";
 import { activeTab, tabsOf, useSites } from "@thock/workbench/features/site/store";
 import { webPagesOpenHere } from "@thock/workbench/features/site/web-page";
@@ -62,30 +63,41 @@ export function controlApp(args: Record<string, unknown>): string {
 
 const panelIsOpen = (id: PaneId) => usePanelsStore.getState().open.includes(id);
 
+/** The conversations at work that may be of this project, with a tab or not: a
+ *  click in the sidebar replaces the tab of one that goes on. One that nobody
+ *  knows yet counts too. */
+function atWork(workspace: string): string[] {
+  const { openTabs, sessions, streamingByKey } = workbenchSession();
+  const known = [...openTabs, ...sessions];
+  return Object.keys(streamingByKey).filter((key) => {
+    const conversation = known.find((each) => sessionKey(each.engine, each.sessionId, each.workspacePath) === key) ?? parseDraftSessionKey(key);
+    return !conversation || conversation.workspacePath === workspace;
+  });
+}
+
 /** Whether the call may come from a conversation that is not the one on screen.
  *  It names only the project, so with another one at work there it counts as
  *  coming from behind: a page must not take the place of what is looked at. */
 function asksFromBehind(workspace: string): boolean {
-  const { active, openTabs, streamingByKey } = workbenchSession();
+  const { active } = workbenchSession();
   if (active?.workspacePath !== workspace) return true;
   const onScreen = sessionKey(active.engine, active.sessionId, active.workspacePath);
-  return openTabs.some((tab) => {
-    const key = sessionKey(tab.engine, tab.sessionId, tab.workspacePath);
-    return tab.workspacePath === workspace && key !== onScreen && streamingByKey[key];
-  });
+  return atWork(workspace).some((key) => key !== onScreen);
 }
 
 function openPage(url: string, workspace: string): string {
   const { active, openTabs } = workbenchSession();
-  if (active?.workspacePath !== workspace && !openTabs.some((tab) => tab.workspacePath === workspace)) {
+  if (active?.workspacePath !== workspace && !openTabs.some((tab) => tab.workspacePath === workspace) && atWork(workspace).length === 0) {
     throw new Error("No conversation of this project is open in Iko: give the user the link instead.");
   }
   const sites = useSites.getState();
   if (!asksFromBehind(workspace)) {
     if (sites.open(url, workspace)) return `Opened ${url} in the Browser panel. The user sees it; its content is not returned here.`;
-  } else if (sites.openBehind(url, workspace)) {
+  } else {
+    const opened = sites.openBehind(url, workspace);
+    if (opened === "shown") return `${url} is already on screen in the Browser panel. It was not loaded again: the user may be in the middle of something there.`;
     // Loaded when the user looks at it.
-    return "The user may be looking at something else, so nothing on screen changed: the page is ready in a tab of this project's Browser panel, marked as new. Tell them.";
+    if (opened) return "The user may be looking at something else, so nothing on screen changed: the page is ready in a tab of this project's Browser panel, marked as new. Tell them.";
   }
   throw new Error(
     webPagesOpenHere()

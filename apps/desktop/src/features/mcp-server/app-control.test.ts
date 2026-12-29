@@ -6,6 +6,7 @@ const openArtifact = vi.hoisted(() => vi.fn());
 const session = vi.hoisted(() => ({
   active: { engine: "claude", sessionId: "s1", workspacePath: "/w" } as Record<string, unknown> | null,
   openTabs: [] as Record<string, unknown>[],
+  sessions: [] as Record<string, unknown>[],
   streamingByKey: {} as Record<string, boolean>,
 }));
 
@@ -29,7 +30,7 @@ vi.mock("@thock/chat/features/chat/artifact-panel/store", () => ({
   useArtifacts: { getState: () => ({ open: openArtifact }) },
 }));
 
-import { tabsOf, useSites } from "@thock/workbench/features/site/store";
+import { hasUnseen, tabsOf, useSites } from "@thock/workbench/features/site/store";
 import { usePanelsStore } from "../../shell/pane/use-panels";
 import { controlApp } from "./app-control";
 
@@ -41,6 +42,7 @@ beforeEach(() => {
   platform.linux = true;
   session.active = { engine: "claude", sessionId: "s1", workspacePath: "/w" };
   session.openTabs = [session.active, { engine: "claude", sessionId: "s2", workspacePath: "/w" }, { engine: "claude", sessionId: "o", workspacePath: "/other" }];
+  session.sessions = [];
   session.streamingByKey = { "claude:s1": true };
   useSites.setState({ byProject: {}, requests: 0, shown: null });
   usePanelsStore.setState({ open: [] });
@@ -87,6 +89,52 @@ describe("open_page", () => {
     expect(pages()).toEqual(["https://example.com/one", "https://example.com/two"]);
     expect(tabs().active).toBe(tabs().list[0].id);
     expect(useSites.getState().requests).toBe(0);
+  });
+
+  it.each([
+    ["in the list", "claude:gone", [{ engine: "claude", sessionId: "gone", workspacePath: "/w" }]],
+    ["still a draft", "new:codex:/w", []],
+    ["that nobody knows", "claude:unknown", []],
+  ])("a conversation at work without a tab, %s, counts as coming from behind", (_, key, sessions) => {
+    session.sessions = sessions;
+    session.streamingByKey = { [key]: true };
+    expect(ask("open_page", { url: "https://example.com/" })).toContain("nothing on screen changed");
+    expect(useSites.getState().requests).toBe(0);
+  });
+
+  it("one at work in another project does not", () => {
+    session.sessions = [{ engine: "claude", sessionId: "gone", workspacePath: "/elsewhere" }];
+    session.streamingByKey = { "claude:s1": true, "claude:gone": true, "new:codex:/elsewhere": true };
+    expect(ask("open_page", { url: "https://example.com/" })).toContain("The user sees it");
+  });
+
+  it("takes the page of a conversation at work whose tab is gone, in a project not on screen", () => {
+    session.sessions = [{ engine: "claude", sessionId: "gone", workspacePath: "/closed" }];
+    session.streamingByKey = { "claude:gone": true };
+    ask("open_page", { url: "https://example.com/" }, "/closed");
+    expect(pages("/closed")).toEqual(["https://example.com/"]);
+  });
+
+  it("asked again from behind, the page is marked unless the user has it on screen", () => {
+    ask("open_page", { url: "https://example.com/" });
+    session.streamingByKey = { "claude:s2": true };
+    useSites.setState({ shown: "/w" });
+    expect(ask("open_page", { url: "https://example.com/" })).toContain("already on screen");
+    expect(hasUnseen(useSites.getState(), "/w")).toBe(false);
+    useSites.setState({ shown: null });
+    expect(ask("open_page", { url: "https://example.com/" })).toContain("marked as new");
+    expect(hasUnseen(useSites.getState(), "/w")).toBe(true);
+    expect(tabs().list).toHaveLength(1);
+  });
+
+  it("a tab that went elsewhere since is left where it is: the page gets one of its own", () => {
+    ask("open_page", { url: "https://example.com/" });
+    const [{ id }] = tabs().list;
+    useSites.getState().moved(id, { url: "https://example.com/form", title: "" }, "/w");
+    session.streamingByKey = { "claude:s2": true };
+    ask("open_page", { url: "https://example.com/" });
+    expect(pages()).toEqual(["https://example.com/form", "https://example.com/"]);
+    expect(tabs().active).toBe(id);
   });
 
   it("another conversation neither opens the closed panel nor reloads the page being looked at", () => {

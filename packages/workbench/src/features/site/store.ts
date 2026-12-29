@@ -14,7 +14,7 @@ export interface SiteTab {
   title: string;
   /** Bumped to load it afresh. */
   loads: number;
-  /** A project that was not on screen opened it, and nobody looked at it yet. */
+  /** Another conversation or project opened it, and nobody looked at it yet. */
   unseen?: boolean;
 }
 
@@ -44,10 +44,10 @@ interface SitesStore {
   go: (address: string, project: string) => boolean;
   /** A link of a page; `front` false leaves the tab on screen where it is. */
   openTab: (address: string, project: string, front: boolean) => void;
-  /** Asked for by a project that is not on screen: a tab marked as new, which
-   *  changes nothing of what is being looked at. False when the panel cannot
-   *  show the address. */
-  openBehind: (address: string, project: string) => boolean;
+  /** Asked for by another conversation or project: a tab marked as new, which
+   *  changes nothing of what is being looked at. "shown" when the user already
+   *  has that page on screen, null when the panel cannot show the address. */
+  openBehind: (address: string, project: string) => "new" | "shown" | null;
   /** The tab on screen is not news any more. */
   look: (id: number, project: string) => void;
   newTab: (project: string) => void;
@@ -86,7 +86,7 @@ export const hasUnseen = (state: Pick<SitesStore, "byProject">, project: string 
 /** The sites under construction and the pages of the web beside the
  *  conversation, one for each tab. They are loaded only while their panel is
  *  open, and only after someone asked for that address. */
-export const useSites = create<SitesStore>((set) => {
+export const useSites = create<SitesStore>((set, get) => {
   const update = (project: string, next: (tabs: SiteTabs) => SiteTabs) =>
     set((s) => {
       const tabs = tabsOf(s, project);
@@ -128,14 +128,19 @@ export const useSites = create<SitesStore>((set) => {
     },
     openBehind: (address, project) => {
       const url = shownHere(address);
-      if (!url) return false;
-      update(project, (tabs) => {
-        const at = tabs.list.find((tab) => tab.url === url || tab.asked === url);
-        if (at) return at.id === tabs.active ? tabs : change(tabs, at.id, (tab) => ({ ...tab, unseen: true }));
+      if (!url) return null;
+      const looking = get().shown === project;
+      const tabs = tabsOf(get(), project);
+      // One that went elsewhere since is left there: something may be written in it.
+      const at = tabs.list.find((tab) => tab.url === url);
+      if (at && looking && at.id === tabs.active) return "shown";
+      update(project, () => {
+        if (at) return change(tabs, at.id, (tab) => ({ ...tab, unseen: true }));
         const tab = { ...tabFor(url), unseen: true };
-        return { ...tabs, list: [...tabs.list, tab], active: tabs.active ?? tab.id };
+        // An empty panel being looked at stays empty, with the new tab in its strip.
+        return { ...tabs, list: [...tabs.list, tab], active: tabs.active ?? (looking ? null : tab.id) };
       });
-      return true;
+      return "new";
     },
     look: (id, project) =>
       update(project, (tabs) =>

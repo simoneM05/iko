@@ -113,7 +113,11 @@ describe("the site a chat speaks of", () => {
 describe("the Browser panel", () => {
   let root: Root;
   let container: HTMLDivElement;
-  const render = (visible = true, workspacePath = "/ws") => act(async () => root.render(<SitePanel workspacePath={workspacePath} visible={visible} onClose={() => {}} />));
+  const render = (visible = true, workspacePath = "/ws") =>
+    act(async () => {
+      useSites.getState().setOpen(workspacePath, visible);
+      root.render(<SitePanel workspacePath={workspacePath} visible={visible} onClose={() => {}} />);
+    });
   const frame = () => container.querySelector("iframe");
   const button = (label: RegExp) => [...container.querySelectorAll("button")].find((b) => label.test(b.getAttribute("aria-label") ?? b.textContent ?? ""));
   const press = (target: Element | null | undefined) => act(async () => (target as HTMLElement).click());
@@ -470,6 +474,37 @@ describe("the Browser panel", () => {
       expect(mark()).toBeNull();
       expect(hasUnseen(useSites.getState(), "/ws")).toBe(false);
       expect(calls.filter((call) => call.startsWith("open"))).toHaveLength(1);
+    });
+
+    it("a page from behind does not fill the empty Browser being looked at", async () => {
+      await render();
+      await act(async () => void useSites.getState().openBehind(page, "/ws"));
+      expect(siteOf()).toBeUndefined();
+      expect(container.querySelector("input")!.value).toBe("");
+      expect(calls).toEqual([]);
+      expect(hasUnseen(useSites.getState(), "/ws")).toBe(true);
+      await press(strip()[0]);
+      expect(siteOf()).toBe(page);
+      expect(hasUnseen(useSites.getState(), "/ws")).toBe(false);
+    });
+
+    it("on the way to a project with the Browser closed nothing of it loads, nor is it looked at", async () => {
+      useSites.getState().open(page, "/ws");
+      useSites.getState().openBehind("https://example.com/new", "/b");
+      await render();
+      await news({});
+      calls.length = 0;
+      // The project changes first, then the panel closes (use-panels.ts).
+      const show = (project: string) => act(async () => root.render(<SitePanel workspacePath="/x" browserProject={project} visible onClose={() => {}} />));
+      await show("/b");
+      expect(calls.some((call) => call.startsWith("open"))).toBe(false);
+      expect(hasUnseen(useSites.getState(), "/b")).toBe(true);
+      expect(useSites.getState().shown).toBeNull();
+      // Nor does it take the place of a project that keeps its pages.
+      for (const other of ["", "/c", "/d", "/e"]) await show(other);
+      expect(closed).toEqual([]);
+      await show("/ws");
+      expect(calls.some((call) => /^(open|close)/.test(call))).toBe(false);
     });
 
     it("remembers what Claude published, once and by its own name", async () => {
