@@ -489,6 +489,13 @@ struct SetWorkspaceGroupArgs {
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+struct ReadFilePartArgs {
+    path: String,
+    start: u64,
+    length: u64,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct WriteFileArgs {
     path: String,
     content: String,
@@ -1145,6 +1152,10 @@ pub(crate) async fn dispatch(
         "read_file" => {
             let a: PathArgs = parse_args(&raw)?;
             ser(crate::files::read_file(app.state(), a.path, a.encoding).await)
+        }
+        "read_file_part" => {
+            let a: ReadFilePartArgs = parse_args(&raw)?;
+            ser(crate::files::read_file_part(app.state(), a.path, a.start, a.length).await)
         }
         "write_file" => {
             let a: WriteFileArgs = parse_args(&raw)?;

@@ -2,7 +2,8 @@ import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import path from "node:path";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 
 /** The boot splash in index.html shows the version before any script runs:
  *  `__APP_VERSION__` there becomes this package's version (kept equal to
@@ -37,9 +38,43 @@ function noStoreInDev(): Plugin {
   };
 }
 
+/**
+ * What pdf.js fetches by name while it reads a file: the standard fonts a PDF
+ * may leave out, the character maps of CJK text, and the JPEG 2000 / JBIG2
+ * decoders in plain JavaScript (the CSP allows no WebAssembly). Served under
+ * `/pdfjs/`, see packages/files/src/features/files/pdf/pdf-session.ts. The
+ * Liberation fonts stay out (GPL with exceptions): the system's own sans-serif
+ * is used where a file asks for Helvetica or Arial without holding it.
+ */
+function pdfAssets(): Plugin {
+  const fromFiles = createRequire(path.resolve(__dirname, "../../packages/files/package.json"));
+  const root = path.dirname(fromFiles.resolve("pdfjs-dist/package.json"));
+  const files = new Map(
+    ["standard_fonts", "cmaps", "wasm"].flatMap((folder) =>
+      readdirSync(path.join(root, folder))
+        .filter((name) => (folder === "wasm" ? name.endsWith("_nowasm_fallback.js") : !/LIBERATION/i.test(name)))
+        .map((name) => [`pdfjs/${folder}/${name}`, path.join(root, folder, name)] as const),
+    ),
+  );
+  return {
+    name: "thock-pdf-assets",
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const file = files.get(decodeURIComponent((req.url ?? "").split("?")[0]).slice(1));
+        if (!file) return next();
+        res.setHeader("Content-Type", file.endsWith(".js") ? "text/javascript" : "application/octet-stream");
+        res.end(readFileSync(file));
+      });
+    },
+    generateBundle() {
+      for (const [fileName, file] of files) this.emitFile({ type: "asset", fileName, source: readFileSync(file) });
+    },
+  };
+}
+
 // https://vitejs.dev/config/
 export default defineConfig(() => ({
-  plugins: [noStoreInDev(), bootVersion(), react(), tailwindcss()],
+  plugins: [noStoreInDev(), bootVersion(), pdfAssets(), react(), tailwindcss()],
   // Tauri serves the files from disk: gzip sizes in the build log are only
   // extra work.
   build: { reportCompressedSize: false },

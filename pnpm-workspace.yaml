@@ -30,6 +30,11 @@ patchedDependencies:
   # so behavior is unchanged. See patches/mdast-util-gfm-autolink-literal@2.0.1.patch.
   mdast-util-gfm-autolink-literal@2.0.1: patches/mdast-util-gfm-autolink-literal@2.0.1.patch
 
+# pdfjs-dist lists a native canvas for Node (about 30 MB per platform). The app
+# draws in the webview's own canvas and never loads it.
+ignoredOptionalDependencies:
+  - "@napi-rs/canvas"
+
 # Refuse resolutions whose trust signals (provenance/signatures) weaken
 # between updates.
 trustPolicy: no-downgrade

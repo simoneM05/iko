@@ -6,6 +6,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 const MAX_READ_BYTES: usize = 1024 * 1024;
+/// The most one `read_file_part` call returns.
+const MAX_PART_BYTES: u64 = 4 * 1024 * 1024;
 pub const MAX_IMAGE_BYTES: usize = 5 * 1024 * 1024;
 /// @-mention file index: bounds the walk on monster trees (the gitignore
 /// filter drops build output, the cap is the last line of defense).
@@ -27,7 +29,7 @@ pub struct DirEntry {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FileContent {
-    pub kind: String, // "text" | "image" | "binary"
+    pub kind: String, // "text" | "image" | "pdf" | "binary"
     pub text: Option<String>,
     pub data_url: Option<String>,
     pub truncated: bool,
@@ -446,6 +448,55 @@ pub fn image_mime(path: &Path) -> &'static str {
     }
 }
 
+/// A PDF by its first bytes. Readers accept a little junk before the header,
+/// so a file called .pdf only needs it in the first 1024 bytes.
+fn is_pdf(path: &Path, bytes: &[u8]) -> bool {
+    const HEADER: &[u8] = b"%PDF-";
+    if bytes.starts_with(HEADER) {
+        return true;
+    }
+    path.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf"))
+        && bytes[..bytes.len().min(1024)].windows(HEADER.len()).any(|w| w == HEADER)
+}
+
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct FilePart {
+    pub size: u64,
+    /// Changes when the file does: parts with different stamps do not belong
+    /// to the same file.
+    pub stamp: String,
+    /// Base64 of the bytes from `start`; shorter than asked at the end.
+    pub data: String,
+}
+
+/// Sync body of `read_file_part`: a piece of a file, for the viewers that do
+/// not need all of it. Same boundary as `read_file`.
+pub fn read_file_part_blocking(
+    db: &crate::db::Db,
+    path: &str,
+    start: u64,
+    length: u64,
+) -> Result<FilePart, String> {
+    use std::io::{Read, Seek, SeekFrom};
+    let file = ensure_allowed(path, db)?;
+    let mut f = std::fs::File::open(&file).map_err(|e| format!("open {}: {e}", file.display()))?;
+    let meta = f.metadata().map_err(|e| format!("stat {}: {e}", file.display()))?;
+    if !meta.is_file() {
+        return Err(format!("not a file: {}", file.display()));
+    }
+    f.seek(SeekFrom::Start(start)).map_err(|e| format!("read {}: {e}", file.display()))?;
+    let mut bytes = Vec::new();
+    f.take(length.min(MAX_PART_BYTES))
+        .read_to_end(&mut bytes)
+        .map_err(|e| format!("read {}: {e}", file.display()))?;
+    Ok(FilePart {
+        size: meta.len(),
+        stamp: format!("{}-{}", meta.len(), mtime_ms(&meta)),
+        data: base64::engine::general_purpose::STANDARD.encode(bytes),
+    })
+}
+
 /// Sync body of `read_file`; the command wrapper runs it off the main
 /// thread via spawn_blocking (a 1MB read must not stall IPC).
 pub fn read_file_blocking(
@@ -497,6 +548,20 @@ pub fn read_file_blocking(
             }
         }
     }
+    if is_pdf(&file, &bytes) {
+        // Read in parts by the viewer, whatever the size (`read_file_part`).
+        return Ok(FileContent {
+            kind: "pdf".to_string(),
+            text: None,
+            data_url: None,
+            truncated: false,
+            encoding: None,
+            bom: false,
+            decode_error: false,
+            line_ending: None,
+            version: None,
+        });
+    }
     // Binary detection: NUL in the first 8KB.
     if bytes[..bytes.len().min(8192)].contains(&0) {
         return Ok(FileContent {
@@ -536,6 +601,22 @@ pub async fn read_file(
     let db = Arc::clone(db.inner());
     thock_core::process::runtime_handle().spawn_blocking(move || {
         read_file_blocking(&db, &path, encoding.as_deref())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[cfg(feature = "tauri")]
+#[tauri::command]
+pub async fn read_file_part(
+    db: tauri::State<'_, Arc<crate::db::Db>>,
+    path: String,
+    start: u64,
+    length: u64,
+) -> Result<FilePart, String> {
+    let db = Arc::clone(db.inner());
+    thock_core::process::runtime_handle().spawn_blocking(move || {
+        read_file_part_blocking(&db, &path, start, length)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -1386,6 +1467,46 @@ mod tests {
             assert!(text.contains("这是一份普通的中文说明文档内容"), "pad {pad}");
             assert!(!text.contains('\u{FFFD}'), "pad {pad}");
         }
+    }
+
+    #[test]
+    fn a_pdf_is_told_by_its_header_and_read_in_parts() {
+        let scratch = Scratch::new();
+        let db = crate::db::Db::open_at(&scratch.0.join("test.db")).unwrap();
+        let workspace = Scratch::new();
+        grant_root_in(&db, &workspace.0.to_string_lossy()).unwrap();
+        let write = |name: &str, bytes: &[u8]| {
+            let path = workspace.0.join(name);
+            std::fs::write(&path, bytes).unwrap();
+            path.to_string_lossy().into_owned()
+        };
+        let kind = |path: &str| read_file_blocking(&db, path, None).unwrap().kind;
+        // No NUL byte anywhere: it used to open as text.
+        let pdf = write("a.PDF", b"%PDF-1.4\n0123456789");
+        assert_eq!(kind(&pdf), "pdf");
+        assert_eq!(kind(&write("no-extension", b"%PDF-1.7\n\0")), "pdf");
+        assert_eq!(kind(&write("junk.pdf", b"\n\n%PDF-1.4\n")), "pdf");
+        assert_eq!(kind(&write("notes.md", b"starts with %PDF- they say")), "text");
+        assert_eq!(kind(&write("not-one.pdf", b"hello")), "text");
+
+        let part = |start, length| read_file_part_blocking(&db, &pdf, start, length).unwrap();
+        let bytes = |p: &FilePart| base64::engine::general_purpose::STANDARD.decode(&p.data).unwrap();
+        let first = part(0, 4);
+        assert_eq!((first.size, bytes(&first).as_slice()), (19, &b"%PDF"[..]));
+        assert_eq!(bytes(&part(17, 100)), b"89");
+        assert!(bytes(&part(500, 10)).is_empty());
+        assert_eq!(part(9, 3).stamp, first.stamp);
+        std::fs::write(&pdf, b"%PDF-1.4\nshorter").unwrap();
+        assert_ne!(part(0, 4).stamp, first.stamp);
+
+        let large = write("large.pdf", &vec![b'x'; MAX_PART_BYTES as usize + 10]);
+        let most = read_file_part_blocking(&db, &large, 0, u64::MAX).unwrap();
+        assert_eq!(bytes(&most).len() as u64, MAX_PART_BYTES);
+
+        let outside = scratch.0.join("secret.pdf");
+        std::fs::write(&outside, b"%PDF-1.4").unwrap();
+        assert!(read_file_part_blocking(&db, &outside.to_string_lossy(), 0, 4).is_err());
+        assert!(read_file_part_blocking(&db, &workspace.0.to_string_lossy(), 0, 4).is_err());
     }
 
     #[test]
