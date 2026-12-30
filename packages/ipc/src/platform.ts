@@ -1,6 +1,6 @@
 import { convertFileSrc, invoke as tauriInvoke } from "@tauri-apps/api/core";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { isWeb, serverVersion, webToken } from "./transport";
 
 export { isWeb } from "./transport";
@@ -117,15 +117,6 @@ export async function pickFile(
   return path ?? null;
 }
 
-/**
- * Save dialog: where an exported file should be written. Desktop-only — web
- * mode has no filesystem dialog, so it returns null and the caller stays
- * silent rather than inventing a path.
- */
-export async function pickSavePath(title: string, defaultPath: string): Promise<string | null> {
-  if (isWeb) return null;
-  return (await saveDialog({ title, defaultPath })) ?? null;
-}
 /**
  * Multi-file picker: native dialog on desktop; on web there is no filesystem
  * dialog, so fall back to typing one absolute path (same as pickFile). A

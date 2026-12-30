@@ -324,7 +324,7 @@ function TransferRows({ note, onReplaced }: { note: string | null; onReplaced: (
               disabled={busy}
               onClick={() =>
                 run(async () => {
-                  if (await exportSettings(t("prefs.app.save"))) setMessage({ text: t("prefs.app.saved"), failed: false });
+                  if ((await exportSettings(t("prefs.app.save"))) !== "cancelled") setMessage({ text: t("prefs.app.saved"), failed: false });
                 })
               }
             >
