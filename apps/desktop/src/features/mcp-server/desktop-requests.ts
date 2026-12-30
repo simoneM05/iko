@@ -3,7 +3,7 @@ import { useChatStore } from "@thock/chat/features/chat/store";
 import { ipc, worktreeMetaOf, type Workspace } from "@thock/ipc";
 import { listen } from "@thock/ipc/transport";
 import { subscribeTauriEvent } from "@thock/ipc/hooks/use-tauri-event";
-import { controlApp } from "./app-control";
+import { answerAgent } from "./app-control";
 import { startMcpChatRun } from "./session-run-bridge";
 import { createMcpWorktree } from "./worktree-bridge";
 import {
@@ -70,7 +70,7 @@ export async function handle(request: McpRequest): Promise<unknown> {
       return startRun(args);
     case "app_control":
       // Of the chats, not of what is on screen: the classic interface has it too.
-      return args.tool === "message_chat" ? messageChat(text(args.chat), text(args.message)) : controlApp(args);
+      return args.tool === "message_chat" ? messageChat(text(args.chat), text(args.message)) : answerAgent(args);
     default:
       throw new Error(`unknown request ${request.kind}`);
   }

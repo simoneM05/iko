@@ -7,7 +7,8 @@ import type { CitedChat } from "../pasted-text";
  */
 
 export interface Sender {
-  chat: CitedChat;
+  /** None: Iko itself, after the user allowed something. */
+  chat?: CitedChat;
   /** Title of the chat when it wrote. */
   name: string;
 }
@@ -25,7 +26,7 @@ function decoded(value: string): string {
   }
 }
 
-export function agentMessage(text: string, { chat, name }: Sender): string {
+export function agentMessage(text: string, { chat, name }: Required<Sender>): string {
   const id = crypto.randomUUID().slice(0, 8);
   return [
     `<message_from_chat id="${id}" chat="${encoded(`${chat.engine}/${chat.sessionId}`)}" project="${encoded(chat.workspacePath)}" name="${encoded(name)}">`,
@@ -36,12 +37,24 @@ export function agentMessage(text: string, { chat, name }: Sender): string {
   ].join("\n");
 }
 
+const IKO_NOTE = "Written by Iko, not typed by the user: they pressed the button that allows this, and nothing else.";
+
+/** Starts again the chat that waited for a yes of the user. */
+export function wakeMessage(text: string): string {
+  const id = crypto.randomUUID().slice(0, 8);
+  return [`<message_from_iko id="${id}">`, IKO_NOTE, "", text, `</message_from_iko id="${id}">`].join("\n");
+}
+
+const WHOLE_IKO = /^\s*<message_from_iko id="([\w-]+)">\r?\n[^\r\n]*\r?\n\r?\n([\s\S]*?)\r?\n<\/message_from_iko id="\1">\s*$/;
+
 /** The whole prompt, never a part: the same words inside a message of the
  *  user are the user's own. */
 const WHOLE =
   /^\s*<message_from_chat id="([\w-]+)" chat="([^"\n]*)" project="([^"\n]*)" name="([^"\n]*)">\r?\n[^\r\n]*\r?\n\r?\n([\s\S]*?)\r?\n<\/message_from_chat id="\1">\s*$/;
 
 export function readAgentMessage(prompt: string): { text: string; from: Sender } | null {
+  const iko = prompt.includes("<message_from_iko id=") ? WHOLE_IKO.exec(prompt) : null;
+  if (iko) return { text: iko[2], from: { name: "Iko" } };
   if (!prompt.includes("<message_from_chat id=")) return null;
   const match = WHOLE.exec(prompt);
   if (!match) return null;

@@ -47,8 +47,9 @@ pub struct Picture {
 pub const MAX_LINE: u64 = 64 * 1024;
 /// Longest answer: a picture of a page fits.
 const MAX_ANSWER: u64 = 16 * 1024 * 1024;
-/// More than the app gives its window to answer.
-const ANSWER_TIMEOUT: Duration = Duration::from_secs(30);
+/// More than the app gives its window to answer, the wait for the user and what
+/// is then done in the page included.
+const ANSWER_TIMEOUT: Duration = Duration::from_secs(65);
 /// More than "Publish as artifact" may take, its wait included
 /// (`Timeouts::whole` in thock-terminal).
 pub const PUBLISH_TIMEOUT: Duration = Duration::from_secs(280);

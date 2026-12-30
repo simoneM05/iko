@@ -1,5 +1,6 @@
 import { SingleUseButton } from "./SingleUseButton";
 import { useSingleUse } from "../single-use";
+import { AgentRequests } from "./AgentRequests";
 import { ClearedNotice } from "./ClearedNotice";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -650,6 +651,7 @@ export function ConversationFooter({
         <ErrorBanner message={branchError} onDismiss={onDismissBranchError} />
         <div className={centerColumnClass(wideLayout)}>
           <ClearedNotice session={active} />
+          <AgentRequests session={active} />
           <div data-composer-tray data-single-use={singleUse || undefined} className="k-tray">
             {/* The strip opens its panels as wide as the tray. */}
             <div className="relative flex h-9 items-center px-1.5 pb-1 empty:hidden">

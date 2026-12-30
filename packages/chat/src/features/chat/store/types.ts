@@ -292,7 +292,7 @@ export interface ChatStore {
   ) => void;
   /** Give a chat the message another chat's agent wrote (`message-chat.ts`),
    *  without showing it: at once when it is still, else in its queue. */
-  sendFromChat: (target: ActiveSession, text: string, hop: number, overStop: boolean) => Promise<Delivery>;
+  sendFromChat: (target: ActiveSession, text: string, hop: number, overStop: boolean, auto?: boolean) => Promise<Delivery>;
   /** Drop a queued message (default: the active session). */
   removeQueued: (id: string, key?: string) => void;
   /** Put a queued message at a place of the queue: 0 is the next to leave. */

@@ -2,6 +2,7 @@ import { grantCited, hopOf, moveChatGrants, noteTurn } from "../handoff/chat-gra
 import type { Delivery } from "../handoff/message-chat";
 import { migrateSingleUse } from "../single-use";
 import { migrateSideQuestions } from "../side-question-threads";
+import { forgetRefusals } from "@thock/workbench/features/agent-requests";
 import { carryLook } from "@thock/workbench/looking";
 import { ipc, type Message } from "@thock/ipc";
 import { errorText } from "@thock/ipc/errors";
@@ -754,7 +755,10 @@ export function createMessagingActions(
     const key = sessionKey(tab.engine, tab.sessionId, tab.workspacePath);
     launching.add(key);
     noteTurn(key, options?.hop ?? 0, options?.auto);
-    if (options?.hop === undefined && !options?.auto) grantCitedIn(prompt, key, tab);
+    if (options?.hop === undefined && !options?.auto) {
+      grantCitedIn(prompt, key, tab);
+      forgetRefusals(tab.workspacePath);
+    }
     try {
       const asked = compactRequest(prompt, images, tab.workspacePath);
       if (asked) await sendCompaction(tab, "manual", asked.keep, asked.attached);
@@ -857,12 +861,12 @@ export function createMessagingActions(
     });
   }
 
-  /** A message of another agent. It never stops a turn, nor goes past a stop,
+  /** A message of another agent, or of Iko (`auto`). It never stops a turn, nor goes past a stop,
    *  a plan or a limit of the user: it waits in the queue and says why. */
-  async function sendFromChat(target: ActiveSession, text: string, hop: number, overStop: boolean): Promise<Delivery> {
+  async function sendFromChat(target: ActiveSession, text: string, hop: number, overStop: boolean, auto?: boolean): Promise<Delivery> {
     const key = sessionKey(target.engine, target.sessionId, target.workspacePath);
     knowChat(key, target);
-    const id = enqueue(key, { text, images: [], hop });
+    const id = enqueue(key, { text, images: [], hop, auto });
     const chat = get().bySession[key];
     if (chat.streaming || get().streamingByKey[key] || launching.has(key)) return { state: "queued", why: "working" };
     if (get().pendingPlanReviewsByKey[key]?.length) return { state: "queued", why: "plan" };

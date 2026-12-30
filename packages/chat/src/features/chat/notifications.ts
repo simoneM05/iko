@@ -1,3 +1,5 @@
+import type { AgentRequest } from "@thock/workbench/features/agent-requests";
+import { wordsOf } from "./agent-request-words";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { invoke } from "@tauri-apps/api/core";
 import {
@@ -431,6 +433,8 @@ interface SessionNotice {
   event: string;
   body: string;
   tag: string;
+  /** No longer true; by default, once the chat waits for nothing. */
+  over?: () => boolean;
 }
 
 /**
@@ -451,18 +455,29 @@ async function postSessionNotice(
     // At night nothing rings: the chat keeps its mark in the sidebar.
     if (inQuietHours(readUiPrefs().notifyQuietHours, new Date())) return false;
     if (prefs.unfocusedOnly && !(await isSessionUnfocused(key))) return false;
-    const { event, body, tag } = compose();
+    const { event, body, tag, over } = compose();
     return await sendOSNotification({
       title: `${event} · ${getSessionDisplayTitle(key)}`,
       body,
       sessionKey: key,
       tag,
-      over: gate === "onQuestion" ? () => !waitsForUser(key) : () => useChatStore.getState().bySession[key]?.streaming === true,
+      over: over ?? (gate === "onQuestion" ? () => !waitsForUser(key) : () => useChatStore.getState().bySession[key]?.streaming === true),
     });
   } catch (error) {
     console.warn("[notifications] failed to raise a session notice:", error);
     return false;
   }
+}
+
+/** An agent asks through one of Iko's tools: its card is not one of the chat's
+ *  own, so `over` says when it is gone. */
+export async function notifyAgentRequest(key: string, request: AgentRequest, over: () => boolean): Promise<void> {
+  await postSessionNotice(key, "onQuestion", () => ({
+    event: i18n.t("chat.notifyPermissionTitle"),
+    body: formatNotificationBody(wordsOf(request, (name, values) => i18n.t(name, values)).ask, 160),
+    tag: `agent-request-${key}`,
+    over,
+  }));
 }
 
 /** The latest question / grant / plan notice per session, resolving to

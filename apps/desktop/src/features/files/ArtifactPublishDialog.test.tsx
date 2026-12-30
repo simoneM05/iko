@@ -159,6 +159,7 @@ describe("publish as artifact", () => {
       [{ code: "invalidFile", detail: "encoding" }, "files.artifact.invalid.encoding"],
       [{ code: "declined", detail: "because" }, "because"],
       ["path is outside", "path is outside"],
+      [{ code: "fileTooLargeToRead", detail: { bytes: 9, limit: 4, embedded: [{ mime: "image/png", line: 3, bytes: 5 }] } }, "files.artifact.embedded"],
     ];
     for (const [error, expected] of cases) {
       inspect.mockRejectedValue(error);
