@@ -81,7 +81,7 @@ const MAX_REFUSED_CHARS = 20_000;
 
 const ALTERNATE = new Set([47, 1047, 1049]);
 const PASTE = 2004;
-const LOCAL_URL = /https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\])(?::\d{1,5})?(?:\/[^\s"'<>)\]]*)?/;
+const LOCAL_URL = /https?:\/\/(?:(?:[a-z\d_-]+\.)*localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\])(?::\d{1,5})?(?:\/[^\s"'<>)\]]*)?/;
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 

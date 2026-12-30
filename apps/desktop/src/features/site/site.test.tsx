@@ -82,6 +82,27 @@ describe("pages of the web", () => {
     ]) expect(webPage(text), text).toBeNull();
   });
 
+  it("takes a site of this computer with a name of its own, and no name of Iko's", () => {
+    for (const text of ["http://shop.localhost", "shop.localhost", " http://shop.localhost/ "]) {
+      expect(webPage(text), text).toBe("http://shop.localhost/");
+    }
+    expect(webPage("api.shop.localhost:8080/a?b=c")).toBe("http://api.shop.localhost:8080/a?b=c");
+    expect(webPage("https://shop.localhost/")).toBe("https://shop.localhost/");
+    for (const text of ["http://tauri.localhost", "http://ipc.localhost/x", "http://asset.localhost/etc/passwd", "http://thock-preview.localhost", "http://user:pass@shop.localhost", "http://shop.localhost.example.com"]) {
+      expect(webPage(text), text).toBeNull();
+    }
+  });
+
+  it("a link to such a site opens here where the panel can, else in the system browser", () => {
+    host.external = [];
+    useSites.setState({ byProject: {}, project: null, requests: 0, shown: null });
+    host.linux = true;
+    expect(useSites.getState().open("http://shop.localhost/", "/ws")).toBe(true);
+    host.linux = false;
+    expect(openLink("http://shop.localhost/")).toBe(false);
+    expect(host.external).toEqual(["http://shop.localhost/"]);
+  });
+
   it("knows what Claude published", () => {
     for (const url of ["https://claude.ai/artifact/abc?x=1", "https://claude.ai/code/artifact/45c1-08", "https://claude.ai/public/artifacts/abc"]) {
       expect(isClaudeArtifact(url), url).toBe(true);

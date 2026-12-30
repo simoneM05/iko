@@ -148,6 +148,22 @@ describe("a terminal as blocks", () => {
     expect(last()).toMatchObject({ status: "stopped", url: null });
   });
 
+  it("finds the address of a site with a name of its own", async () => {
+    await open();
+    say(PROMPT());
+    const leave = session.attach();
+    await begin("pnpm dev");
+    say("\x1b]133;D;0\x07\x1b]133;D;0;iko=guess\x07", "Local: http://api.shop.localhost:5173/\r\n");
+    expect(terminalBusy(id)).toBe(true);
+    await vi.waitFor(() => expect(last().url).toBe("http://api.shop.localhost:5173/"));
+    leave();
+    session.stop();
+    session.stop();
+    await vi.waitFor(() => expect(typed()).toMatch(/\x03\x1c$/));
+    say(END(130), PROMPT());
+    expect(last()).toMatchObject({ status: "stopped", url: null });
+  });
+
   it("hidden, everything is still read and nothing is asked of the shell", async () => {
     await open();
     say(PROMPT());
