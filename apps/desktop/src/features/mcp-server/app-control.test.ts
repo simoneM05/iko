@@ -496,16 +496,17 @@ describe.each(["read_page", "page_image"])("%s", (tool) => {
     expect(hasUnseen(useSites.getState(), "/other")).toBe(true);
   });
 
-  it("has nothing to give without a page, and leaves the sites of this computer to the agent", () => {
+  it("has nothing to give without a page, nor where a site of this computer is in a frame", () => {
     expect(() => ask(tool)).toThrow("No page is open");
+    platform.linux = false;
     useSites.getState().open("http://localhost:5173/", "/w");
-    expect(() => ask(tool)).toThrow("read it with your own tools, or open http://app.localhost:5173/ (any name");
+    expect(() => ask(tool)).toThrow("read it with your own tools.");
     expect(useReaders.getState().byProject).toEqual({});
   });
 
-  it("reads a site of this computer that has a name of its own", () => {
-    useSites.getState().open("http://shop.localhost:5173/cart", "/w");
-    expect(() => ask(tool)).toThrow("has to allow http://shop.localhost:5173 first");
+  it.each(["http://localhost:5173", "http://127.0.0.1:5173", "http://shop.localhost:5173"])("reads a site of this computer: %s", (origin) => {
+    useSites.getState().open(`${origin}/cart`, "/w");
+    expect(() => ask(tool)).toThrow(`has to allow ${origin} first`);
   });
 });
 

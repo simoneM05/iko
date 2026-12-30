@@ -454,7 +454,7 @@ function WebStage({ url, front, visible, phone, onReload, onView, onState, onNew
   const { t } = useTranslation();
   const [status, setStatus] = useState<WebPageStatus>("loading");
   return (
-    <Stage phone={phone} state={status} silence={t("site.noPage", { site: new URL(url).host })} onReload={onReload}>
+    <Stage phone={phone} state={status} silence={t(url.startsWith("http:") ? "site.noAnswer" : "site.noPage", { site: new URL(url).host })} onReload={onReload}>
       <WebPage url={url} front={front} visible={visible} onView={onView} onState={onState} onStatus={setStatus} onNewTab={onNewTab} />
     </Stage>
   );

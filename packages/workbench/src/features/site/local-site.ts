@@ -1,6 +1,6 @@
-/** Addresses of sites served by this computer. Only these open in a frame of
- *  Iko's page: its CSP lets no other address in (tauri.conf.json). A page of the
- *  web has a view of its own (web-page.ts). */
+/** Addresses of sites served by this computer. On macOS and Windows they open in
+ *  a frame of Iko's page, and only these: its CSP lets no other address in
+ *  (tauri.conf.json). On Linux they have a view of their own (web-page.ts). */
 
 const HOSTS = String.raw`(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\])`;
 const IN_TEXT = new RegExp(String.raw`http:\/\/${HOSTS}:\d{1,5}(?:\/[^\s"'<>)\]\`*]*)?`, "g");

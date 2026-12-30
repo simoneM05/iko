@@ -116,15 +116,17 @@ enum Target {
     Refused,
 }
 
-/// https, or a site of this computer with a name of its own
-/// (`http://shop.localhost`, web-page.ts), which may sign in through another.
+/// https, or a site of this computer (`http://localhost:5173`,
+/// `http://shop.localhost`), which may sign in through another.
 fn is_page(url: &str) -> bool {
     const TAURIS: [&str; 4] = ["tauri.localhost", "ipc.localhost", "asset.localhost", "thock-preview.localhost"];
     tauri::Url::parse(url).is_ok_and(|parsed| match parsed.scheme() {
         "https" => true,
         "http" => {
             parsed.username().is_empty()
-                && parsed.host_str().is_some_and(|host| host.ends_with(".localhost") && !TAURIS.contains(&host))
+                && parsed.host_str().is_some_and(|host| {
+                    matches!(host, "localhost" | "127.0.0.1") || (host.ends_with(".localhost") && !TAURIS.contains(&host))
+                })
         }
         _ => false,
     })
@@ -860,13 +862,13 @@ mod tests {
     }
 
     #[test]
-    fn a_named_site_of_this_computer_is_a_page_and_so_is_its_sign_in() {
-        for url in ["http://shop.localhost/", "http://id.shop.localhost:8080/authorize?a=b"] {
+    fn a_site_of_this_computer_is_a_page_and_so_is_its_sign_in() {
+        for url in ["http://localhost:5173/", "http://127.0.0.1:8080/a", "http://shop.localhost/", "http://id.shop.localhost:8080/authorize?a=b"] {
             assert_eq!(page_address(url).unwrap(), url);
             assert_eq!(target(url), Target::Here, "{url}");
         }
         assert_eq!(target("blob:http://shop.localhost/1"), Target::Here);
-        for url in ["http://tauri.localhost/", "http://ipc.localhost/x", "http://asset.localhost/etc/passwd", "http://user@shop.localhost/", "http://shop.localhost.example.com/", "http://localhost:5173/"] {
+        for url in ["http://tauri.localhost/", "http://ipc.localhost/x", "http://asset.localhost/etc/passwd", "http://user@shop.localhost/", "http://shop.localhost.example.com/", "http://localhost.example.com/", "http://user@localhost:5173/", "http://192.168.1.1/"] {
             assert!(page_address(url).is_err(), "{url}");
             assert_ne!(target(url), Target::Here, "{url}");
         }
@@ -877,7 +879,7 @@ mod tests {
         for url in ["https://claude.ai/login", "about:blank", "about:srcdoc", "blob:https://claude.ai/1", "data:text/html,x", ""] {
             assert_eq!(target(url), Target::Here, "{url}");
         }
-        for url in ["http://localhost:1420/", "http://example.com/", "mailto:someone@example.com"] {
+        for url in ["http://example.com/", "mailto:someone@example.com"] {
             assert_eq!(target(url), Target::SystemBrowser, "{url}");
         }
         for url in [
