@@ -9,6 +9,8 @@ export interface Words {
   /** The whole path or address, for who points at the question. */
   whole?: string;
   yes: string;
+  /** A yes for good, where there is one. */
+  always?: string;
   no: string;
 }
 
@@ -20,7 +22,7 @@ export function wordsOf({ project, wanted }: AgentRequest, t: (key: string, valu
       return { ask: t(`chat.agentAsk.${wanted.off}Off`), note: t("chat.agentAsk.offNote"), yes: t("chat.agentAsk.turnOn"), no: later };
     case "site": {
       const how = wanted.uses ? "use" : "read";
-      return { ask: t(`site.${how}Ask`, { site: wanted.site }), note: t(`site.${how}Note`), ...allow };
+      return { ask: t(`site.${how}Ask`, { site: wanted.site }), note: t(`site.${how}Note`), yes: t("site.once"), always: t("site.always"), no: allow.no };
     }
     case "file": {
       const how = wanted.publish ? "publish" : "open";

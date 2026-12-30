@@ -52,7 +52,7 @@ beforeEach(() => {
   session.sessions = [];
   session.streamingByKey = { "claude:s1": true };
   useSites.setState({ byProject: {}, project: null, requests: 0, shown: null });
-  useReaders.setState({ byProject: {}, uses: {}, acting: {}, stopped: {} });
+  useReaders.setState({ byProject: {}, uses: {}, always: {}, acting: {}, stopped: {} });
   usePanelsStore.setState({ open: [] });
   openFile.mockReset();
   openArtifact.mockReset();
@@ -220,7 +220,7 @@ it("reloads the page on screen", () => {
 });
 
 const questions = () => useAgentRequests.getState().open;
-const answer = (allowed: boolean) => answerRequest(questions()[0].id, allowed);
+const answer = (allowed: boolean | "always") => answerRequest(questions()[0].id, allowed);
 
 describe("something of a project that is not on screen", () => {
   it.each([
@@ -285,6 +285,39 @@ describe("a call that needs the user", () => {
     await expect(second).resolves.toEqual({ view: 41, origin: site });
     expect(questions()).toEqual([]);
     expect(wake).not.toHaveBeenCalled();
+  });
+
+  it("allowed for good, it is asked in no project any more", async () => {
+    const saved = vi.spyOn(ipc, "setAppSite").mockRejectedValueOnce(new Error("disk full")).mockResolvedValue();
+    const first = call("read_page");
+    useSites.getState().open(`${site}/a`, "/other");
+    const other = answerAgent({ tool: "read_page", workspace: "/other" });
+    other.catch(() => {});
+    expect(questions()).toHaveLength(2);
+    await expect(answer("always")).rejects.toThrow("disk full");
+    expect(questions()).toHaveLength(2);
+    await answer("always");
+    expect(saved).toHaveBeenLastCalledWith(site, "read");
+    await expect(first).resolves.toEqual({ view: 41, origin: site });
+    expect(questions()).toEqual([]);
+    // Reading for good is not using.
+    expect(useReaders.getState().askUse("/other", site)).toBe("asked");
+    await useReaders.getState().keep("/other", site, "use");
+    expect(useReaders.getState().askUse("/w", site)).toBe("allowed");
+    saved.mockRestore();
+  });
+
+  it("knows from the start what was allowed for good, and a no of a project comes first", async () => {
+    const readers = () => useReaders.getState();
+    readers().answer("/other", site, false);
+    const first = call("read_page");
+    readers().known({ [site]: "use" });
+    await expect(first).resolves.toEqual({ view: 41, origin: site });
+    expect([readers().askUse("/w", site), readers().ask("/other", site), readers().askUse("/other", site)]).toEqual(["allowed", "denied", "denied"]);
+    readers().forgetUses();
+    expect([readers().always, readers().askUse("/w", site)]).toEqual([{ [site]: "read" }, "asked"]);
+    readers().forget();
+    expect(readers().ask("/w", site)).toBe("asked");
   });
 
   it("ends with a no, and is not asked again", async () => {

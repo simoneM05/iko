@@ -8,7 +8,7 @@
 //! without an answer.
 
 use crate::files::FileUse;
-use crate::settings::AppSettings;
+use crate::settings::{AppSettings, SiteAccess};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -72,7 +72,10 @@ fn may(allows: fn(&AppSettings) -> bool) -> bool {
 /// hand the agents the window of this computer.
 #[tauri::command(async)]
 pub fn app_control_set(app: tauri::AppHandle, on: bool) -> Result<(), String> {
-    save(|settings| settings.app_control = Some(on))?;
+    save(|settings| {
+        settings.app_control = Some(on);
+        forget_sites(settings);
+    })?;
     start(&app);
     let _ = app.emit("settings://changed", ());
     Ok(())
@@ -82,7 +85,10 @@ pub fn app_control_set(app: tauri::AppHandle, on: bool) -> Result<(), String> {
 /// time. Desktop only, like `app_control_set`.
 #[tauri::command(async)]
 pub fn app_read_pages_set(app: tauri::AppHandle, on: bool) -> Result<(), String> {
-    save(|settings| settings.app_read_pages = Some(on))?;
+    save(|settings| {
+        settings.app_read_pages = Some(on);
+        forget_sites(settings);
+    })?;
     let _ = app.emit("settings://changed", ());
     Ok(())
 }
@@ -90,8 +96,48 @@ pub fn app_read_pages_set(app: tauri::AppHandle, on: bool) -> Result<(), String>
 /// Whether they may use them too. Desktop only, like `app_control_set`.
 #[tauri::command(async)]
 pub fn app_use_pages_set(app: tauri::AppHandle, on: bool) -> Result<(), String> {
-    save(|settings| settings.app_use_pages = Some(on))?;
+    save(|settings| {
+        settings.app_use_pages = Some(on);
+        forget_sites(settings);
+    })?;
     let _ = app.emit("settings://changed", ());
+    Ok(())
+}
+
+/// A switch turned off takes back what was allowed for good, as it does with
+/// what was allowed until Iko closes.
+fn forget_sites(settings: &mut AppSettings) {
+    if settings.app_control == Some(false) || settings.app_read_pages == Some(false) {
+        settings.app_sites.clear();
+    } else if settings.app_use_pages == Some(false) {
+        settings.app_sites.values_mut().for_each(|access| *access = SiteAccess::Read);
+    }
+}
+
+/// The user's "always" for one site, in every project; `None` takes it back.
+/// Desktop only, like `app_control_set`.
+#[tauri::command(async)]
+pub fn app_site_set(origin: String, access: Option<SiteAccess>) -> Result<(), String> {
+    let mut written = Ok(());
+    save(|settings| written = keep_site(settings, origin, access))?;
+    written
+}
+
+fn keep_site(settings: &mut AppSettings, origin: String, access: Option<SiteAccess>) -> Result<(), String> {
+    let Some(access) = access else {
+        settings.app_sites.remove(&origin);
+        return Ok(());
+    };
+    // The site alone, as the window names it: neither a path nor a sign-in.
+    let is_origin = tauri::Url::parse(&origin).is_ok_and(|url| matches!(url.scheme(), "https" | "http") && url.origin().ascii_serialization() == origin);
+    if !is_origin {
+        return Err(format!("{origin} is not a site"));
+    }
+    // Turned off in Settings while the question was on screen.
+    if !(if access == SiteAccess::Use { uses_pages(settings) } else { reads_pages(settings) }) {
+        return Err("reading or using pages is turned off in Settings".into());
+    }
+    settings.app_sites.insert(origin, access);
     Ok(())
 }
 
@@ -503,6 +549,32 @@ mod tests {
             (all.app_control, all.app_read_pages, all.app_use_pages) = (Some(true), read, using);
             assert_eq!(off_to_use(&all), Some(off));
         }
+    }
+
+    #[test]
+    fn a_site_is_allowed_for_good_until_it_is_taken_back_or_a_switch_is_turned_off() {
+        let site = || "https://example.com".to_string();
+        let local = || "http://shop.localhost:5173".to_string();
+        let mut all = AppSettings::default();
+        assert!(keep_site(&mut all, site(), Some(SiteAccess::Read)).is_err(), "no tools, no site");
+        all.app_control = Some(true);
+        for bad in ["https://example.com/", "https://example.com/a", "https://me@example.com", "file:///etc/passwd", "null", "data:text/html,x", "example.com", ""] {
+            assert!(keep_site(&mut all, bad.into(), Some(SiteAccess::Use)).is_err(), "{bad}");
+        }
+        keep_site(&mut all, site(), Some(SiteAccess::Use)).unwrap();
+        keep_site(&mut all, local(), Some(SiteAccess::Read)).unwrap();
+        forget_sites(&mut all);
+        assert_eq!(all.app_sites.len(), 2, "every switch is on");
+
+        all.app_use_pages = Some(false);
+        forget_sites(&mut all);
+        assert_eq!(all.app_sites.get(&site()), Some(&SiteAccess::Read));
+        assert!(keep_site(&mut all, site(), Some(SiteAccess::Use)).is_err());
+        keep_site(&mut all, site(), None).unwrap();
+        assert_eq!(all.app_sites.keys().collect::<Vec<_>>(), [&local()]);
+        all.app_read_pages = Some(false);
+        forget_sites(&mut all);
+        assert!(all.app_sites.is_empty());
     }
 
     #[test]

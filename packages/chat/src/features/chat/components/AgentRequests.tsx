@@ -43,7 +43,7 @@ export function AgentRequests({ session }: { session: ActiveSession | null }) {
   );
 }
 
-function Question({ id, ask, note, whole, yes, no, others }: Words & { id: string; others: number }) {
+function Question({ id, ask, note, whole, yes, always, no, others }: Words & { id: string; others: number }) {
   const { t } = useTranslation();
   const since = useRef(0);
   const [busy, setBusy] = useState(false);
@@ -51,12 +51,12 @@ function Question({ id, ask, note, whole, yes, no, others }: Words & { id: strin
   useEffect(() => {
     since.current = Date.now();
   }, []);
-  const answer = async (allowed: boolean) => {
+  const answer = async (said: boolean | "always") => {
     if (busy || Date.now() - since.current < TOO_SOON_MS) return;
     setBusy(true);
     setError(null);
     try {
-      await answerRequest(id, allowed);
+      await answerRequest(id, said);
       focusWorkbenchComposer();
     } catch (cause) {
       setError(errorText(cause));
@@ -74,10 +74,11 @@ function Question({ id, ask, note, whole, yes, no, others }: Words & { id: strin
         {error && <p role="alert" className="text-text-error-primary">{error}</p>}
       </div>
       {/* Together, or a narrow window puts one answer on another line. */}
-      <div className="ml-auto flex items-center gap-2">
+      <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
         {others > 0 && <span className="k-tnum text-small text-muted-foreground">{t("chat.agentAsk.more", { count: others })}</span>}
         <Button size="sm" variant="ghost" onClick={() => void answer(false)}>{no}</Button>
-        <Button size="sm" onClick={() => void answer(true)}>{yes}</Button>
+        <Button size="sm" variant={always ? "ghost" : undefined} onClick={() => void answer(true)}>{yes}</Button>
+        {always && <Button size="sm" onClick={() => void answer("always")}>{always}</Button>}
       </div>
     </div>
   );

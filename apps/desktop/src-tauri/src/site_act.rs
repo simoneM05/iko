@@ -6,7 +6,8 @@
 //! is checked again at every step. The clicks and the keys are GTK events given
 //! to that one view: they never go through the desktop, so they reach neither
 //! Iko's own page nor another program, and the pointer and the keyboard of the
-//! user stay theirs. `site_act.js` finds the elements and refuses the fields
+//! user stay theirs. The agent has a pointer of its own, for the user to see
+//! (site_pointer.rs). `site_act.js` finds the elements and refuses the fields
 //! that hold a secret; no script comes from the agent.
 //!
 //! The user can stop it at any moment ([`site_act_stop`]).
@@ -30,6 +31,8 @@ pub fn stops() -> u64 {
 #[tauri::command]
 pub fn site_act_stop() {
     STOPS.fetch_add(1, Ordering::SeqCst);
+    #[cfg(target_os = "linux")]
+    crate::site_pointer::hide();
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -272,6 +275,7 @@ mod platform {
 #[cfg(target_os = "linux")]
 mod platform {
     use super::{between, stops, told, Action, Key, Look, Meaning, Stroke};
+    use crate::site_pointer;
     use crate::site_read::{origin, Allowed};
     use gtk::glib::translate::{ToGlibPtr, ToGlibPtrMut};
     use gtk::{gdk, glib, prelude::*};
@@ -494,10 +498,16 @@ mod platform {
                     }
                     "Pressed.".into()
                 }
-                Action::Scroll { target, to } => match self.ask::<Option<u32>>("scroll", json!({ "ref": target, "to": to })).await? {
-                    Some(at) => format!("Scrolled: {at}% of the way."),
-                    None => "It is in view.".into(),
-                },
+                Action::Scroll { target, to } => {
+                    let at = self.ask::<Option<u32>>("scroll", json!({ "ref": target, "to": to })).await?;
+                    self.go_on()?;
+                    match &target {
+                        // Without bringing it back: it may have been scrolled away.
+                        Some(target) => self.point(target, false).await,
+                        None => site_pointer::stay(&self.web),
+                    }
+                    at.map_or("It is in view.".into(), |at| format!("Scrolled: {at}% of the way."))
+                }
                 Action::Wait { target, text, gone, seconds } => {
                     let until = Instant::now() + Duration::from_secs_f64(seconds);
                     if target.is_none() && text.is_none() {
@@ -546,6 +556,9 @@ mod platform {
         async fn click(&self, target: &str, double: bool) -> Result<(), String> {
             self.focus()?;
             let mut spot: Spot = self.ask("aim", json!({ "ref": target, "first": true })).await?;
+            // Stopped while the page was answering, the pointer stays hidden.
+            self.go_on()?;
+            pause(site_pointer::glide(&self.web, self.place(&spot)).as_millis() as u64).await;
             // Something that moves is not clicked where it was.
             for _ in 0..10 {
                 pause(60).await;
@@ -557,14 +570,34 @@ mod platform {
                 }
             }
             self.go_on()?;
-            let size = f64::from(self.web.allocated_width()) / spot.across.max(1.0);
-            let (x, y) = (spot.x * size, spot.y * size);
+            let (x, y) = self.place(&spot);
+            site_pointer::click(&self.web, (x, y));
             // Else the view takes the focus of the window from the user.
             let could = self.web.can_focus();
             self.web.set_can_focus(false);
             let sent = self.pointer(x, y, double);
             self.web.set_can_focus(could);
             sent
+        }
+
+        /// In the units of the view.
+        fn place(&self, spot: &Spot) -> (f64, f64) {
+            let size = f64::from(self.web.allocated_width()) / spot.across.max(1.0);
+            (spot.x * size, spot.y * size)
+        }
+
+        /// Shows the user what is about to be used. Nothing depends on it: what
+        /// is wrong with `target` is said by the step that uses it.
+        async fn point(&self, target: &str, bring: bool) {
+            let spot = self.ask::<Option<Spot>>("point", json!({ "ref": target, "bring": bring })).await;
+            if self.go_on().is_err() {
+                return;
+            }
+            match spot {
+                Ok(Some(spot)) => pause(site_pointer::glide(&self.web, self.place(&spot)).as_millis() as u64).await,
+                Ok(None) => site_pointer::stay(&self.web),
+                Err(_) => {}
+            }
         }
 
         /// What the page does from now on is done by the agent.
@@ -635,6 +668,7 @@ mod platform {
 
         async fn write(&self, target: &str, text: &str, add: bool) -> Result<String, String> {
             self.focus()?;
+            self.point(target, true).await;
             let field: Field = self.ask("field", json!({ "ref": target, "text": text, "add": add })).await?;
             if field.done {
                 return Ok(format!("Set {target}."));
@@ -666,6 +700,9 @@ mod platform {
 
         async fn press(&self, target: Option<&str>, stroke: Stroke, text: Option<&str>) -> Result<(), String> {
             self.focus()?;
+            if let Some(target) = target {
+                self.point(target, true).await;
+            }
             let meaning = stroke.meaning();
             self.ask::<bool>("ready", json!({ "ref": target, "quiet": meaning == Meaning::Quiet || meaning == Meaning::Reload })).await?;
             self.touch();

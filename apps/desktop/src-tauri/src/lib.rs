@@ -50,6 +50,8 @@ pub mod tasks;
 pub mod terminal;
 mod save_text;
 mod site_act;
+#[cfg(target_os = "linux")]
+mod site_pointer;
 mod site_read;
 mod site_view;
 mod tray;
@@ -507,6 +509,7 @@ pub fn run() {
             app_link::app_control_set,
             app_link::app_read_pages_set,
             app_link::app_use_pages_set,
+            app_link::app_site_set,
             app_link::app_file_allow,
             site_act::site_act_stop,
             companion_overlay::companion_set_shown,
