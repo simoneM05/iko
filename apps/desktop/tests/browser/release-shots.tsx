@@ -11,6 +11,7 @@
 // while it works, ?grow writes a long answer in it, line by line (the view must
 // stay on the last one), ?commands with every command in sight,
 // ?asks the card an agent asks the user with (?asks=file, ?asks=show other questions),
+// ?permit the card where Codex asks to run a command,
 // ?route=/settings?page=mcp the MCP page with invented servers,
 // ?click=A|B presses the buttons whose name starts with A, then B.
 const q = new URLSearchParams(location.search);
@@ -344,6 +345,13 @@ setTimeout(() => {
     } as const)[q.get("asks") as "file"] ?? ({ kind: "switch", off: "read" } as const);
     raise(here, wanted, { yes: () => {} });
     raise(here, { kind: "site", site: "https://shop.example", uses: true }, { yes: () => {} });
+  }
+  if (q.has("permit")) {
+    const codex = { engine: "codex", sessionId: "s2", workspacePath: active.workspacePath };
+    const codexKey = sessionKey(codex.engine, codex.sessionId, codex.workspacePath);
+    const permission = { toolName: "shell", input: { command: "pnpm db:migrate --name guest_orders", cwd: "/home/ada/storefront", reason: "The new column has to exist before the tests can run." } };
+    const asked = { ...message(3, "assistant", "shell"), role: "question", question: { runId: "run-2", requestId: "4", questions: [], status: "pending", permission } };
+    useChatStore.setState((s) => ({ active: codex, activeEngine: "codex", openTabs: [codex], bySession: { ...s.bySession, [codexKey]: { ...EMPTY_SESSION, streaming: true, turnStartedAt: now - 42_000, messages: [...messages.slice(0, 1), message(2, "assistant", "The code is ready. The database needs a new column before I can run the tests."), asked] } } }) as never);
   }
   if (q.has("codex")) {
     if (!q.get("route")) {
