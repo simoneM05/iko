@@ -13,6 +13,7 @@
 // ?asks the card an agent asks the user with (?asks=file, ?asks=show, ?asks=site other questions),
 // ?permit the card where Codex asks to run a command,
 // ?route=/settings?page=mcp the MCP page with invented servers,
+// ?crowd a full sidebar: six projects, a worktree and some 120 conversations,
 // ?click=A|B presses the buttons whose name starts with A, then B.
 const q = new URLSearchParams(location.search);
 localStorage.clear();
@@ -179,6 +180,19 @@ const sessions = [
   session("claude", "s6", "mobile-app", "Crash when the camera is denied", 50),
   session("claude", "s7", "infrastructure", "Nightly backups to a second region", 30),
 ];
+// ?crowd what a sidebar looks like after months of work.
+if (q.has("crowd")) {
+  workspaces.push(workspace("w5", "docs-site", { icon: "book" }), workspace("w6", "scripts"));
+  const subjects = ["the order emails", "product search", "the cart total", "refunds", "the login page", "image sizes", "the sitemap", "stock levels", "the invoice layout", "webhooks", "the returns form", "address checks", "the footer", "rate limits", "currency rounding", "the empty states", "the coupon field", "slow queries", "the admin table", "push notifications"];
+  const verbs = ["Fix", "Speed up", "Review", "Write tests for", "Find out why it fails:", "Move", "Rename", "Clean up"];
+  workspaces.forEach((w, p) => {
+    const many = [34, 26, 21, 18, 15, 6][p] ?? 0;
+    for (let i = 0; i < many; i++) {
+      const hours = 6 + p * 3 + i * i * 1.7;
+      sessions.push(session(i % 3 ? "claude" : "codex", `${w.id}-${i}`, w.name, `${verbs[(i + p) % verbs.length]} ${subjects[(i * 7 + p) % subjects.length]}`, hours, { pinned: p === 0 && i === 9 }));
+    }
+  });
+}
 // ?new: a conversation that has not started yet (every engine can be picked).
 const active = { engine: "claude", sessionId: q.has("new") ? null : "s1", workspacePath: "/home/ada/storefront" };
 const message = (seq: number, role: string, text: string) => ({ seq, role, text, kind: "text", ts: new Date(now - (10 - seq) * 60_000).toISOString() });
@@ -285,7 +299,7 @@ setTimeout(() => {
     openTabs: [active, { engine: "codex", sessionId: "s2", workspacePath: "/home/ada/storefront" }],
     workspaces,
     sessions,
-    unseen: { "claude/s3": true },
+    unseen: { "claude/s3": true, ...(q.has("crowd") && { "claude/w3-1": true }) },
     streamingByKey: { ...(live && { [sessionKey(active.engine, active.sessionId, active.workspacePath)]: true }), [sessionKey("codex", "s2", "/home/ada/storefront")]: true },
     bySession: {
       [sessionKey(active.engine, active.sessionId, active.workspacePath)]: {
