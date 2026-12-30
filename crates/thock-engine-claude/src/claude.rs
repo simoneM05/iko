@@ -13,10 +13,9 @@ const ARTIFACT_RULE: &str = "When the user asks for an artifact, or for a standa
     diagram or visual explanation to look at, write one self-contained HTML file (inline CSS and \
     JavaScript, nothing from the network) in the artifacts/ folder of the project, unless the user \
     names another place, and edit that same file to change it. This app shows it in the chat by \
-    itself: do not open it in a browser. When it is finished, or a change to it is, publish it once with \
-    the publish_artifact tool, without asking, and give the user the link: only they see it until they share it. \
-    Do not publish when the user said not to. Without that tool, say that the page is on this computer only \
-    and that publishing is turned on in Settings, General, Agents at work.";
+    itself: do not open it in a browser. Iko offers publishing on the finished page and updates it \
+    after the user enables this for that page. Only call publish_artifact when explicitly asked. \
+    Never claim a page is online without a confirmed link.";
 
 pub struct ClaudeEngine {
     /// Per-block partial JSON for tool_use inputs. Streamed as

@@ -1566,6 +1566,14 @@ export interface ArtifactFileInfo {
   existingUrl: string | null;
 }
 
+export interface ArtifactSync {
+  id: string;
+  session: string;
+  version: number;
+  destination: string | null;
+  confirm: boolean;
+}
+
 export interface ArtifactPublished {
   url: string;
   title: string | null;
@@ -1586,6 +1594,8 @@ export interface CodexAccount {
 
 /** An HTML page made in a conversation (crates/thock-files/src/artifacts.rs). */
 export interface Artifact {
+  id?: string;
+  sync?: { url: string; version: number } | null;
   path: string;
   name: string;
   title: string;
@@ -2398,8 +2408,9 @@ export const ipc = {
   // Publish as artifact (desktop only).
   artifactInspect: (path: string) =>
     withGrantRetry(() => invoke<ArtifactFileInfo>("artifact_inspect", { path })),
-  artifactPublish: (jobId: string, path: string, asNew: boolean) =>
-    invoke<ArtifactPublished>("artifact_publish", { jobId, path, asNew }),
+  artifactPublish: (jobId: string, path: string, asNew: boolean, sync?: ArtifactSync) =>
+    invoke<ArtifactPublished>("artifact_publish", { jobId, path, asNew, sync }),
+  artifactStopSync: (path: string, id: string) => invoke<void>("artifact_stop_sync", { path, id }),
   artifactCancel: (jobId: string) => invoke<void>("artifact_cancel", { jobId }),
   // Sign-in to Codex with the ChatGPT subscription (desktop only).
   codexAccount: () => invoke<CodexAccount>("codex_account"),

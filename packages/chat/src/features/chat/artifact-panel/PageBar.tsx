@@ -10,6 +10,7 @@ import { Icon, IconButton, kx } from "@thock/ui/kit/primitives";
 import { versionName } from "./PageBlock";
 import type { PageVersion, Pages } from "./page-places";
 import { PageThumb } from "./PageThumb";
+import { offerSync, stopSync, syncSpec } from "./sync";
 import { useArtifacts } from "./store";
 import { usePages } from "./use-pages";
 
@@ -138,14 +139,21 @@ export function versionEntries(t: TFunction, page: Artifact, list: readonly Page
   }));
 }
 
-/** What else can be done with a page. Publishing is not here: the agent that
- *  makes the page does it (`publish_artifact`). */
 export function pageEntries(t: TFunction, page: Artifact): ContextMenuItems {
   const url = page.publishedUrl;
+  const active = page.sync && page.sync.url === url;
+  const actions: ContextMenuEntry[] = [];
+  if (syncSpec(page, true) && (!active || page.current !== page.sync?.version)) {
+    actions.push({ id: "publish-sync", label: t(url ? "files.artifact.syncUpdate" : "files.artifact.syncStart"),
+      icon: <Icon name="toolWeb" />, onSelect: () => offerSync(page) });
+  }
+  if (page.sync) actions.push({ id: "stop-sync", label: t("files.artifact.syncStop"),
+    icon: <Icon name="close" />, onSelect: () => void stopSync(page) });
   return [
     ...(url
       ? [{ id: "published", label: t("views.artifacts.openPublished"), icon: <Icon name="toolWeb" />, onSelect: (held) => void openLink(url, held) } satisfies ContextMenuEntry]
       : []),
+    ...actions,
     {
       id: "browser",
       label: t("files.openInBrowser"),

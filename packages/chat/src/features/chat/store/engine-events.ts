@@ -81,6 +81,7 @@ import { applyRateLimitsEvent, recordTurnCost } from "../usage-limits";
 import { liveTurnFromUsage } from "../cost-counter";
 /** A send in flight: which engine/session/workspace its events belong to. */
 interface RunLifecycle {
+  incompleteReplay?: boolean;
   engine: string;
   sessionId: string | null;
   workspacePath: string;
@@ -97,13 +98,45 @@ const knownRunIds = new Set<string>();
 const KNOWN_RUN_ID_LIMIT = 512;
 /** Events that outran an ambiguous set of same-engine pending sends. The
  * SendResult later identifies the owner and replays that run in order. */
-const bufferedEarlyEvents = new Map<string, ChatEngineEvent[]>();
+interface EarlyBuffer {
+  events: ChatEngineEvent[];
+  incomplete: boolean;
+}
+const bufferedEarlyEvents = new Map<string, EarlyBuffer>();
 const BUFFERED_EARLY_RUN_LIMIT = 64;
 const BUFFERED_EARLY_EVENT_LIMIT = 256;
 
+// Like applyStreamParts, keep the first appearance of each live channel
+// and append to it until a control event or message breaks the segment.
+function appendEarlyText(events: ChatEngineEvent[], event: ChatEngineEvent): boolean {
+  if ((event.kind !== "delta" && event.kind !== "thinking") || typeof event.data !== "string") return false;
+  if (!event.data) return true;
+  for (let i = events.length - 1; i >= Math.max(0, events.length - 2); i--) {
+    const part = events[i];
+    if (part.engine !== event.engine || part.sessionId !== event.sessionId ||
+        (part.kind !== "delta" && part.kind !== "thinking")) break;
+    if (part.kind !== event.kind) continue;
+    // Keep individual merged strings bounded as well as the number of entries.
+    if (typeof part.data !== "string" || part.data.length + event.data.length > 64 * 1024) break;
+    events[i] = { ...part, data: part.data + event.data };
+    return true;
+  }
+  return false;
+}
+
 function bufferEarlyEvent(event: ChatEngineEvent): void {
-  const buffered = bufferedEarlyEvents.get(event.runId) ?? [];
-  if (buffered.length < BUFFERED_EARLY_EVENT_LIMIT) buffered.push(event);
+  const buffered: EarlyBuffer = bufferedEarlyEvents.get(event.runId) ?? { events: [], incomplete: false };
+  const events = buffered.events;
+  if (!buffered.incomplete && appendEarlyText(events, event)) {
+    // The run still moves to the back of the eviction queue below.
+  } else if (events.length < BUFFERED_EARLY_EVENT_LIMIT) {
+    events.push(event);
+  } else if (event.kind === "done" || event.kind === "error") {
+    // Reserve one extra slot for the first terminal even at capacity.
+    if (events.length === BUFFERED_EARLY_EVENT_LIMIT) events.push(event);
+  } else if (events.length === BUFFERED_EARLY_EVENT_LIMIT) {
+    buffered.incomplete = true;
+  }
   bufferedEarlyEvents.delete(event.runId);
   bufferedEarlyEvents.set(event.runId, buffered);
   if (bufferedEarlyEvents.size > BUFFERED_EARLY_RUN_LIMIT) {
@@ -189,10 +222,12 @@ function bindUnboundRun(event: ChatEngineEvent): boolean {
 /** Replay events buffered while multiple pending sends made ownership
  * ambiguous. Call only after binding and routing the real run id. */
 export function replayBufferedEngineEvents(runId: string, deps: EngineEventDeps): void {
-  const events = bufferedEarlyEvents.get(runId);
-  if (!events) return;
+  const buffered = bufferedEarlyEvents.get(runId);
+  if (!buffered) return;
   bufferedEarlyEvents.delete(runId);
-  handleEngineEvents(events, deps);
+  const lifecycle = runLifecycles.get(runId);
+  if (buffered.incomplete && lifecycle) lifecycle.incompleteReplay = true;
+  handleEngineEvents(buffered.events, deps);
 }
 
 export function unregisterRunLifecycle(runId: string): void {
@@ -1738,7 +1773,7 @@ function onDone(event: ChatEngineEvent, key: string, deps: EngineEventDeps) {
         [key]: {
           ...cur,
           messages,
-          error: null,
+          error: runLifecycles.get(event.runId)?.incompleteReplay ? i18n.t("chat.incompleteReplay") : null,
           streaming: false,
           turnStartedAt: null,
           usage: settledUsage,
@@ -2095,8 +2130,10 @@ export function handleEngineEvents(
       case "done": {
         // Read before onDone: it drops the run's lifecycle.
         const workspace = workspaceOf(event, key);
+        const completed = runLifecycles.has(event.runId) && !state.bySession[key]?.interrupted &&
+          !runLifecycles.get(event.runId)?.incompleteReplay;
         onDone(event, key, deps);
-        void followTurnEnd(key, workspace);
+        void followTurnEnd(key, workspace, completed);
         break;
       }
       case "model": {

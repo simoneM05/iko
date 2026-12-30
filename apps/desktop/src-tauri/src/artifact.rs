@@ -61,6 +61,7 @@ pub async fn artifact_publish(
     job_id: String,
     path: String,
     as_new: bool,
+    sync: Option<SyncPage>,
 ) -> Result<Published, CommandError> {
     let publisher = app.state::<ArtifactState>();
     let ticket = publisher.0.enter(&job_id, Timeouts::default());
@@ -69,7 +70,22 @@ pub async fn artifact_publish(
         Ok(file) if file.to_string_lossy() == path => Ok(file),
         _ => Err(PublishError::InvalidFile("moved".into())),
     };
-    Ok(publish_file(&app, ticket, as_new, confirmed).await?)
+    Ok(publish_file(&app, ticket, as_new, confirmed, sync).await?)
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncPage {
+    id: String,
+    session: String,
+    version: u32,
+    destination: Option<String>,
+    confirm: bool,
+}
+
+#[tauri::command]
+pub async fn artifact_stop_sync(path: String, id: String) -> Result<(), String> {
+    with_store(move |store| store.stop_sync(&path, &id)).await
 }
 
 /// Tells the window that a file has a page on claude.ai.
@@ -82,6 +98,7 @@ pub async fn publish_file(
     mut ticket: Ticket<'_>,
     as_new: bool,
     file: impl FnOnce() -> Result<std::path::PathBuf, PublishError>,
+    sync: Option<SyncPage>,
 ) -> Result<Published, PublishError> {
     let (emitter, job_id) = (app.clone(), ticket.id().to_string());
     let on_stage = move |stage| {
@@ -100,7 +117,23 @@ pub async fn publish_file(
         path: file.clone(),
         as_new,
     };
-    let page = ticket.publish(&home(), request, on_stage).await?;
+    let store = Store::new(&crate::paths::app_home());
+    let path = file.to_string_lossy();
+    let mut page = ticket.publish_checked(&home(), request, on_stage, |bytes, destination| {
+        if let Some(spec) = &sync {
+            if as_new || destination != spec.destination.as_deref() {
+                return Err(PublishError::InvalidFile("moved".into()));
+            }
+            store.check_sync(&path, &spec.id, &spec.session, spec.version, bytes, destination, spec.confirm)
+                .map_err(PublishError::Failed)?;
+        }
+        Ok(())
+    }).await?;
+    if let Some(spec) = sync {
+        if page.remembered {
+            page.remembered = store.record_sync(&path, &spec.id, spec.version, &page.url, spec.confirm).is_ok();
+        }
+    }
     let _ = app.emit(PUBLISHED_EVENT, file.to_string_lossy());
     Ok(page)
 }

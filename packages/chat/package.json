@@ -103,6 +103,7 @@
     "./features/chat/artifact-panel/page-places": "./src/features/chat/artifact-panel/page-places.ts",
     "./features/chat/artifact-panel/published-in-chat": "./src/features/chat/artifact-panel/published-in-chat.ts",
     "./features/chat/artifact-panel/store": "./src/features/chat/artifact-panel/store.ts",
+    "./features/chat/artifact-panel/sync": "./src/features/chat/artifact-panel/sync.ts",
     "./features/chat/auto-compact-context": "./src/features/chat/auto-compact-context.ts",
     "./features/chat/chat-column": "./src/features/chat/chat-column.ts",
     "./features/chat/claude-resume-command": "./src/features/chat/claude-resume-command.ts",

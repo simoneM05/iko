@@ -391,7 +391,7 @@ async fn publish(app: &tauri::AppHandle, call: &Call, gone: oneshot::Receiver<()
     let as_new = call.args["as_new"].as_bool().unwrap_or(false);
     let publisher = app.state::<crate::artifact::ArtifactState>();
     let ticket = publisher.0.enter(&job, time_left(began.elapsed()));
-    let mut run = std::pin::pin!(crate::artifact::publish_file(app, ticket, as_new, still));
+    let mut run = std::pin::pin!(crate::artifact::publish_file(app, ticket, as_new, still, None));
     let done = tokio::select! {
         done = &mut run => done,
         Ok(()) = gone => {

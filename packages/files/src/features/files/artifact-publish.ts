@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { ipc, type ArtifactFileInfo, type ArtifactPublished } from "@thock/ipc";
+import { ipc, type ArtifactFileInfo, type ArtifactPublished, type ArtifactSync } from "@thock/ipc";
 import { errorText } from "@thock/ipc/errors";
 import { listenArtifactProgress, type ArtifactStage } from "@thock/ipc/events";
 import { newId } from "@thock/ipc/id";
@@ -36,7 +36,7 @@ export interface TooLarge {
 
 export type ArtifactPublishState =
   | { phase: "closed" }
-  | { phase: "confirm"; file: ArtifactFileInfo; asNew: boolean }
+  | { phase: "confirm"; file: ArtifactFileInfo; asNew: boolean; sync?: ArtifactSync }
   | { phase: "running"; file: ArtifactFileInfo; jobId: string; stage: ArtifactStage; cancelling: boolean }
   | { phase: "done"; name: string; page: ArtifactPublished }
   | { phase: "error"; name: string; error: ArtifactError };
@@ -44,7 +44,7 @@ export type ArtifactPublishState =
 interface ArtifactPublishStore {
   state: ArtifactPublishState;
   /** Menu action: look at the file, then ask. Never publishes by itself. */
-  request: (path: string) => Promise<void>;
+  request: (path: string, sync?: ArtifactSync) => Promise<void>;
   setAsNew: (asNew: boolean) => void;
   confirm: () => Promise<void>;
   cancel: () => void;
@@ -66,12 +66,13 @@ const baseName = (path: string) => path.split(/[\\/]/).pop() ?? path;
 export const useArtifactPublish = create<ArtifactPublishStore>((set, get) => ({
   state: { phase: "closed" },
 
-  request: async (path) => {
+  request: async (path, sync) => {
     if (get().state.phase === "running") return;
     try {
       const file = await ipc.artifactInspect(path);
       if (get().state.phase === "running") return;
-      set({ state: { phase: "confirm", file, asNew: false } });
+      if (sync && file.path !== path) throw { code: "invalidFile", detail: "moved" };
+      set({ state: { phase: "confirm", file, asNew: false, sync: sync && { ...sync, destination: file.existingUrl } } });
     } catch (error) {
       if (get().state.phase === "running") return;
       set({ state: { phase: "error", name: baseName(path), error: toError(error) } });
@@ -106,7 +107,9 @@ export const useArtifactPublish = create<ArtifactPublishStore>((set, get) => ({
         set({ state: { phase: "closed" } });
         return;
       }
-      const page = await ipc.artifactPublish(jobId, file.path, asNew);
+      const page = state.sync
+        ? await ipc.artifactPublish(jobId, file.path, false, state.sync)
+        : await ipc.artifactPublish(jobId, file.path, asNew);
       set({ state: { phase: "done", name: file.name, page } });
     } catch (error) {
       const failure = toError(error);

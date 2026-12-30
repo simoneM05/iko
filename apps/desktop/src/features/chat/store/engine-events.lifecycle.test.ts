@@ -43,7 +43,18 @@ describe("binding a run that outran the send result", () => {
     unregisterRunLifecycle("placeholder-b");
   });
 
-  it("replays an ambiguous early event after its send result identifies the owner", async () => {
+  it.each([
+    [0, "done", "delta"],
+    [255, "done", "delta"],
+    [256, "done", "delta"],
+    [600, "done", "delta"],
+    [600, "done", "mixed"],
+    [256, "error", "message"],
+    [256, "done", "message"],
+    [257, "done", "message"],
+  ] as const)("settles after %i early events, %s, %s", async (count, kind, mode) => {
+    const runId = `early-burst-${count}-${kind}-${mode}`;
+    const snapshots = mode === "message";
     pending("placeholder-a");
     pending("placeholder-b");
     const key = "new:claude:/tmp/workspace";
@@ -79,18 +90,48 @@ describe("binding a run that outran the send result", () => {
       upsertSessionMeta: vi.fn(),
     };
     handleEngineEvents(
-      [{ runId: "run-x", sessionId: null, engine: "claude", seq: 1, kind: "done", data: { usage: null } }],
+      [
+        ...Array.from({ length: count }, (_, i) => ({
+          runId, sessionId: null, engine: "claude", seq: i + 1,
+          kind: snapshots ? "message" as const : mode === "mixed" && i % 2 ? "thinking" as const : "delta" as const,
+          data: snapshots ? { role: "assistant", text: String(i) + "🙂" } : String(i) + "🙂",
+        })),
+        { runId, sessionId: null, engine: "claude", seq: count + 1, kind, data: kind === "done" ? { usage: null } : "failed" },
+      ],
       deps as never,
     );
     // Ambiguous: buffered, the turn is still running.
     expect(state.bySession[key].streaming).toBe(true);
 
-    bindRunLifecycle("placeholder-a", "run-x");
-    routeRun("run-x", key);
-    replayBufferedEngineEvents("run-x", deps as never);
+    bindRunLifecycle("placeholder-a", runId);
+    routeRun(runId, key);
+    fixtureDisposers.push(() => {
+      if (state.bySession[key].streaming) {
+        handleEngineEvents(
+          [{ runId, sessionId: null, engine: "claude", seq: count + 2, kind: "done", data: { usage: null } }],
+          deps as never,
+        );
+      }
+      unregisterRunLifecycle(runId);
+    });
+    replayBufferedEngineEvents(runId, deps as never);
     await Promise.resolve();
 
     expect(state.bySession[key].streaming).toBe(false);
+    const session = state.bySession[key];
+    const expected = Array.from({ length: snapshots ? Math.min(count, 256) : count }, (_, i) => String(i) + "🙂");
+    if (mode === "mixed") {
+      // Text and reasoning each form one continuous row during a live message.
+      expect(session.messages).toMatchObject([
+        { role: "assistant", text: expected.filter((_, i) => i % 2 === 0).join("") },
+        { role: "thinking", text: expected.filter((_, i) => i % 2 === 1).join("") },
+      ]);
+    } else {
+      expect(session.messages.map((row: { text: string }) => row.text).join("")).toBe(expected.join(""));
+    }
+    if (kind === "error") expect(session.error).toBe("failed");
+    else if (snapshots && count > 256) expect(session.error).toBeTruthy();
+    else expect(session.error).toBeNull();
   });
 
   it("settles a run swept as orphaned", async () => {

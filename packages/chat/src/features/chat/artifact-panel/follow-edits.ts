@@ -3,6 +3,7 @@ import { isWeb } from "@thock/ipc/platform";
 import { resolveFilePath } from "@thock/ipc/fileLinks";
 import { parentPath } from "@thock/files/features/files/store";
 import { isEditToolLabel } from "../components/agent-task-steps";
+import { syncAfterTurn } from "./sync";
 import { artifactsOf, isArtifactPage, useArtifacts } from "./store";
 
 /**
@@ -234,7 +235,7 @@ const REREAD = 3;
  *  once through the conversation's folder for pages a command made, and
  *  drop a page that was never written. `workspace` is the conversation's
  *  folder; without it only the conversation's own pages are read again. */
-export function followTurnEnd(key: string, workspace = ""): Promise<void> {
+export function followTurnEnd(key: string, workspace = "", completed = false): Promise<void> {
   if (isWeb) return Promise.resolve();
   return run(async () => {
     const turn = turns.get(key);
@@ -248,6 +249,12 @@ export function followTurnEnd(key: string, workspace = ""): Promise<void> {
       const draft = drafts[key];
       if (draft && useArtifacts.getState().drafts[key]) await store.track(key, draft.path, workspace || null, true);
       if (turn && workspace) await scan(key, workspace, turn, [], true);
+      if (completed && turn) {
+        for (const path of turn.written.keys()) {
+          const page = useArtifacts.getState().items[path];
+          if (page && !turn.replaced.has(path)) void syncAfterTurn(page, key);
+        }
+      }
       useArtifacts.getState().answerInChat(key);
     } finally {
       useArtifacts.getState().endDraft(key);

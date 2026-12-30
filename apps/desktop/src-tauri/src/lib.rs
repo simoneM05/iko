@@ -722,6 +722,7 @@ pub fn run() {
             // publish as artifact: desktop only, never in web/dispatch.rs.
             artifact::artifact_inspect,
             artifact::artifact_publish,
+            artifact::artifact_stop_sync,
             artifact::artifact_cancel,
             artifact::artifact_list,
             artifact::artifact_track,

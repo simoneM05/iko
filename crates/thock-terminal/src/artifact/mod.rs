@@ -292,10 +292,20 @@ impl Ticket<'_> {
     }
 
     pub async fn publish(
+        self,
+        home: &Home,
+        request: PublishRequest,
+        on_stage: impl Fn(Stage) + Send + 'static,
+    ) -> Result<Published, PublishError> {
+        self.publish_checked(home, request, on_stage, |_, _| Ok(())).await
+    }
+
+    pub async fn publish_checked(
         mut self,
         home: &Home,
         request: PublishRequest,
         on_stage: impl Fn(Stage) + Send + 'static,
+        check: impl FnOnce(&[u8], Option<&str>) -> Result<(), PublishError>,
     ) -> Result<Published, PublishError> {
         if self.turn.is_none() {
             self.turn(&on_stage).await?;
@@ -325,6 +335,8 @@ impl Ticket<'_> {
         if env::turns_artifacts_off(&settings) {
             return Err(PublishError::ArtifactsDisabled);
         }
+        let destination = existing_url.as_deref().map(screen::browser_url);
+        check(&source.bytes, destination.as_deref())?;
         let staged = source::Staged::create(&home.stage(), &source)?;
         let run = session::Session {
             bin: request.bin.clone(),

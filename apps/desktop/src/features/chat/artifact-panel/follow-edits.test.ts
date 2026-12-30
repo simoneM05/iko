@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Artifact, Message } from "@thock/ipc";
 
 const backend = vi.hoisted(() => ({
+  publish: vi.fn(),
   allowed: new Set<string>(),
   files: new Map<string, string>(),
   versions: new Map<string, string[]>(),
@@ -17,10 +18,11 @@ vi.mock("@thock/ipc", async (load) => {
   const view = (path: string): Artifact => {
     const versions = backend.versions.get(path) ?? [];
     return {
+      id: "id", ...(path === "/ws/sync.html" && { sync: { version: 1, url: "https://claude.ai/artifact/test" } }),
       path, name: path, title: path, session: backend.sessions.get(path) ?? null, workspace: "/ws",
       createdAt: 1, updatedAt: 1, versions: versions.map((_, i) => ({ n: i + 1, at: 1 })),
       current: versions.indexOf(backend.files.get(path)!) + 1 || null,
-      hasScripts: false, made: backend.made.get(path) ?? false, placeholder: false, missing: false, publishedUrl: null,
+      hasScripts: false, made: backend.made.get(path) ?? false, placeholder: false, missing: false, publishedUrl: path === "/ws/sync.html" ? "https://claude.ai/artifact/test" : null,
     };
   };
   return {
@@ -28,6 +30,8 @@ vi.mock("@thock/ipc", async (load) => {
     ipc: {
       ...real.ipc,
       artifactList: async () => [],
+      artifactScan: async () => [],
+      artifactPublish: backend.publish,
       artifactTrack: async (path: string, session: string | null, _workspace: string | null, made?: boolean) => {
         const text = backend.files.get(path);
         if (!path.startsWith("/ws/") && !backend.allowed.has(path)) throw `path is outside the registered workspaces: ${path}`;
@@ -44,7 +48,7 @@ vi.mock("@thock/ipc", async (load) => {
 });
 
 import { createsFile, followToolResults, followTurnEnd, turnEdits } from "@thock/chat/features/chat/artifact-panel/follow-edits";
-import { handleEngineEvents, type ChatEngineEvent, type EngineEventDeps } from "@thock/chat/features/chat/store/engine-events";
+import { registerPendingRunLifecycle, handleEngineEvents, type ChatEngineEvent, type EngineEventDeps } from "@thock/chat/features/chat/store/engine-events";
 import { useChatStore } from "@thock/chat/features/chat/store";
 import { artifactsOf, useArtifacts } from "@thock/chat/features/chat/artifact-panel/store";
 
@@ -62,6 +66,7 @@ const open = (key = KEY) => useArtifacts.getState().openByKey[key];
 const reloads = (path: string) => useArtifacts.getState().reloads[path] ?? 0;
 
 beforeEach(() => {
+  backend.publish.mockReset();
   backend.files.clear();
   backend.versions.clear();
   backend.sessions.clear();
@@ -221,4 +226,56 @@ describe("following what a turn writes", () => {
     expect(createsFile("apply_patch", { kind: { type: "update" } })).toBe(false);
     expect(createsFile("Edit", undefined)).toBe(false);
   });
+});
+
+it("updates only the approved page on successful completion, once for the final version", async () => {
+  const path = "/ws/sync.html";
+  const key = "claude/sync";
+  backend.publish.mockResolvedValue({ remembered: true, url: "https://claude.ai/artifact/test" });
+  backend.files.set(path, "first");
+  await settle([row("Write", path)], key);
+  await followTurnEnd(key, "", true);
+  expect(backend.publish).not.toHaveBeenCalled();
+  backend.files.set(path, "interrupted");
+  await settle([row("Edit", path)], key);
+  await followTurnEnd(key);
+  expect(backend.publish).not.toHaveBeenCalled();
+  backend.files.set(path, "final").set("/ws/local.html", "local");
+  await settle([row("Edit", path), row("Write", "/ws/local.html")], key);
+  expect(backend.publish).not.toHaveBeenCalled();
+  await followTurnEnd(key, "", true);
+  await vi.waitFor(() => expect(backend.publish).toHaveBeenCalledTimes(1));
+  expect(backend.publish).toHaveBeenCalledWith(expect.any(String), path, false, {
+    id: "id", session: key, version: 3, destination: "https://claude.ai/artifact/test", confirm: false,
+  });
+});
+
+it.each(["local", "observer", "interrupted"])("publishing from engine events for a %s turn", async (mode) => {
+  const path = "/ws/sync.html";
+  const sessionId = "sync-" + mode;
+  const key = "claude/" + sessionId;
+  const runId = "publish-" + mode;
+  const deps = {
+    set: useChatStore.setState, get: useChatStore.getState,
+    drainQueue: vi.fn(), markUnseenIfBackground: vi.fn(), upsertSessionMeta: vi.fn(),
+  } as unknown as EngineEventDeps;
+  backend.publish.mockResolvedValue({ remembered: true, url: "https://claude.ai/artifact/test" });
+  backend.files.set(path, "first");
+  await useArtifacts.getState().track(key, path, "/ws", true);
+  if (mode !== "observer") registerPendingRunLifecycle("pending-" + mode, {
+    engine: "claude", sessionId, workspacePath: "/ws",
+  });
+  const send = (kind: string, data: unknown, seq: number) =>
+    handleEngineEvents([{ engine: "claude", sessionId, runId, seq, kind, data } as ChatEngineEvent], deps);
+  send("message", { role: "tool", text: "Edit", path, toolCallId: runId }, 1);
+  backend.files.set(path, "second");
+  send("message", { role: "tool_result", text: "Edit", patch: true, result: "ok", toolCallId: runId }, 2);
+  if (mode === "interrupted") useChatStore.setState((s) => ({
+    bySession: { ...s.bySession, [key]: { ...s.bySession[key], interrupted: true } },
+  }));
+  send("done", { usage: null }, 3);
+  send("done", { usage: null }, 4);
+  await followTurnEnd("claude/none");
+  expect(useArtifacts.getState().items[path].current).toBe(2);
+  expect(backend.publish).toHaveBeenCalledTimes(mode === "local" ? 1 : 0);
 });

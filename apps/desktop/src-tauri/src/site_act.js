@@ -404,9 +404,9 @@
     const squash = (text) => text.replace(/[\s\u200b\ufeff]+/g, "");
 
     const scrolls = (element, across) => {
-      const style = styleOf(element);
       const room = across ? element.scrollWidth - element.clientWidth : element.scrollHeight - element.clientHeight;
       if (room <= 1) return false;
+      const style = styleOf(element);
       return element === element.ownerDocument.scrollingElement || /auto|scroll|overlay/.test(across ? style.overflowX : style.overflowY);
     };
 
@@ -550,8 +550,14 @@
           // An app that scrolls inside itself: its largest part in view.
           let largest = 0;
           for (const each of Document.prototype.querySelectorAll.call(document, "*")) {
-            const size = each.clientWidth * each.clientHeight;
-            if (size > largest && scrolls(each, across)) [largest, element] = [size, each];
+            if (!scrolls(each, across) || styleOf(each).visibility !== "visible") continue;
+            const rect = each.getBoundingClientRect();
+            const width = Math.min(innerWidth, rect.right) - Math.max(0, rect.left);
+            const height = Math.min(innerHeight, rect.bottom) - Math.max(0, rect.top);
+            if (width > 0 && height > 0 && width * height > largest) {
+              largest = width * height;
+              element = each;
+            }
           }
         }
         if (!element) refuse("Nothing here scrolls that way.");

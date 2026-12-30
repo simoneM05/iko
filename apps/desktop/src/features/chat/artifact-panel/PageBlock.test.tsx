@@ -6,6 +6,10 @@ import type { Artifact, Message } from "@thock/ipc";
 import "@thock/i18n";
 
 const backend = vi.hoisted(() => ({ files: new Map<string, string>(), restored: [] as number[] }));
+vi.mock("@thock/ipc/platform", async (load) => ({
+  ...(await load<typeof import("@thock/ipc/platform")>()),
+  isWeb: false,
+}));
 vi.mock("@thock/ipc/preview-url", () => ({
   LIVE_PAGE_URL: "thock-preview://localhost/live",
   openFilePreview: async () => "thock-preview://localhost/t/a.html",
@@ -187,10 +191,20 @@ describe("a page in its answer", () => {
   });
 });
 
-it("the menu of a page leaves publishing to the agent, and opens the page once it is online", () => {
+it("offers publishing for a finished page without sending it on mount", async () => {
+  await list({ id: "p" });
+  await render(block({ working: true }));
+  expect(button(/claude.ai/i)).toBeUndefined();
+  await render(block());
+  expect(button(/claude.ai/i)).toBeDefined();
+  await list({ id: "p", placeholder: true });
+  expect(button(/claude.ai/i)).toBeUndefined();
+});
+
+it("the menu offers per-page publishing and a way to stop updates", () => {
   const ids = (page: Artifact) => pageEntries(((key: string) => key) as unknown as TFunction, page).map((entry) => (typeof entry === "string" ? entry : entry.id));
-  expect(ids(item)).toEqual(["browser", "source", "separator", "forget"]);
-  expect(ids({ ...item, publishedUrl: "https://claude.ai/code/artifact/x" })).toEqual(["published", "browser", "source", "separator", "forget"]);
+  expect(ids({ ...item, id: "p" })).toEqual(["publish-sync", "browser", "source", "separator", "forget"]);
+  expect(ids({ ...item, id: "p", sync: { url: "https://claude.ai/code/artifact/x", version: 2 }, publishedUrl: "https://claude.ai/code/artifact/x" })).toEqual(["published", "stop-sync", "browser", "source", "separator", "forget"]);
 });
 
 describe("the row above the composer while a page is big", () => {

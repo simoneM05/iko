@@ -110,6 +110,23 @@ result '{{"url":"{URL}","title":"T","updated":false}}'"#
 }
 
 #[tokio::test]
+async fn rejected_version_never_starts_an_upload() {
+    let fake = fake(SIGNED_IN, &success());
+    let publisher = Publisher::default();
+    let expected = std::fs::read(&fake.page).unwrap();
+    let result = publisher.enter("check", limits())
+        .publish_checked(&fake.home, fake.request(), |_| {}, |bytes, destination| {
+            assert_eq!(bytes, expected);
+            assert_eq!(destination, None);
+            Err(PublishError::Cancelled)
+        }).await;
+    assert!(matches!(result, Err(PublishError::Cancelled)));
+    assert!(fake.read("args").is_empty());
+    assert!(inspect(&fake.home, &fake.page).unwrap().existing_url.is_none());
+    fake.assert_clean();
+}
+
+#[tokio::test]
 async fn publishes_then_updates_the_same_page() {
     let fake = fake(SIGNED_IN, &success());
     let stages = Arc::new(Mutex::new(Vec::new()));
@@ -165,6 +182,24 @@ mcp publish_files '{"slug":"05f2520e-059b-4eef-9098-b9ffe8cf94d3","base_version"
     std::fs::write(&run.bin, script.replace(create, update)).unwrap();
     let page = run.publish().await.unwrap();
     assert_eq!((page.url.as_str(), page.updated), (SHOWN, true));
+}
+
+#[tokio::test]
+async fn update_reads_wait_for_checked_transcript_calls() {
+    for (tool, title) in [
+        ("guide", "Claude Artifacts — Guide Tool: (MCP)"),
+        ("get_artifact", "Claude Artifacts — Get Artifact Tool: (MCP)"),
+        ("read_file", "Claude Artifacts — Read Artifact Tool: (MCP)"),
+    ] {
+        let input = if tool == "guide" { "{}" } else { r#"{"slug":"05f2520e-059b-4eef-9098-b9ffe8cf94d3","path":"index.html"}"# };
+        let body = format!("mcp {tool} '{input}'\n{}\nanswered '{{}}'\n{}", ask(title), success());
+        let run = fake(SIGNED_IN, &body);
+        super::links::set(&run.home.links(), &run.page, URL).unwrap();
+        // The helper call must get exactly one approval before publication.
+        let _ = run.publish().await;
+        assert_eq!(run.read("answer"), "1\n", "{tool}");
+        run.assert_clean();
+    }
 }
 
 #[tokio::test]

@@ -89,6 +89,18 @@ describe("publish as artifact", () => {
     expect(publish).not.toHaveBeenCalled();
   });
 
+  it("binds automatic updates to the confirmed version and inspected destination", async () => {
+    const spec = { id: "page", session: "claude/s", version: 3, destination: null, confirm: true };
+    inspect.mockResolvedValue({ ...file, existingUrl: URL });
+    publish.mockResolvedValue(page);
+    await act(() => useArtifactPublish.getState().request(file.path, spec));
+    expect(text()).toContain("files.artifact.syncDetail");
+    expect(text()).not.toContain("files.artifact.asNew");
+    expect(publish).not.toHaveBeenCalled();
+    await click("files.artifact.syncConfirm");
+    expect(publish).toHaveBeenCalledWith(expect.any(String), file.path, false, { ...spec, destination: URL });
+  });
+
   it("shows progress of its own run, then the link", async () => {
     let settle!: (value: typeof page) => void;
     publish.mockReturnValue(new Promise((resolve) => (settle = resolve)));

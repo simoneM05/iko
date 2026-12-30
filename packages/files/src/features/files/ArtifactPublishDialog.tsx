@@ -94,7 +94,7 @@ export function ArtifactPublishDialog() {
                 {t("common.cancel")}
               </Button>
               <Button variant="primary" size="lg" autoFocus onClick={() => void confirm()}>
-                {t(updates ? "files.artifact.update" : "files.artifact.publish")}
+                {t(state.sync ? "files.artifact.syncConfirm" : updates ? "files.artifact.update" : "files.artifact.publish")}
               </Button>
             </>
           }
@@ -116,7 +116,8 @@ export function ArtifactPublishDialog() {
               {t("files.artifact.unsaved")}
             </p>
           )}
-          {file.existingUrl !== null && (
+          {state.sync && <p className="mt-3 text-ui text-fg-1">{t("files.artifact.syncDetail")}</p>}
+          {!state.sync && file.existingUrl !== null && (
             <label className="mt-3 flex cursor-pointer items-center gap-2 text-ui text-fg-1">
               <input
                 type="checkbox"

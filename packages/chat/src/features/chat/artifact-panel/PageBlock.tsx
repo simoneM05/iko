@@ -8,6 +8,8 @@ import { LivePage } from "./LivePage";
 import type { PageVersion } from "./page-places";
 import { usePageSize } from "./page-size";
 import { PageThumb } from "./PageThumb";
+import { openLink } from "@thock/workbench/features/site/open-link";
+import { offerSync, syncSpec, usePublishing } from "./sync";
 import { useArtifacts } from "./store";
 
 const NO_VERSIONS: PageVersion[] = [];
@@ -31,6 +33,7 @@ export const PageBlock = memo(function PageBlock({ sessionKey, path, workspace, 
 }) {
   const { t } = useTranslation();
   const item = useArtifacts((s) => s.items[path]);
+  const publishing = usePublishing((s) => item?.id && s[item.id]);
   const draft = useArtifacts((s) => (s.drafts[sessionKey]?.path === path ? s.drafts[sessionKey] : undefined));
   const blocked = useArtifacts((s) => s.blocked[sessionKey] === path);
   const big = useArtifacts((s) => s.openByKey[sessionKey] === path && item !== undefined);
@@ -117,6 +120,15 @@ export const PageBlock = memo(function PageBlock({ sessionKey, path, workspace, 
           {askRun && <ScriptsOff path={path} />}
         </div>
       </div>
+      {item && !working && syncSpec(item, true) && (
+        <div className="mt-1 flex flex-wrap items-center gap-2 text-small text-fg-2">
+          {item.publishedUrl && <Button size="sm" variant="secondary" onClick={(event) => openLink(item.publishedUrl!, event)}>{t("views.artifacts.openPublished")}</Button>}
+          {publishing ? <span role="status">{t("files.artifact.syncRunning")}</span>
+            : item.sync && item.sync.url === item.publishedUrl && item.sync.version === item.current
+              ? <span>{t("files.artifact.syncActive")}</span>
+              : <Button size="sm" variant="secondary" onClick={() => offerSync(item)}>{t(item.publishedUrl ? "files.artifact.syncUpdate" : "files.artifact.syncStart")}</Button>}
+        </div>
+      )}
       {item && versions.length > 1 && (
         <VersionRow path={path} versions={versions} current={item.current} working={working} onPick={(n) => void restore(path, n)} />
       )}

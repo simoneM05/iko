@@ -48,6 +48,14 @@ struct Entry {
     /// Written by an agent in the chat, start to end.
     #[serde(default)]
     made: bool,
+    #[serde(default)]
+    sync: Option<PageSync>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PageSync {
+    pub url: String,
+    pub version: u32,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -58,6 +66,8 @@ struct Index {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Artifact {
+    pub id: String,
+    pub sync: Option<PageSync>,
     pub path: String,
     pub name: String,
     pub title: String,
@@ -258,6 +268,7 @@ impl Store {
                     updated_at: now,
                     versions: Vec::new(),
                     made: false,
+                    sync: None,
                 });
                 index.artifacts.len() - 1
             }
@@ -321,6 +332,46 @@ impl Store {
         Ok(self.copy_path(&entry.id, n))
     }
 
+    /// Called after waiting for the publisher, on the bytes about to be staged.
+    /// A forgotten page, even recreated at the same path, has a different id.
+    pub fn check_sync(&self, path: &str, id: &str, session: &str, version: u32,
+                      bytes: &[u8], destination: Option<&str>, confirm: bool) -> Result<(), String> {
+        let _guard = LOCK.lock();
+        let index = self.read()?;
+        let entry = index.artifacts.iter().find(|e| e.path == path && e.id == id)
+            .ok_or("artifact: unknown page")?;
+        if !entry.made || entry.session.as_deref() != Some(session) || has_placeholder(bytes)
+            || self.version_of(entry, bytes) != Some(version) {
+            return Err("artifact: page changed".into());
+        }
+        if !confirm && !entry.sync.as_ref().is_some_and(|sync|
+            Some(sync.url.as_str()) == destination && sync.version != version) {
+            return Err("artifact: automatic update not authorized or already published".into());
+        }
+        Ok(())
+    }
+
+    pub fn record_sync(&self, path: &str, id: &str, version: u32, url: &str, confirm: bool) -> Result<(), String> {
+        let _guard = LOCK.lock();
+        let mut index = self.read()?;
+        let entry = index.artifacts.iter_mut().find(|e| e.path == path && e.id == id)
+            .ok_or("artifact: unknown page")?;
+        if !confirm && !entry.sync.as_ref().is_some_and(|sync| sync.url == url) {
+            return Err("artifact: automatic updates stopped".into());
+        }
+        entry.sync = Some(PageSync { url: url.into(), version });
+        self.write(&index)
+    }
+
+    pub fn stop_sync(&self, path: &str, id: &str) -> Result<(), String> {
+        let _guard = LOCK.lock();
+        let mut index = self.read()?;
+        let entry = index.artifacts.iter_mut().find(|e| e.path == path && e.id == id)
+            .ok_or("artifact: unknown page")?;
+        entry.sync = None;
+        self.write(&index)
+    }
+
     /// Takes the page off the list and deletes its copies. The file stays.
     pub fn forget(&self, path: &str) -> Result<(), String> {
         let _guard = LOCK.lock();
@@ -381,6 +432,8 @@ impl Store {
         };
         let placeholder = matches!(&content, Ok(Some(bytes)) if has_placeholder(bytes));
         Artifact {
+            id: entry.id,
+            sync: entry.sync,
             title: if entry.title.is_empty() { name.clone() } else { entry.title },
             name,
             path: entry.path,
@@ -569,6 +622,34 @@ mod tests {
 
     fn numbers(artifact: &Artifact) -> Vec<u32> {
         artifact.versions.iter().map(|version| version.n).collect()
+    }
+
+    #[test]
+    fn publishing_is_scoped_to_the_confirmed_page_destination_and_version() {
+        let root = Scratch::new();
+        let store = root.store();
+        let path = root.page("a.html", "first");
+        let page = store.track(&path, Some("claude/s".into()), None, true).unwrap();
+        let url = "https://claude.ai/artifact/example";
+        let check = |version, bytes: &[u8], destination, confirm| {
+            store.check_sync(&page.path, &page.id, "claude/s", version, bytes, destination, confirm)
+        };
+        assert!(check(1, b"first", None, false).is_err());
+        assert!(check(1, b"first", None, true).is_ok());
+        store.record_sync(&page.path, &page.id, 1, url, true).unwrap();
+        assert!(check(1, b"first", Some(url), false).is_err());
+        std::fs::write(&path, "second").unwrap();
+        store.track(&path, None, None, false).unwrap();
+        assert!(check(2, b"second", Some(url), false).is_ok());
+        assert!(check(2, b"other", Some(url), false).is_err());
+        assert!(check(2, b"second", Some("other"), false).is_err());
+        assert!(store.check_sync(&page.path, &page.id, "claude/other", 2, b"second", Some(url), false).is_err());
+        store.stop_sync(&page.path, &page.id).unwrap();
+        assert!(check(2, b"second", Some(url), false).is_err());
+        assert!(store.record_sync(&page.path, &page.id, 2, url, false).is_err());
+        store.forget(&page.path).unwrap();
+        store.track(&path, Some("claude/s".into()), None, true).unwrap();
+        assert!(check(1, b"second", Some(url), true).is_err());
     }
 
     #[test]
