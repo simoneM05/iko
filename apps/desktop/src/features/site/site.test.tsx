@@ -339,6 +339,49 @@ describe("the Browser panel", () => {
       expect(container.querySelector('[role="status"]')).toBeNull();
     });
 
+    it("gives one to a site of this computer too, so it can sign in and an agent can read it", async () => {
+      await render();
+      await go("5173");
+      expect(frame()).toBeNull();
+      expect(calls).toContain("open http://localhost:5173/");
+      await news({ url: "http://localhost:5173/", ready: false, failed: true });
+      expect(container.querySelector('[role="status"]')!.textContent).toContain("localhost:5173 does not answer");
+      await press(add());
+      await go("127.0.0.1:8080/a");
+      expect(calls).toContain("open http://127.0.0.1:8080/a");
+    });
+
+    it("says so when a site of this computer takes the call and never answers; a page of the web has its time", async () => {
+      const silence = () => container.querySelector('[role="status"]')?.textContent ?? "";
+      await render();
+      vi.useFakeTimers();
+      try {
+        await go("5173");
+        await news({ url: "http://localhost:5173/", ready: false, loading: true, progress: 10 });
+        await act(async () => vi.advanceTimersByTime(6100));
+        expect(silence()).toContain("localhost:5173 does not answer");
+        await news({ url: "http://localhost:5173/" });
+        expect(silence()).toBe("");
+        await go("claude.ai/artifact/abc");
+        await act(async () => vi.advanceTimersByTime(6100));
+        expect(silence()).not.toContain("does not");
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("asked for again, by a link or an agent, it is loaded in its own view: what it keeps in the session stays", async () => {
+      await render();
+      await go("5173");
+      await news({ url: "http://localhost:5173/" });
+      calls.length = 0;
+      const { open, reload } = useSites.getState();
+      await act(async () => void open("http://localhost:5173/", "/ws"));
+      expect(calls).toEqual(["reload"]);
+      await act(async () => reload(tabsOf(useSites.getState(), "/ws").active!, "/ws"));
+      expect(calls).toEqual(["reload", "reload"]);
+    });
+
     it("says how much of the page has arrived, also when it is loaded again", async () => {
       const bar = () => container.querySelector('[role="progressbar"]');
       await render();

@@ -201,9 +201,8 @@ impl AppControl {
     }
 
     #[tool(
-        description = "Read the web page (https, or http://name.localhost) on screen in Iko's Browser panel: title, visible text, links, not what is written \
-            in fields. Iko asks the user for each site and waits a little. For other local sites use \
-            your own tools.",
+        description = "Read the page on screen in Iko's Browser panel, of the web or of a site of this computer: title, visible \
+            text, links, not what is written in fields. Iko asks the user for each site and waits a little.",
         annotations(read_only_hint = true, open_world_hint = true)
     )]
     async fn read_page(&self, Parameters(p): Parameters<ReadPage>) -> Result<CallToolResult, McpError> {
