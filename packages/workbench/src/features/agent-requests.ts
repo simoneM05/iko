@@ -29,6 +29,8 @@ export type Said = "allowed" | "denied" | "later" | "dropped";
 interface Acts {
   /** Does what was asked for; the card stays, with the reason, if it fails. */
   yes: () => unknown;
+  /** A yes for good, where there is one. */
+  always?: () => unknown;
   no?: () => unknown;
 }
 
@@ -120,12 +122,13 @@ export function settle(id: string, allowed: boolean | null): void {
 }
 
 /** The user's click. Throws what went wrong, with the question still open. */
-export async function answerRequest(id: string, allowed: boolean): Promise<void> {
+export async function answerRequest(id: string, said: boolean | "always"): Promise<void> {
+  const allowed = said !== false;
   const request = pending.get(id);
   if (!request) return;
   request.busy = true;
   try {
-    await (allowed ? request.yes() : request.no?.());
+    await (said === "always" && request.always ? request.always() : allowed ? request.yes() : request.no?.());
   } finally {
     request.busy = false;
   }

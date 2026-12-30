@@ -658,6 +658,11 @@ struct TerminalResizeArgs {
     rows: u16,
 }
 
+fn for_web(mut settings: crate::settings::AppSettings) -> crate::settings::AppSettings {
+    settings.app_sites.clear();
+    settings
+}
+
 /// A remote settings write keeps everything that decides who can reach the
 /// desktop at the desktop's current values. Ordinary preferences still follow the client.
 fn keep_desktop_owned_settings(
@@ -760,7 +765,9 @@ pub(crate) async fn dispatch(
             ser(crate::provider_models::fetch_provider_models(a.base_url, a.api_key).await)
         }
         // settings
-        "get_app_settings" => ser(crate::settings::get_app_settings()),
+        // Which sites the user lets the agents in is for this computer only; a
+        // whole save from there keeps the stored list.
+        "get_app_settings" => ser(crate::settings::get_app_settings().map(for_web)),
         "set_workspace_default_engine" => {
             #[derive(serde::Deserialize)]
             #[serde(rename_all = "camelCase")]
@@ -1609,6 +1616,13 @@ mod tests {
         }
         assert!(refuse_looked_at(&serde_json::json!({ "path": dir.to_string_lossy(), "text": inside }), &db).is_ok());
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_sites_open_to_the_agents_stay_on_this_computer() {
+        let mut settings = crate::settings::AppSettings::default();
+        settings.app_sites.insert("https://example.com".into(), crate::settings::SiteAccess::Use);
+        assert!(!serde_json::to_string(&for_web(settings)).unwrap().contains("example.com"));
     }
 
     #[test]

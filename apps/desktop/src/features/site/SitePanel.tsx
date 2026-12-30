@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/react/shallow";
 import { useChatStore } from "@thock/chat/features/chat/store";
 import type { SiteViewState } from "@thock/ipc";
+import { errorText } from "@thock/ipc/errors";
 import { openExternal } from "@thock/ipc/platform";
 import { GlassPanel, PanelTools, type GlassPanelContent } from "@thock/ui/kit/glass-panel";
 import { Button, Icon, IconButton, kx } from "@thock/ui/kit/primitives";
@@ -25,6 +26,8 @@ const NO_ANSWER_MS = 6000;
 const KEPT_PROJECTS = 4;
 /** How long what an agent did in a page stays written, after the last time. */
 const ACTING_MS = 30_000;
+/** A click this soon was meant for what was there before the question. */
+const TOO_SOON_MS = 500;
 
 /** The Browser panel: sites served by this computer, beside the chat that works
  *  on them, and pages of the web (WebPage.tsx), in tabs. There is one for the
@@ -69,7 +72,13 @@ function ProjectSites({ project, onScreen, visible }: { project: string; onScree
   const origin = web ? new URL(url).origin : null;
   const consent = useReaders((s) => (origin ? consentOf(s, project, origin) : null));
   const using = useReaders((s) => (origin ? useConsentOf(s, project, origin) : null));
-  const { answer, answerUse } = useReaders.getState();
+  const { answer, answerUse, keep } = useReaders.getState();
+  // Of the site it was said for: it goes with the page.
+  const [notKept, setNotKept] = useState<{ origin: string; reason: string } | null>(null);
+  // Turned on again in the header, where nobody asks: for good is one click more.
+  const [lastTurned, setTurnedOn] = useState<{ origin: string; access: "read" | "use" } | null>(null);
+  const always = useReaders((s) => (origin ? s.always[origin] : undefined));
+  const turnedOn = lastTurned?.origin === origin && !always && (lastTurned?.access === "use" ? using : consent) === "allowed" ? lastTurned : null;
   // To use a site is to read it too: with both asked, one question is enough.
   const question = using === "asked" ? "use" : consent === "asked" ? "read" : null;
   // The question goes away with its answer: the focus goes where that is changed.
@@ -80,8 +89,18 @@ function ProjectSites({ project, onScreen, visible }: { project: string; onScree
     const button = answered.current === "use" ? usesButton : answered.current && readsButton;
     answered.current = null;
     if (button) button.current?.focus();
-  }, [consent, using]);
+  }, [consent, using, always]);
   const again = (id: number) => reload(id, project);
+  const orSay = (saving: Promise<void>) => {
+    if (!origin) return;
+    setNotKept(null);
+    saving.catch((cause) => setNotKept({ origin, reason: errorText(cause) }));
+  };
+  const turn = (access: "read" | "use", allowed: boolean) => origin && orSay((access === "use" ? answerUse : answer)(project, origin, allowed));
+  const turnInHeader = (access: "read" | "use", allowed: boolean) => {
+    turn(access, allowed);
+    setTurnedOn(allowed && origin ? { origin, access } : null);
+  };
 
   useEffect(() => {
     if (!visible) return;
@@ -142,20 +161,20 @@ function ProjectSites({ project, onScreen, visible }: { project: string; onScree
           <IconButton
             ref={readsButton}
             icon="agent"
-            label={t(consent === "allowed" ? "site.readsOn" : "site.readsOff", { site: siteName(origin) })}
+            label={t(consent !== "allowed" ? "site.readsOff" : always ? "site.readsAlways" : "site.readsOn", { site: siteName(origin) })}
             aria-pressed={consent === "allowed"}
             active={consent === "allowed"}
-            onClick={() => answer(project, origin, consent !== "allowed")}
+            onClick={() => turnInHeader("read", consent !== "allowed")}
           />
         )}
         {origin && using && using !== "asked" && (
           <IconButton
             ref={usesButton}
             icon="pointer"
-            label={t(using === "allowed" ? "site.usesOn" : "site.usesOff", { site: siteName(origin) })}
+            label={t(using !== "allowed" ? "site.usesOff" : always === "use" ? "site.usesAlways" : "site.usesOn", { site: siteName(origin) })}
             aria-pressed={using === "allowed"}
             active={using === "allowed"}
-            onClick={() => answerUse(project, origin, using !== "allowed")}
+            onClick={() => turnInHeader("use", using !== "allowed")}
           />
         )}
         <IconButton icon="phone" label={t("site.phone")} aria-pressed={phone} active={phone} disabled={!url} onClick={() => setPhone((on) => !on)} />
@@ -185,11 +204,43 @@ function ProjectSites({ project, onScreen, visible }: { project: string; onScree
           key={origin}
           site={siteName(origin)}
           asked={refused ? null : question}
-          onAnswer={(allowed) => {
+          onAnswer={async (said) => {
+            if (!question) return;
             answered.current = question;
-            (question === "use" ? answerUse : answer)(project, origin, allowed);
+            if (said !== "always") return void turn(question, said);
+            try {
+              await keep(project, origin, question);
+            } catch (cause) {
+              answered.current = null;
+              throw cause;
+            }
           }}
         />
+      )}
+      {turnedOn && origin && (
+        <div className="flex shrink-0 flex-wrap items-center gap-2 pr-4 pb-2 pl-4 text-muted-foreground">
+          <p role="status" className="min-w-40 flex-1">{t("site.onceNow")}</p>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              answered.current = turnedOn.access;
+              setTurnedOn(null);
+              orSay(
+                keep(project, origin, turnedOn.access).catch((cause) => {
+                  answered.current = null;
+                  setTurnedOn(turnedOn);
+                  throw cause;
+                }),
+              );
+            }}
+          >
+            {t("site.always")}
+          </Button>
+        </div>
+      )}
+      {notKept && notKept.origin === origin && (
+        <p role="alert" className="shrink-0 px-4 pb-2 text-text-error-primary">{t("site.notKept", { reason: notKept.reason })}</p>
       )}
       <div className={kx("relative min-h-0 flex-1", (refused || !url) && "hidden")}>
         {tabs.list.map((item) => {
@@ -348,9 +399,12 @@ function AgentAtWork({ project, onEnd }: { project: string; onEnd: () => void })
   );
 }
 
+/** Yes until the app closes, no, or yes for good, which can fail to be saved. */
+type OnAnswer = (said: boolean | "always") => Promise<void>;
+
 /** An agent wants to read or use the site on screen (app-control.ts). It waits
  *  here without covering the page; nothing is read or done before a yes. */
-function SiteRequest({ site, asked, onAnswer }: { site: string; asked: "read" | "use" | null; onAnswer: (allowed: boolean) => void }) {
+function SiteRequest({ site, asked, onAnswer }: { site: string; asked: "read" | "use" | null; onAnswer: OnAnswer }) {
   const { t } = useTranslation();
   const ask = asked && t(`site.${asked}Ask`, { site });
   const note = asked && t(`site.${asked}Note`);
@@ -363,16 +417,40 @@ function SiteRequest({ site, asked, onAnswer }: { site: string; asked: "read" | 
   );
 }
 
-function SiteQuestion({ ask, note, onAnswer }: { ask: string; note: string; onAnswer: (allowed: boolean) => void }) {
+function SiteQuestion({ ask, note, onAnswer }: { ask: string; note: string; onAnswer: OnAnswer }) {
   const { t } = useTranslation();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const since = useRef(0);
+  useEffect(() => {
+    since.current = Date.now();
+  }, []);
+  const answer = async (said: boolean | "always") => {
+    if (busy || Date.now() - since.current < TOO_SOON_MS) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await onAnswer(said);
+    } catch (cause) {
+      setError(errorText(cause));
+      setBusy(false);
+    }
+  };
   return (
     <div role="group" aria-label={ask} className="k-enter mx-2 mb-2 flex shrink-0 flex-wrap items-center gap-2 rounded-[14px] bg-(--k-glass-hover) py-2 pr-2 pl-3">
       <Icon name="agent" size="inline" />
-      <p className="min-w-40 flex-1">
-        {ask} <span className="text-muted-foreground">{note}</span>
-      </p>
-      <Button size="sm" variant="ghost" onClick={() => onAnswer(false)}>{t("site.readNo")}</Button>
-      <Button size="sm" onClick={() => onAnswer(true)}>{t("site.readYes")}</Button>
+      <div className="min-w-40 flex-1">
+        <p>
+          {ask} <span className="text-muted-foreground">{note}</span>
+        </p>
+        {error && <p role="alert" className="text-text-error-primary">{error}</p>}
+      </div>
+      {/* Together, or a narrow panel puts one answer on another line. */}
+      <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+        <Button size="sm" variant="ghost" onClick={() => void answer(false)}>{t("site.readNo")}</Button>
+        <Button size="sm" variant="ghost" onClick={() => void answer(true)}>{t("site.once")}</Button>
+        <Button size="sm" onClick={() => void answer("always")}>{t("site.always")}</Button>
+      </div>
     </div>
   );
 }

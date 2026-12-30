@@ -5,7 +5,7 @@
 
 use super::platform::{came_back, kept_in, Hand};
 use super::{Action, STOPS};
-use gtk::{glib, prelude::*};
+use gtk::{cairo, glib, prelude::*};
 use javascriptcore::ValueExt;
 use serde_json::{json, Value};
 use std::time::Duration;
@@ -73,6 +73,17 @@ impl Trial {
     }
 }
 
+/// The colour at a place of the view as the user sees it: red, green, blue.
+fn seen_at(web: &WebView, (x, y): (f64, f64)) -> [u8; 3] {
+    let mut surface = cairo::ImageSurface::create(cairo::Format::ARgb32, web.allocated_width(), web.allocated_height()).unwrap();
+    web.draw(&cairo::Context::new(&surface).unwrap());
+    let at = y as usize * surface.stride() as usize + x as usize * 4;
+    let data = surface.data().unwrap();
+    [data[at + 2], data[at + 1], data[at]]
+}
+
+const POINTER: [u8; 3] = [124, 92, 255];
+
 #[test]
 #[ignore = "needs a display: run it under a headless compositor"]
 fn on_a_page() {
@@ -115,9 +126,24 @@ fn on_a_page() {
             assert!(all.contains(line), "{line}");
         }
 
-        // A click the page takes as one of the user's.
+        // A click the page takes as one of the user's, with the pointer there.
         let go = trial.find("\"Go\"").await;
+        let middle = trial.see("(() => { const at = go.getBoundingClientRect(); return [at.x + at.width / 2, at.y + at.height / 2, innerWidth].join() })()").await;
+        let middle: Vec<f64> = middle.split(',').map(|each| each.parse().unwrap()).collect();
+        let size = f64::from(trial.page.allocated_width()) / middle[2];
+        // Inside the arrow, whose tip is in the middle.
+        let there = (middle[0] * size + 3.0, middle[1] * size + 8.0);
+        assert_ne!(seen_at(&trial.page, there), POINTER);
         let said = trial.act(json!({ "action": "click", "ref": go })).await.unwrap();
+        assert_eq!(seen_at(&trial.page, there), POINTER);
+        // Where the page steps aside for Iko, so does the pointer.
+        let visible = std::rc::Rc::new(std::cell::RefCell::new(Some(cairo::Region::create_rectangle(&cairo::RectangleInt::new(0, 0, 1, 1)))));
+        crate::site_view::cut_out(&trial.page, &visible);
+        assert_ne!(seen_at(&trial.page, there), POINTER);
+        *visible.borrow_mut() = None;
+        assert_eq!(seen_at(&trial.page, there), POINTER);
+        crate::site_pointer::hide();
+        assert_ne!(seen_at(&trial.page, there), POINTER);
         assert!(said.contains("Out: clicked:true1"), "{said}");
         let said = trial.act(json!({ "action": "click", "ref": go })).await.unwrap();
         assert!(said.contains("clicked:true1 clicked:true1"), "two clicks are not a double one: {said}");

@@ -3,6 +3,7 @@ import { useChatStore } from "@thock/chat/features/chat/store";
 import { ipc, worktreeMetaOf, type Workspace } from "@thock/ipc";
 import { listen } from "@thock/ipc/transport";
 import { subscribeTauriEvent } from "@thock/ipc/hooks/use-tauri-event";
+import { useReaders } from "@thock/workbench/features/site/readers";
 import { answerAgent } from "./app-control";
 import { startMcpChatRun } from "./session-run-bridge";
 import { createMcpWorktree } from "./worktree-bridge";
@@ -38,12 +39,26 @@ const creating = new Map<string, Promise<unknown>>();
 
 /** Desktop only; the returned function unsubscribes (effect cleanup, no double subscription on HMR). */
 export function startMcpServerRequests(): () => void {
+  // Until they are read, the sites allowed for good are asked for again.
+  let left = 5;
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  const readSites = () =>
+    void ipc.getAppSettings().then(
+      (settings) => useReaders.getState().known(settings?.appSites ?? {}),
+      (cause) => {
+        console.warn("the sites agents may use were not read", cause);
+        if (left-- > 0) retry = setTimeout(readSites, 3000);
+      },
+    );
+  readSites();
   const stopListening = subscribeTauriEvent(() =>
     listen<McpRequest>("mcp-server://request", (event) => {
       void answer(event.payload);
     }),
   );
   return () => {
+    left = 0;
+    clearTimeout(retry);
     stopListening();
   };
 }

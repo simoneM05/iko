@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 /// Sidebar workspace group (second-level workspace category): an ordered named bucket that
 /// workspaces are assigned into. Same shape as the legacy app's
@@ -18,6 +18,14 @@ pub struct WorkspaceGroup {
     /// but the field is kept so imported groups survive a round-trip.
     #[serde(default)]
     pub copies_folder: Option<String>,
+}
+
+/// What an agent may do on a site. To use it is to read it too.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SiteAccess {
+    Read,
+    Use,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -116,6 +124,11 @@ pub struct AppSettings {
     /// `app_read_pages`; None and false as there. Written only by `app_use_pages_set`.
     #[serde(default)]
     pub app_use_pages: Option<bool>,
+    /// The sites the user let the agents read, or use, for good and in every
+    /// project, by origin. Written only by `app_site_set` and by the switches
+    /// above, turned off; never handed to a web client.
+    #[serde(default)]
+    pub app_sites: BTreeMap<String, SiteAccess>,
     /// Codex config/session home (`CODEX_HOME`). None keeps ~/.codex, or a
     /// CODEX_HOME already present in the process environment at launch.
     #[serde(default)]
@@ -656,6 +669,7 @@ impl Default for AppSettings {
             app_control: None,
             app_read_pages: None,
             app_use_pages: None,
+            app_sites: BTreeMap::new(),
             codex_home: None,
             sidebar_thread_limit: default_sidebar_thread_limit(),
             font_family: String::new(),
@@ -1032,6 +1046,7 @@ pub fn update_app_settings_merged<R: tauri::Runtime>(
             settings.app_control = current.app_control;
             settings.app_read_pages = current.app_read_pages;
             settings.app_use_pages = current.app_use_pages;
+            settings.app_sites = current.app_sites.clone();
             settings.mcp_access_levels = current.mcp_access_levels.clone();
         }
         let result = match persist_settings_committed(&mut settings) {
