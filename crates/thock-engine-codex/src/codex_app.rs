@@ -467,8 +467,8 @@ fn handle_notification(
         settle_approval(core, state, params);
         return Handled::Ignore;
     }
-    if method == "item/started" && view.asks_approvals {
-        remember_changes(view, params);
+    if view.asks_approvals {
+        remember_changes(view, method, params);
     }
     if is_foreign_thread(view, params) {
         return Handled::Ignore;
@@ -1089,12 +1089,18 @@ fn park_question(
 }
 
 /// Keeps the changes of a `fileChange` item for the approval that may follow.
-fn remember_changes(view: &mut TurnView, params: &Value) {
-    let Some(item) = params.get("item") else { return };
-    if item.get("type").and_then(Value::as_str) != Some("fileChange") {
-        return;
-    }
-    if let (Some(id), Some(changes)) = (item.get("id").and_then(Value::as_str), item.get("changes")) {
+fn remember_changes(view: &mut TurnView, method: &str, params: &Value) {
+    let (id, changes) = match method {
+        "item/started" => match params.get("item") {
+            Some(item) if item.get("type").and_then(Value::as_str) == Some("fileChange") => {
+                (item.get("id"), item.get("changes"))
+            }
+            _ => return,
+        },
+        "item/fileChange/patchUpdated" => (params.get("itemId"), params.get("changes")),
+        _ => return,
+    };
+    if let (Some(id), Some(changes)) = (id.and_then(Value::as_str), changes) {
         view.file_changes.insert(id.to_string(), changes.clone());
     }
 }
@@ -1103,7 +1109,7 @@ fn remember_changes(view: &mut TurnView, params: &Value) {
 /// is for: nobody can agree to that.
 fn approval_card(view: &TurnView, method: &str, params: &Value) -> Option<(&'static str, Value)> {
     if method == "item/commandExecution/requestApproval" {
-        let mut card = pick(params, &["command", "cwd", "reason", "networkApprovalContext"]);
+        let mut card = pick(params, &["command", "cwd", "reason", "networkApprovalContext", "additionalPermissions"]);
         if card.get("command").is_none() && card.get("networkApprovalContext").is_none() {
             return None;
         }
@@ -1133,6 +1139,9 @@ fn approval_card(view: &TurnView, method: &str, params: &Value) -> Option<(&'sta
     }
     Some(("apply_patch", card))
 }
+
+/// Who answers approvals: the person, not one of Codex's agents.
+const REVIEWER: &str = "user";
 
 /// The parked context of an approval, in the run's question map.
 pub const APPROVAL_CONTEXT: &str = "codexApproval";
@@ -2266,10 +2275,17 @@ async fn handshake_and_start(
     view.asks_approvals =
         core.sink.is_chat() && !req.no_tools && req.permission.as_deref() == Some("manual");
     params["approvalPolicy"] = json!(if view.asks_approvals { "on-request" } else { "never" });
+    // Otherwise the reviewer comes from a config, also the project's own, and an
+    // agent could say yes in the user's place.
+    if view.asks_approvals {
+        params["approvalsReviewer"] = json!(REVIEWER);
+    }
     // Beside the folders of the user's own Codex settings, which
     // `sandbox_workspace_write.writable_roots` would replace. The sandbox still
     // decides: in a read-only one they are not writable.
-    if !folders.is_empty() {
+    // A thread keeps its folders: a resumed one is always told, so that one the
+    // user took back is closed.
+    if req.session_id.is_some() || !folders.is_empty() {
         let mut roots = vec![req.workspace.to_string_lossy().into_owned()];
         roots.extend(folders);
         params["runtimeWorkspaceRoots"] = json!(roots);
@@ -2310,6 +2326,11 @@ async fn handshake_and_start(
         .ok_or_else(|| format!("the codex app-server ended before {method} was answered"))?;
     if codex_read_only::requested(req) {
         codex_read_only::validate_thread(&result)?;
+    }
+    if view.asks_approvals {
+        if let Some(other) = result.get("approvalsReviewer").filter(|reviewer| *reviewer != REVIEWER) {
+            return Err(format!("Codex would not ask you for approvals (reviewer: {other}), so the turn was not started"));
+        }
     }
     let thread_id = result
         .pointer("/thread/id")
@@ -3373,7 +3394,7 @@ mod tests {
         let peer = r#"
 const assert = require('node:assert/strict');
 const mode = process.argv[1];
-const resumed = !['new', 'granted', 'asks'].includes(mode);
+const resumed = !['new', 'granted', 'asks', 'other-reviewer'].includes(mode);
 const granted = JSON.parse(process.argv[2]);
 const methods = ['initialize', resumed ? 'thread/resume' : 'thread/start'];
 if (mode === 'decision') methods.push('thread/turns/list');
@@ -3383,17 +3404,20 @@ require('node:readline').createInterface({input: process.stdin}).on('line', line
   const {id, method, params} = JSON.parse(line);
   assert.equal(method, methods[step++]);
   let result;
+  const asks = mode.endsWith('asks') || mode === 'other-reviewer';
   if (method === 'initialize') {
     assert.equal(params.capabilities.experimentalApi, resumed || granted.length > 0);
     result = {};
   } else if (method === 'thread/resume' || method === 'thread/start') {
-    assert.equal(params.approvalPolicy, mode === 'asks' ? 'on-request' : 'never');
-    assert.equal(params.sandbox, mode === 'asks' ? 'read-only' : 'workspace-write');
-    assert.deepEqual(params.runtimeWorkspaceRoots, granted.length ? [params.cwd, ...granted] : undefined);
+    assert.equal(params.approvalPolicy, asks ? 'on-request' : 'never');
+    assert.equal(params.sandbox, asks ? 'read-only' : 'workspace-write');
+    assert.deepEqual(params.runtimeWorkspaceRoots, resumed || granted.length ? [params.cwd, ...granted] : undefined);
+    assert.equal(params.approvalsReviewer, asks ? 'user' : undefined);
     assert.equal(params.excludeTurns, resumed ? true : undefined);
     assert.equal(params.threadId, resumed ? 'thread-123' : undefined);
     assert.equal(params.history, undefined);
-    result = {thread: {id: 'thread-123', turns: []}, model: 'test-model', reasoningEffort: 'high'};
+    result = {thread: {id: 'thread-123', turns: []}, model: 'test-model', reasoningEffort: 'high',
+      approvalsReviewer: mode === 'other-reviewer' ? 'auto_review' : 'user'};
   } else if (method === 'thread/turns/list') {
     assert.equal(params.threadId, 'thread-123');
     assert.equal(params.itemsView, 'full');
@@ -3419,7 +3443,7 @@ require('node:readline').createInterface({input: process.stdin}).on('line', line
 });
 "#;
         let here = env!("CARGO_MANIFEST_DIR").to_string();
-        for mode in ["new", "resume", "decision", "granted", "resume-granted", "asks"] {
+        for mode in ["new", "resume", "decision", "granted", "resume-granted", "asks", "resume-asks", "other-reviewer"] {
             let granted: Vec<String> = mode.ends_with("granted").then(|| here.clone()).into_iter().collect();
             let mut child = Command::new("node")
                 .args(["-e", peer, mode, &json!(granted).to_string()])
@@ -3431,7 +3455,7 @@ require('node:readline').createInterface({input: process.stdin}).on('line', line
             let stdin = Arc::new(TokioMutex::new(child.stdin.take()));
             let mut server = AppServer::new(stdin, child.stdout.take().unwrap());
             let req = SendRequest {
-                session_id: matches!(mode, "resume" | "decision" | "resume-granted").then(|| "thread-123".into()),
+                session_id: matches!(mode, "resume" | "decision" | "resume-granted" | "resume-asks").then(|| "thread-123".into()),
                 workspace: std::env::temp_dir(),
                 prompt: "Continue the conversation".into(),
                 prompt_contributions: Vec::new(),
@@ -3440,7 +3464,7 @@ require('node:readline').createInterface({input: process.stdin}).on('line', line
                 model: None,
                 effort: None,
                 service_tier: None,
-                permission: Some(if mode == "asks" { "manual" } else { "auto" }.into()),
+                permission: Some(if mode.ends_with("asks") || mode == "other-reviewer" { "manual" } else { "auto" }.into()),
                 // One that is gone is left out: the CLI could refuse the turn.
                 additional_dirs: granted.iter().cloned().chain(granted.iter().map(|_| "/gone/folder".into())).collect(),
                 context_off: Default::default(),
@@ -3467,6 +3491,10 @@ require('node:readline').createInterface({input: process.stdin}).on('line', line
                 Some(Duration::from_secs(5)),
             )
             .await;
+            if mode == "other-reviewer" {
+                assert!(result.err().unwrap().contains("auto_review"), "no turn when the user is not the one asked");
+                continue;
+            }
             let status = timeout(Duration::from_secs(5), child.wait())
                 .await
                 .expect("protocol peer must exit")
@@ -3822,6 +3850,14 @@ require('node:readline').createInterface({input: process.stdin}).on('line', line
         let card = flushed(&core, &emitter).into_iter().find(|event| event.0 == "question").unwrap().1;
         assert_eq!(card["permission"], json!({ "toolName": "apply_patch",
             "input": { "file_path": "/ws/a.txt", "kind": { "type": "add" }, "diff": "+uno" } }));
+        // The changes grew after the start: the card shows the last ones.
+        route(&core, &mut state, &mut view, &json!({ "method": "item/fileChange/patchUpdated",
+            "params": { "threadId": "sub-agent", "itemId": "f1", "changes": [{ "path": "/ws/b.txt", "kind": { "type": "delete" }, "diff": "-due" }] } }));
+        let (_, card) = approval_card(&view, method, &json!({ "itemId": "f1" })).unwrap();
+        assert_eq!(card["file_path"], json!("/ws/b.txt"));
+        let more = json!({ "command": "make", "additionalPermissions": { "network": { "enabled": true } } });
+        let (_, card) = approval_card(&view, "item/commandExecution/requestApproval", &more).unwrap();
+        assert_eq!(card, more);
         for (method, params) in [(method, json!({ "itemId": "f2" })), ("item/commandExecution/requestApproval", json!({ "itemId": "c1" }))] {
             assert!(matches!(ask(&core, &mut state, &mut view, method, params), Handled::Answer(_)), "{method}");
         }
