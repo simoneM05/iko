@@ -10,7 +10,7 @@
 // ?thread a finished job with commands and agents, ?thread=live the same one
 // while it works, ?grow writes a long answer in it, line by line (the view must
 // stay on the last one), ?commands with every command in sight,
-// ?asks the card an agent asks the user with (?asks=file, ?asks=show other questions),
+// ?asks the card an agent asks the user with (?asks=file, ?asks=show, ?asks=site other questions),
 // ?permit the card where Codex asks to run a command,
 // ?route=/settings?page=mcp the MCP page with invented servers,
 // ?click=A|B presses the buttons whose name starts with A, then B.
@@ -343,7 +343,7 @@ setTimeout(() => {
       file: { kind: "file", path: "/home/ada/reports/orders-2026.html", publish: true },
       show: { kind: "show", what: "file", name: "/home/ada/storefront/src/checkout/ExpiredLink.tsx" },
     } as const)[q.get("asks") as "file"] ?? ({ kind: "switch", off: "read" } as const);
-    raise(here, wanted, { yes: () => {} });
+    if (q.get("asks") !== "site") raise(here, wanted, { yes: () => {} });
     raise(here, { kind: "site", site: "https://shop.example", uses: true }, { yes: () => {} });
   }
   if (q.has("permit")) {
