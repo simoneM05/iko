@@ -349,6 +349,11 @@
       if (typeOf(element) === "file") refuse("Choosing a file is for the user: tell them.");
       return element;
     };
+    /** As the view has it, whatever the pinch zoom. */
+    const inView = (x, y) => {
+      const seen = window.visualViewport;
+      return { x: (x - (seen?.offsetLeft ?? 0)) * (seen?.scale ?? 1), y: (y - (seen?.offsetTop ?? 0)) * (seen?.scale ?? 1), across: innerWidth };
+    };
     const show = (element) => element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
 
     // --- What has the focus -------------------------------------------------
@@ -436,8 +441,17 @@
         if (spot.over) refuse(`${ref} is covered by something else (${refOf(spot.over)}): close or scroll that first.`);
         if (spot.over === null) refuse(`${ref} cannot be brought into view.`);
         if (first) ring(element);
-        const seen = window.visualViewport;
-        return { x: (spot.x - (seen?.offsetLeft ?? 0)) * (seen?.scale ?? 1), y: (spot.y - (seen?.offsetTop ?? 0)) * (seen?.scale ?? 1), across: innerWidth };
+        return inView(spot.x, spot.y);
+      },
+      /** The middle of what is seen of `ref`; null when none of it is. */
+      point({ ref, bring }) {
+        const element = usable(ref);
+        if (bring) show(element);
+        const [left, top] = cornerOf(element);
+        const rect = element.getBoundingClientRect();
+        const [from, to] = [Math.max(left + rect.left, 0), Math.min(left + rect.right, innerWidth)];
+        const [above, below] = [Math.max(top + rect.top, 0), Math.min(top + rect.bottom, innerHeight)];
+        return from < to && above < below ? inView((from + to) / 2, (above + below) / 2) : null;
       },
       /** Puts the focus in the field, or writes at once in one that is picked. */
       field({ ref, text, add }) {

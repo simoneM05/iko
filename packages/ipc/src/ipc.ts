@@ -578,6 +578,9 @@ export interface CliConfig {
  *  CLI never made its link (`claude --chrome` was never run). */
 export type ClaudeBrowserLink = "ready" | "noExtension" | "noManifest" | "unknown";
 
+/** What an agent may do on a site; to use it is to read it too. */
+export type SiteAccess = "read" | "use";
+
 export interface AppSettings {
   /** Modalità: "system" | "light" | "dark". */
   theme: string;
@@ -647,6 +650,9 @@ export interface AppSettings {
   /** Whether they may use them too: click, write, press keys. Changed only
    *  through `setAppUsePages`. */
   appUsePages?: boolean | null;
+  /** The sites agents may read, or use, for good and in every project, by
+   *  origin. Changed only through `setAppSite` and by the switches above. */
+  appSites?: Record<string, SiteAccess>;
   /** Codex config/session home (`CODEX_HOME`); null uses ~/.codex. */
   codexHome?: string | null;
   /** Max sessions listed per workspace in the sidebar (default 5). */
@@ -1743,6 +1749,11 @@ export const ipc = {
   allowAgentFile: (path: string, publish: boolean) => invoke<void>("app_file_allow", { path, publish }),
   setAppUsePages: async (on: boolean) => {
     await invoke<void>("app_use_pages_set", { on });
+    settingsPromise = null;
+  },
+  /** The user's "always" for one site; null takes it back. */
+  setAppSite: async (origin: string, access: SiteAccess | null) => {
+    await invoke<void>("app_site_set", { origin, access });
     settingsPromise = null;
   },
   /** Ends what an agent is doing in a page of the Browser panel (site_act.rs). */

@@ -213,6 +213,8 @@ pub async fn site_view_clear_cache(app: tauri::AppHandle) -> Result<(), String> 
 
 #[cfg(target_os = "linux")]
 pub use platform::{page_to_read, prepare};
+#[cfg(all(test, target_os = "linux"))]
+pub(crate) use platform::cut_out;
 
 #[cfg(not(target_os = "linux"))]
 mod platform {
@@ -385,7 +387,7 @@ mod platform {
     }
 
     /// Draws only the `visible` part of the page; all of it when that is None.
-    fn cut_out(web: &WebView, visible: &Rc<RefCell<Option<cairo::Region>>>) {
+    pub(crate) fn cut_out(web: &WebView, visible: &Rc<RefCell<Option<cairo::Region>>>) {
         let visible = Rc::clone(visible);
         // Not `connect_draw`: GTK saves and restores the picture around a
         // handler connected that way, so WebKit would draw without the clip.

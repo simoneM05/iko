@@ -6,7 +6,7 @@ import "@thock/i18n";
 import { localSite, siteInText } from "@thock/workbench/features/site/local-site";
 import { openLink } from "@thock/workbench/features/site/open-link";
 import { PUBLISHED_KEY, usePublished } from "@thock/workbench/features/site/published";
-import { consentOf, useReaders, viewOfTab } from "@thock/workbench/features/site/readers";
+import { consentOf, useConsentOf, useReaders, viewOfTab } from "@thock/workbench/features/site/readers";
 import { activeTab, hasUnseen, tabsOf, useSites } from "@thock/workbench/features/site/store";
 import { isClaudeArtifact, webPage } from "@thock/workbench/features/site/web-page";
 import { siteInChat } from "@thock/chat/features/chat/site-in-chat";
@@ -292,6 +292,8 @@ describe("the Browser panel", () => {
     const places: [number, boolean][] = [];
     const closed: number[] = [];
     const warm: boolean[] = [];
+    /** Past the half second in which a question takes no click. */
+    const later = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 520)));
     const place = () => container.querySelector<HTMLElement>("[data-web-page]");
     let id = 0;
     const news = (state: Partial<SiteViewState>) =>
@@ -427,7 +429,7 @@ describe("the Browser panel", () => {
     });
 
     it("an agent reads its site only after a yes, which the header takes back", async () => {
-      useReaders.setState({ byProject: {} });
+      useReaders.setState({ byProject: {}, always: {} });
       useSites.getState().open(page, "/ws");
       await render();
       await news({});
@@ -438,6 +440,7 @@ describe("the Browser panel", () => {
       expect(viewOfTab(tabsOf(useSites.getState(), "/ws").active!)).toBe(id);
       await act(async () => void useReaders.getState().ask("/ws", "https://claude.ai"));
       expect(question()).not.toBeNull();
+      await later();
       await press(button(/^don't allow$/i));
       expect([said(), question()]).toEqual(["denied", null]);
       expect(document.activeElement).toBe(button(/agents cannot read claude\.ai/i));
@@ -449,7 +452,7 @@ describe("the Browser panel", () => {
     });
 
     it("an agent uses its site only after a yes of its own, in place of the one to read", async () => {
-      useReaders.setState({ byProject: {}, uses: {}, acting: {}, stopped: {} });
+      useReaders.setState({ byProject: {}, uses: {}, always: {}, acting: {}, stopped: {} });
       useSites.getState().open(page, "/ws");
       await render();
       await news({});
@@ -460,13 +463,87 @@ describe("the Browser panel", () => {
         useReaders.getState().askUse("/ws", site);
       });
       expect(questions()).toEqual([expect.stringMatching(/use claude\.ai/i)]);
-      await press(button(/^allow$/i));
+      await later();
+      await press(button(/^until i close iko$/i));
       expect(questions()).toEqual([]);
       expect([useReaders.getState().uses["/ws"][site], consentOf(useReaders.getState(), "/ws", site)]).toEqual(["allowed", "allowed"]);
       expect(document.activeElement).toBe(button(/agents can use claude\.ai/i));
       await press(button(/agents can use claude\.ai/i));
       expect(useReaders.getState().uses["/ws"][site]).toBe("denied");
       expect(button(/agents can read claude\.ai/i)).toBeDefined();
+    });
+
+    it("a yes for good holds in every project, and the header takes it back", async () => {
+      const saved = vi.spyOn(ipc, "setAppSite").mockResolvedValue();
+      vi.spyOn(ipc, "stopSiteAct").mockResolvedValue();
+      useReaders.setState({ byProject: {}, uses: {}, always: {}, acting: {}, stopped: {} });
+      useSites.getState().open(page, "/ws");
+      await render();
+      await news({});
+      const site = "https://claude.ai";
+      const said = (project: string) => [consentOf(useReaders.getState(), project, site), useConsentOf(useReaders.getState(), project, site)];
+      const question = () => container.querySelector('[role="group"][aria-label*="claude.ai"]');
+      await act(async () => void useReaders.getState().askUse("/ws", site));
+      await later();
+      saved.mockRejectedValueOnce(new Error("disk full"));
+      await press(button(/^always$/i));
+      expect(question()!.querySelector("[role=alert]")!.textContent).toContain("disk full");
+      expect(said("/ws")).toEqual([null, "asked"]);
+      await press(button(/^always$/i));
+      expect(saved).toHaveBeenLastCalledWith(site, "use");
+      expect(question()).toBeNull();
+      expect([said("/ws"), said("/other")]).toEqual([["allowed", "allowed"], ["allowed", "allowed"]]);
+      expect(document.activeElement).toBe(button(/agents can always use claude\.ai/i));
+
+      await press(button(/agents can always use claude\.ai/i));
+      expect(saved).toHaveBeenLastCalledWith(site, "read");
+      expect([said("/ws"), said("/other")]).toEqual([["allowed", "denied"], ["allowed", null]]);
+      // Not saved: it holds now, and the user knows it will not last.
+      saved.mockRejectedValueOnce(new Error("disk full"));
+      await press(button(/agents can always read claude\.ai/i));
+      expect(saved).toHaveBeenLastCalledWith(site, null);
+      expect(said("/ws")).toEqual(["denied", "denied"]);
+      expect([...container.querySelectorAll("[role=alert]")].map((each) => each.textContent).join()).toContain("disk full");
+      // The header gives it back for this time only.
+      await press(button(/agents cannot read claude\.ai/i));
+      expect(saved).toHaveBeenCalledTimes(4);
+      expect(useReaders.getState().always).toEqual({});
+      // Still in the settings, it is taken out with the next no.
+      await press(button(/agents can read claude\.ai/i));
+      expect([saved.mock.calls.length, saved.mock.lastCall]).toEqual([5, [site, null]]);
+      // And the line under the header gives it for good again.
+      expect(button(/^always$/i)).toBeUndefined();
+      await press(button(/agents cannot read claude\.ai/i));
+      expect(container.textContent).toContain("Allowed until you close Iko.");
+      await press(button(/^always$/i));
+      expect(useReaders.getState().always).toEqual({ [site]: "read" });
+      expect(document.activeElement).toBe(button(/agents can always read claude\.ai/i));
+      expect(container.textContent).not.toContain("Allowed until you close Iko.");
+    });
+
+    it("takes no click meant for the question before, and a no said meanwhile wins over a yes for good", async () => {
+      const saved = vi.spyOn(ipc, "setAppSite").mockResolvedValue();
+      useReaders.setState({ byProject: {}, uses: {}, always: {}, acting: {}, stopped: {} });
+      useSites.getState().open(page, "/ws");
+      await render();
+      await news({});
+      const site = "https://claude.ai";
+      await act(async () => void useReaders.getState().ask("/ws", site));
+      await later();
+      await act(async () => void useReaders.getState().askUse("/ws", site));
+      await press(button(/^always$/i));
+      expect(saved).not.toHaveBeenCalled();
+      let written = () => {};
+      saved.mockImplementationOnce(() => new Promise((resolve) => (written = resolve)));
+      await later();
+      await press(button(/^always$/i));
+      await press(button(/^don't allow$/i));
+      expect(useReaders.getState().uses["/ws"][site]).toBe("asked");
+      // The no comes from the card over the message field.
+      await act(async () => useReaders.getState().answerUse("/ws", site, false));
+      await act(async () => written());
+      expect(saved).toHaveBeenLastCalledWith(site, null);
+      expect([useReaders.getState().always, useReaders.getState().uses["/ws"][site]]).toEqual([{}, "denied"]);
     });
 
     it("a yes taken back stops what is being done", async () => {
@@ -476,7 +553,7 @@ describe("the Browser panel", () => {
       const readers = () => useReaders.getState();
       const back = [() => readers().answerUse("/ws", site, false), () => readers().answer("/ws", site, false), () => readers().forget(), () => readers().forgetUses()];
       for (const [at, takeBack] of back.entries()) {
-        useReaders.setState({ byProject: {}, uses: {}, acting: {}, stopped: {} });
+        useReaders.setState({ byProject: {}, uses: {}, always: {}, acting: {}, stopped: {} });
         readers().answerUse("/ws", site, true);
         expect(stopped).toHaveBeenCalledTimes(at);
         takeBack();
@@ -491,7 +568,7 @@ describe("the Browser panel", () => {
 
     it("shows what an agent does in the page, with a way to stop it", async () => {
       const stopped = vi.spyOn(ipc, "stopSiteAct").mockResolvedValue();
-      useReaders.setState({ byProject: {}, uses: {}, acting: {}, stopped: {} });
+      useReaders.setState({ byProject: {}, uses: {}, always: {}, acting: {}, stopped: {} });
       useSites.getState().open(page, "/ws");
       await render();
       await news({});

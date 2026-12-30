@@ -48,10 +48,10 @@ it("asks one thing at a time, the oldest first, and takes no click meant for wha
   expect(cards()).toHaveLength(1);
   expect(cards()[0].textContent).toContain("1 more");
   expect(document.activeElement).toBe(document.body);
-  await press("Allow");
+  await press("Until I close Iko");
   expect(first).not.toHaveBeenCalled();
   later();
-  await press("Allow");
+  await press("Until I close Iko");
   expect(first).toHaveBeenCalledTimes(1);
   // The second click of a double one lands on the next question.
   await press("Allow");
@@ -79,6 +79,17 @@ it("a question comes before what is only to be seen, and going to the project en
   act(() => useChatStore.setState({ active: there }));
   show(there);
   expect(cards()[0].textContent).not.toContain("1 more");
+});
+
+it("takes a yes for good for a site only", async () => {
+  const [once, always] = [vi.fn(), vi.fn()];
+  show(here);
+  act(() => void raise("/w", site, { yes: once, always }));
+  later();
+  await press("Always");
+  expect([once.mock.calls.length, always.mock.calls.length]).toEqual([0, 1]);
+  ask({ kind: "file", path: "/tmp/p.html", publish: false });
+  expect([button("Allow"), button("Always")].map(Boolean)).toEqual([true, false]);
 });
 
 it("stays with the reason when the yes could not be done", async () => {

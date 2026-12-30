@@ -4,7 +4,7 @@ import { isSheet } from "@thock/files/features/files/blank-sheet";
 import { useFilesStore } from "@thock/files/features/files/store";
 import { ipc } from "@thock/ipc";
 import { raise, settle, useAgentRequests, waitForAnswer, whenAllowedLater, type Switch, type Wanted } from "@thock/workbench/features/agent-requests";
-import { PAGE_ACTIONS, useReaders, viewOfTab } from "@thock/workbench/features/site/readers";
+import { consentOf, PAGE_ACTIONS, useConsentOf, useReaders, viewOfTab } from "@thock/workbench/features/site/readers";
 import { activeTab, browsedProject, tabsOf, useSites } from "@thock/workbench/features/site/store";
 import { isWebPage, webPagesOpenHere } from "@thock/workbench/features/site/web-page";
 import { sessionKey, workbenchSession } from "@thock/workbench/session";
@@ -78,18 +78,19 @@ useAgentRequests.subscribe(({ open }, before) => {
 });
 
 /** The same question shows in the Browser panel: whoever is answered first. */
-useReaders.subscribe(({ byProject, uses }) => {
+useReaders.subscribe((state) => {
   for (const { id, project, wanted } of useAgentRequests.getState().open) {
     if (wanted.kind !== "site") continue;
-    const said = byProject[project]?.[wanted.site] === "denied" ? "denied" : (wanted.uses ? uses : byProject)[project]?.[wanted.site];
+    const reads = consentOf(state, project, wanted.site);
+    const said = wanted.uses && reads !== "denied" ? useConsentOf(state, project, wanted.site) : reads;
     if (said !== "asked") settle(id, said ? said === "allowed" : null);
   }
 });
 
 const SAID_NO = "The user said no: nothing was done. Do not ask again or go around it.";
 
-function needs(project: string, wanted: Wanted, yes: () => unknown, message: string, to: string, no?: () => unknown): never {
-  const request = raise(project, wanted, { yes, no });
+function needs(project: string, wanted: Wanted, yes: () => unknown, message: string, to: string, more?: { no: () => unknown; always: () => unknown }): never {
+  const request = raise(project, wanted, { yes, ...more });
   if (!request) throw new Error(SAID_NO);
   throw new NeedsUser(message, request, wanted.kind, to);
 }
@@ -261,7 +262,10 @@ function pageToRead(workspace: string): PageToRead {
   if (said === "asked") {
     showQuestion(url, workspace);
     const answer = (yes: boolean) => () => useReaders.getState().answer(workspace, origin, yes);
-    needs(workspace, { kind: "site", site: origin, uses: false }, answer(true), `Nothing was read: the user has to allow ${origin} first.`, `read ${origin}`, answer(false));
+    needs(workspace, { kind: "site", site: origin, uses: false }, answer(true), `Nothing was read: the user has to allow ${origin} first.`, `read ${origin}`, {
+      no: answer(false),
+      always: () => useReaders.getState().keep(workspace, origin, "read"),
+    });
   }
   return { view: loadedView(tab), origin };
 }
@@ -281,7 +285,10 @@ function pageToUse(workspace: string, wanted: unknown): PageToRead {
   if (said === "asked") {
     showQuestion(url, workspace);
     const answer = (yes: boolean) => () => useReaders.getState().answerUse(workspace, origin, yes);
-    needs(workspace, { kind: "site", site: origin, uses: true }, answer(true), `Nothing was done: the user has to let agents use ${origin} first.`, `use ${origin}`, answer(false));
+    needs(workspace, { kind: "site", site: origin, uses: true }, answer(true), `Nothing was done: the user has to let agents use ${origin} first.`, `use ${origin}`, {
+      no: answer(false),
+      always: () => useReaders.getState().keep(workspace, origin, "use"),
+    });
   }
   if (useSites.getState().shown !== workspace) {
     if (asksFromBehind(workspace)) throw new Error("Nothing was done: that page is not on screen, and the user may be looking at something else. Ask them to open the Browser panel on this project.");
