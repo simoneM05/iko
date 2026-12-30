@@ -64,6 +64,4 @@ pub(crate) mod engine {
     pub(crate) use crate::codex;
     #[cfg(test)]
     pub(crate) use crate::{plan_review, registry, Engine};
-    #[cfg(test)]
-    pub(crate) use thock_engine_api::registry::ProcessRegistry;
 }

@@ -2,6 +2,8 @@ import { create } from "zustand";
 import { workbenchSession } from "../../session";
 import { localSite } from "./local-site";
 import { usePublished } from "./published";
+import { viewOfTab } from "./readers";
+import { reloadSiteView } from "./site-view";
 import { isClaudeArtifact, webPage, webPagesOpenHere } from "./web-page";
 
 export interface SiteTab {
@@ -71,6 +73,13 @@ const shownHere = (address: string) => localSite(address) ?? (webPagesOpenHere()
 
 const tabFor = (url: string | null): SiteTab => ({ id: ++ids, url, asked: url, title: "", loads: 0 });
 const load = (tab: SiteTab, url: string): SiteTab => ({ ...tab, url, asked: url, title: "", loads: tab.loads + 1 });
+/** A page with a view of its own is loaded again there: a new view would forget
+ *  what the page keeps for its session, a sign-in included, and its history. */
+const reloadedInView = (tab: SiteTab): boolean => {
+  const view = viewOfTab(tab.id);
+  if (view !== null) reloadSiteView(view);
+  return view !== null;
+};
 const change = (tabs: SiteTabs, id: number, next: (tab: SiteTab) => SiteTab): SiteTabs => ({
   ...tabs,
   list: tabs.list.map((tab) => (tab.id === id ? next(tab) : tab)),
@@ -107,11 +116,12 @@ export const useSites = create<SitesStore>((set, get) => {
     open: (address, project = activeProject()) => {
       const url = shownHere(address);
       if (!url || !project) return false;
-      update(project, (tabs) => {
-        // A tab nobody wrote in yet is as good as a new one.
-        const at = tabs.list.find((tab) => tab.url === url || tab.asked === url) ?? tabs.list.find((tab) => tab.url === null);
-        return at ? { ...change(tabs, at.id, (tab) => load(tab, url)), active: at.id } : show(tabs, tabFor(url));
-      });
+      const { list } = tabsOf(get(), project);
+      // A tab nobody wrote in yet is as good as a new one.
+      const at = list.find((tab) => tab.url === url || tab.asked === url) ?? list.find((tab) => tab.url === null);
+      const again = at?.url === url && reloadedInView(at);
+      update(project, (tabs) =>
+        at ? { ...(again ? tabs : change(tabs, at.id, (tab) => load(tab, url))), active: at.id } : show(tabs, tabFor(url)));
       set((s) => ({ project, requests: s.requests + 1 }));
       return true;
     },
@@ -164,7 +174,11 @@ export const useSites = create<SitesStore>((set, get) => {
         const list = tabs.list.filter((tab) => tab.id !== id);
         return { ...tabs, list, active: tabs.active === id ? ((list[at] ?? list[at - 1])?.id ?? null) : tabs.active };
       }),
-    reload: (id, project) => update(project, (tabs) => change(tabs, id, (tab) => ({ ...tab, loads: tab.loads + 1 }))),
+    reload: (id, project) => {
+      const tab = tabsOf(get(), project).list.find((item) => item.id === id);
+      if (!tab || reloadedInView(tab)) return;
+      update(project, (tabs) => change(tabs, id, (item) => ({ ...item, loads: item.loads + 1 })));
+    },
     moved: (id, { url, title }, project) => {
       // Its own name, for one already in the list of the published pages.
       if (title && isClaudeArtifact(url) && usePublished.getState().list.some((item) => url.startsWith(item.url) && !item.title)) {

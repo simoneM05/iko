@@ -366,12 +366,15 @@ describe("QuestionCard free-form Other", () => {
   });
 
   it.each([
-    ["Allow once", { decision: "allow" }, "answered"],
-    ["Deny", null, "dismissed"],
-  ] as const)("tool approval sends the explicit decision for %s", async (label, decision, status) => {
+    ["claude", "Allow once", { decision: "allow" }, "answered"],
+    ["claude", "Deny", null, "dismissed"],
+    ["codex", "Allow once", { decision: "allow" }, "answered"],
+    ["codex", "Deny", null, "dismissed"],
+  ] as const)("tool approval of %s sends the explicit decision for %s", async (engine, label, decision, status) => {
     const notify = vi.spyOn(notifications, "notifyPermissionRequest").mockResolvedValue();
     const event = {
       ...questionEvent(),
+      engine,
       data: {
         requestId: "approval-1",
         permission: { toolName: "Bash", input: { command: "pwd" } },

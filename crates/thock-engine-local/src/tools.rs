@@ -1,6 +1,6 @@
 //! What a local model can do in the open folder: list, read, search, and
-//! create a new file. Nothing outside the folder, no command, no change to a
-//! file that exists. Creating is only prepared here: the turn asks the user
+//! create a new file. Outside it, only reading in the folders the user granted
+//! to the agents; no command, no change to a file that exists. Creating is only prepared here: the turn asks the user
 //! first (`NewFile::create` is called after a yes).
 
 use std::io::{Read, Write};
@@ -42,7 +42,7 @@ pub fn definitions(italian: bool) -> Vec<Value> {
         tool(
             "list_files",
             pick("Elenca i file della cartella", "List the files of the folder"),
-            json!({ "path": text(pick("sottocartella, facoltativa", "subfolder, optional")) }),
+            json!({ "path": text(pick("cartella, facoltativa", "folder, optional")) }),
             &[],
         ),
         tool(
@@ -60,7 +60,10 @@ pub fn definitions(italian: bool) -> Vec<Value> {
         tool(
             "search_text",
             pick("Cerca una parola in tutti i file", "Search a word in all the files"),
-            json!({ "query": text(pick("parola da cercare", "word to search")) }),
+            json!({
+                "query": text(pick("parola da cercare", "word to search")),
+                "path": text(pick("cartella, facoltativa", "folder, optional")),
+            }),
             &["query"],
         ),
         tool(
@@ -82,6 +85,8 @@ pub fn definitions(italian: bool) -> Vec<Value> {
 #[derive(Clone)]
 pub struct Folder {
     root: PathBuf,
+    /// Other folders the user lets the agents read.
+    granted: Vec<PathBuf>,
 }
 
 /// A file that may be created if the user agrees.
@@ -93,27 +98,41 @@ pub struct NewFile {
 }
 
 impl Folder {
-    pub fn open(path: &Path) -> Result<Self, String> {
-        std::fs::canonicalize(path)
-            .map(|root| Self { root })
-            .map_err(|e| format!("The folder {} cannot be opened: {e}", path.display()))
+    pub fn open(path: &Path, granted: &[String]) -> Result<Self, String> {
+        let root = std::fs::canonicalize(path)
+            .map_err(|e| format!("The folder {} cannot be opened: {e}", path.display()))?;
+        // One that is gone gives nothing to read.
+        let granted = granted
+            .iter()
+            .filter_map(|dir| std::fs::canonicalize(dir).ok())
+            .filter(|dir| dir.is_dir() && !dir.starts_with(&root))
+            .collect();
+        Ok(Self { root, granted })
     }
 
-    /// An existing path inside the folder, links followed.
+    /// The other folders, one per line, as the tools want them.
+    pub fn others(&self) -> String {
+        self.names(&self.granted, false)
+    }
+
+    /// An existing path the model may read, links followed.
     fn existing(&self, path: &str) -> Result<PathBuf, String> {
         let asked = path.trim();
         let full = std::fs::canonicalize(self.root.join(asked))
             .map_err(|_| format!("{asked}: no such file"))?;
-        if full.starts_with(&self.root) {
+        if full.starts_with(&self.root) || self.granted.iter().any(|dir| full.starts_with(dir)) {
             Ok(full)
         } else {
             Err(format!("{asked}: outside the open folder"))
         }
     }
 
+    /// Relative in the open folder, whole anywhere else.
     fn relative(&self, path: &Path) -> String {
-        path.strip_prefix(&self.root)
-            .unwrap_or(path)
+        let Ok(inside) = path.strip_prefix(&self.root) else {
+            return path.to_string_lossy().into_owned();
+        };
+        inside
             .iter()
             .map(|part| part.to_string_lossy())
             .collect::<Vec<_>>()
@@ -170,12 +189,18 @@ impl Folder {
         names.join("\n")
     }
 
-    pub fn list(&self, args: &Value) -> Result<String, String> {
+    /// The folder a call names; the open one when it names none.
+    fn dir_arg(&self, args: &Value) -> Result<PathBuf, String> {
         let path = args.get("path").and_then(Value::as_str).unwrap_or("");
         let dir = self.existing(path)?;
         if !dir.is_dir() {
             return Err(format!("{path}: not a folder"));
         }
+        Ok(dir)
+    }
+
+    pub fn list(&self, args: &Value) -> Result<String, String> {
+        let dir = self.dir_arg(args)?;
         let (files, more) = self.walk(&dir, MAX_LISTED);
         if files.is_empty() {
             return Ok("no files".to_string());
@@ -215,7 +240,7 @@ impl Folder {
 
     pub fn search(&self, args: &Value) -> Result<String, String> {
         let query = text_arg(args, "query")?.to_lowercase();
-        let (files, more) = self.walk(&self.root, MAX_WALK);
+        let (files, more) = self.walk(&self.dir_arg(args)?, MAX_WALK);
         let mut found = Vec::new();
         'files: for file in &files {
             let Ok(text) = read_text(file, MAX_SEARCH_FILE_BYTES) else { continue };
@@ -362,7 +387,7 @@ mod tests {
         std::fs::write(base.join("work/sub/b.md"), "due\n").unwrap();
         std::fs::write(base.join("work/.env"), "KEY=due\n").unwrap();
         std::fs::write(base.join("work/image.bin"), b"due\0due").unwrap();
-        let folder = Folder::open(&base.join("work")).unwrap();
+        let folder = Folder::open(&base.join("work"), &[]).unwrap();
         (Scratch(base), folder)
     }
 
@@ -403,6 +428,30 @@ mod tests {
     }
 
     #[test]
+    fn a_granted_folder_can_be_read_and_nothing_beside_it() {
+        let (scratch, _) = scratch();
+        let base = std::fs::canonicalize(&scratch.0).unwrap();
+        std::fs::create_dir(base.join("notes")).unwrap();
+        std::fs::write(base.join("notes/n.txt"), "due note\n").unwrap();
+        let path = |name: &str| base.join(name).to_string_lossy().into_owned();
+        let folder = Folder::open(&base.join("work"), &[path("notes"), path("gone")]).unwrap();
+        assert_eq!(folder.others(), path("notes"));
+        let note = base.join("notes").join("n.txt").to_string_lossy().into_owned();
+        assert_eq!(folder.list(&json!({ "path": path("notes") })).unwrap(), note);
+        assert_eq!(folder.read(&json!({ "path": note })).unwrap(), "due note\n");
+        assert_eq!(
+            folder.search(&json!({ "query": "due", "path": path("notes") })).unwrap(),
+            format!("{note}:1: due note")
+        );
+        // Without a folder the search stays in the project.
+        assert!(!folder.search(&json!({ "query": "due" })).unwrap().contains("note"));
+        assert!(folder.read(&json!({ "path": path("secret.txt") })).is_err());
+        assert!(folder.read(&json!({ "path": format!("{}/../secret.txt", path("notes")) })).is_err());
+        // Reading only.
+        assert!(folder.prepare(&json!({ "path": format!("{note}.new"), "content": "x" })).is_err());
+    }
+
+    #[test]
     fn a_new_file_never_replaces_one_and_is_never_hidden() {
         let (scratch, folder) = scratch();
         let args = |path: &str| json!({ "path": path, "content": "x;y\n" });
@@ -417,7 +466,7 @@ mod tests {
         assert!(folder.create(&file).is_err());
         // An absolute path inside the folder is the same file.
         let inside = scratch.0.join("work/new.txt");
-        let inside = Folder::open(&scratch.0.join("work")).unwrap().root.join(inside.file_name().unwrap());
+        let inside = Folder::open(&scratch.0.join("work"), &[]).unwrap().root.join(inside.file_name().unwrap());
         assert_eq!(folder.prepare(&args(inside.to_str().unwrap())).unwrap().shown, "new.txt");
     }
 

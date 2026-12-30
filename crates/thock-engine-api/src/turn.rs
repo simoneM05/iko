@@ -93,6 +93,13 @@ pub trait PlanStore: Send + Sync {
 
 pub const TOOL_PERMISSION_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(300);
 
+/// Why [`TurnCore::ask_permission`] showed no new card.
+#[derive(Debug, PartialEq, Eq)]
+pub enum PermissionNotAsked {
+    AlreadyAsked,
+    RunEnded,
+}
+
 /// Mutable per-run streaming state shared by the reader loop's dispatch.
 pub struct TurnState {
     pub seq: u64,
@@ -407,33 +414,66 @@ impl TurnCore {
             Err(ToolDenial::User) => Some("deny"),
             Err(_) => None,
         };
-        if let Some(decision) = decision {
-            crate::activity::observe(
-                &self.run_id,
-                &self.engine_id,
-                &EngineEvent::QuestionSettled {
-                    request_id: request_id.to_string(),
-                },
-            );
-            state.push(
-                &self.sink,
-                &self.run_id,
-                &self.engine_id,
-                "question_settled",
-                serde_json::json!({
-                    "requestId": request_id,
-                    "decision": decision,
-                }),
-            );
-        } else {
-            self.dispatch_event(
-                state,
-                EngineEvent::QuestionSettled {
-                    request_id: request_id.to_string(),
-                },
-            );
-        }
+        self.settle_permission(state, request_id, decision);
         Ok(())
+    }
+
+    /// Asks the user about one call of a tool, in the card every engine shares,
+    /// and keeps `parked` for whoever writes the answer back.
+    pub fn ask_permission(
+        &self,
+        state: &mut TurnState,
+        request_id: &str,
+        tool_use_id: Option<&str>,
+        tool_name: &str,
+        input: &Value,
+        parked: Value,
+    ) -> Result<(), PermissionNotAsked> {
+        let entry = self.registry.get(&self.run_id).ok_or(PermissionNotAsked::RunEnded)?;
+        {
+            let mut questions = entry.questions.lock().map_err(|_| PermissionNotAsked::RunEnded)?;
+            if questions.contains_key(request_id) {
+                return Err(PermissionNotAsked::AlreadyAsked);
+            }
+            questions.insert(request_id.to_string(), parked);
+        }
+        state.gen_end();
+        crate::activity::tool_permission_requested(&self.run_id, &self.engine_id, request_id);
+        state.push(
+            &self.sink,
+            &self.run_id,
+            &self.engine_id,
+            "question",
+            serde_json::json!({
+                "requestId": request_id,
+                "toolUseId": tool_use_id,
+                "permission": { "toolName": tool_name, "input": input },
+            }),
+        );
+        Ok(())
+    }
+
+    /// Closes a permission card. `decision` ("allow" or "deny") only when the
+    /// user took one; without it the card says it is no longer valid.
+    pub fn settle_permission(&self, state: &mut TurnState, request_id: &str, decision: Option<&str>) {
+        let settled = EngineEvent::QuestionSettled { request_id: request_id.to_string() };
+        let Some(decision) = decision else {
+            self.dispatch_event(state, settled);
+            return;
+        };
+        if let Some(entry) = self.registry.get(&self.run_id) {
+            if let Ok(mut questions) = entry.questions.lock() {
+                questions.remove(request_id);
+            }
+        }
+        crate::activity::observe(&self.run_id, &self.engine_id, &settled);
+        state.push(
+            &self.sink,
+            &self.run_id,
+            &self.engine_id,
+            "question_settled",
+            serde_json::json!({ "requestId": request_id, "decision": decision }),
+        );
     }
 
     pub fn settle_answered_question(&self, state: &mut TurnState, request_id: &str, answered: bool) {
@@ -944,43 +984,23 @@ impl TurnCore {
                     && !tool_name.trim().is_empty()
                     && input.is_object()
                 {
-                    if let Some(entry) = self.registry.get(&self.run_id) {
-                        if let Ok(mut questions) = entry.questions.lock() {
-                            if questions.contains_key(&request_id) {
-                                return;
-                            }
-                            questions.insert(
-                                request_id.clone(),
-                                serde_json::json!({
-                                    "claudePermission": input,
-                                    "toolName": tool_name,
-                                    "toolUseId": tool_use_id,
-                                }),
-                            );
-                            drop(questions);
+                    let parked = serde_json::json!({
+                        "claudePermission": input,
+                        "toolName": tool_name,
+                        "toolUseId": tool_use_id,
+                    });
+                    match self.ask_permission(
+                        state, &request_id, tool_use_id.as_deref(), &tool_name, &input, parked,
+                    ) {
+                        Ok(()) => {
                             state.permission_deadlines.insert(
-                                request_id.clone(),
+                                request_id,
                                 tokio::time::Instant::now() + TOOL_PERMISSION_TIMEOUT,
-                            );
-                            state.gen_end();
-                            crate::activity::tool_permission_requested(
-                                &self.run_id,
-                                &self.engine_id,
-                                &request_id,
-                            );
-                            state.push(
-                                &self.sink,
-                                &self.run_id,
-                                &self.engine_id,
-                                "question",
-                                serde_json::json!({
-                                    "requestId": request_id,
-                                    "toolUseId": tool_use_id,
-                                    "permission": { "toolName": tool_name, "input": input },
-                                }),
                             );
                             return;
                         }
+                        Err(PermissionNotAsked::AlreadyAsked) => return,
+                        Err(PermissionNotAsked::RunEnded) => {}
                     }
                 }
                 let registry = Arc::clone(&self.registry);

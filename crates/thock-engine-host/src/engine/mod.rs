@@ -1577,6 +1577,11 @@ pub async fn answer_question(
             .answer_tool_permission(&entry.run_id, request_id, answers.as_ref())
             .await;
     }
+    if input.get(codex_app::APPROVAL_CONTEXT).is_some() {
+        return codex_app::answer_approval(
+            &state.processes, &entry.run_id, &request_id, answers.as_ref(),
+        ).await;
+    }
     if let Some(context) = input.get("kimiAcp") {
         let frame = kimi_acp::answer_frame(context, answers.as_ref())?;
         state

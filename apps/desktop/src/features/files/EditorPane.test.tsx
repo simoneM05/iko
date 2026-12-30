@@ -128,7 +128,9 @@ describe("session editor recovery and wrapping", () => {
     useFilesStore.getState().newSheet();
     useFilesStore.setState((s) => ({ fileStates: { "untitled:1": { ...s.fileStates["untitled:1"], notKept: true } } }));
     await act(async () => root.render(<EditorPane path="untitled:1" />));
-    expect(container.querySelector('[role="status"]')?.textContent).toBe(i18n.t("files.sheetNotKept"));
+    // The editor's search panel may have a status of its own.
+    const said = Array.from(container.querySelectorAll('[role="status"]'), (status) => status.textContent);
+    expect(said).toContain(i18n.t("files.sheetNotKept"));
   });
 
   it("offers external editing without exposing a truncated editable document", async () => {

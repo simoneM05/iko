@@ -12,6 +12,15 @@ pub enum ToolDenial {
     Unshown,
 }
 
+/// The answer of a permission card: `{"decision":"allow"}`, or nothing for a no.
+pub fn allowed_by(answer: Option<&serde_json::Value>) -> Result<bool, String> {
+    match answer {
+        None => Ok(false),
+        Some(value) if *value == serde_json::json!({ "decision": "allow" }) => Ok(true),
+        Some(_) => Err("invalid tool permission decision".into()),
+    }
+}
+
 /// Claude stream-json `control_response` for a `can_use_tool` request: reply
 /// using the exact input parked by the host.
 pub fn tool_permission_response(

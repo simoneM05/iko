@@ -320,11 +320,7 @@ impl ProcessRegistry {
         request_id: String,
         answer: Option<&Value>,
     ) -> Result<(), String> {
-        let allow = match answer {
-            None => false,
-            Some(value) if *value == serde_json::json!({ "decision": "allow" }) => true,
-            Some(_) => return Err("invalid tool permission decision".into()),
-        };
+        let allow = crate::permission::allowed_by(answer)?;
         let sender = self.5.lock()
             .map_err(|_| "tool permission state is poisoned".to_string())?
             .get(run_id).cloned()

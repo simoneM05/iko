@@ -1,5 +1,6 @@
 import { ipc, type AppSettings } from "@thock/ipc";
-import { isWeb, pickFile, pickSavePath } from "@thock/ipc/platform";
+import { exportText } from "@thock/ipc/export-text";
+import { pickFile } from "@thock/ipc/platform";
 import { changeZoom, readZoomPct, ZOOM_MAX, ZOOM_MIN } from "@thock/ipc/zoom";
 import i18n, { LANGUAGE_STORAGE_KEY, normalizeLanguagePreference, resolveLanguage } from "@thock/i18n";
 import { normalizeUiPrefs, readUiPrefs, UI_PREFS_DEFAULTS, writeUiPrefs, type UiPrefs } from "@thock/ui/kit/ui-prefs";
@@ -140,23 +141,9 @@ const NULLABLE: readonly string[] = [
 const isNullable = (key: string) =>
   key.startsWith("notif") || NULLABLE.includes(key) || (key.endsWith("Shortcut") && key !== "composerSendShortcut");
 
-/** "saved" | "downloaded", or null when the user closed the dialog. */
-export async function exportSettings(title: string): Promise<string | null> {
+export async function exportSettings(title: string) {
   const text = JSON.stringify(settingsFileOf(await ipc.getAppSettings()), null, 2);
-  const name = "iko-settings.json";
-  if (!isWeb) {
-    const path = await pickSavePath(title, name);
-    if (!path) return null;
-    await ipc.writeFile(path, text);
-    return "saved";
-  }
-  const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-  return "downloaded";
+  return exportText(title, "iko-settings.json", text, "application/json");
 }
 
 /** False when the user closed the dialog. */

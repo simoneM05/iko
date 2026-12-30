@@ -1,4 +1,4 @@
-//! Saves a blank sheet where the user says.
+//! Saves a text where the user says: a blank sheet, an exported file.
 //!
 //! The save dialog is opened here and not in the page: a path that comes from
 //! the page is refused outside the projects, one the user has just picked in

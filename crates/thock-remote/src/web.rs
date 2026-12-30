@@ -9,6 +9,7 @@
 
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU16, Ordering};
 
 use parking_lot::Mutex;
 
@@ -72,6 +73,14 @@ impl WebAccessTransition<'_> {
     pub(crate) async fn ensure(&self, app: tauri::AppHandle) -> Result<WebAccessInfo, String> {
         ensure_web_access_locked(app).await
     }
+}
+
+/// The port of the running server, 0 for none: asked at every address a page of
+/// the Browser panel goes to, where no app handle is at hand.
+static RUNNING_PORT: AtomicU16 = AtomicU16::new(0);
+
+pub fn running_port() -> Option<u16> {
+    Some(RUNNING_PORT.load(Ordering::Relaxed)).filter(|port| *port != 0)
 }
 
 struct Running {
@@ -232,6 +241,7 @@ async fn ensure_web_access_locked(app: tauri::AppHandle) -> Result<WebAccessInfo
             Some(running.info.clone())
         } else {
             *guard = candidate.take();
+            RUNNING_PORT.store(port, Ordering::Relaxed);
             None
         }
     };
@@ -257,6 +267,7 @@ pub async fn web_access_stop(app: tauri::AppHandle) -> Result<(), String> {
     let state = app.state::<WebAccessState>();
     let _transition = state.lock_transition().await;
     if let Some(running) = state.inner.lock().take() {
+        RUNNING_PORT.store(0, Ordering::Relaxed);
         stop_running(&app.state::<Arc<BroadcastEmit>>(), running);
     }
     Ok(())
