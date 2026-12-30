@@ -32,6 +32,31 @@ export function changelogEntryFor(version: string): ChangelogEntry | undefined {
 
 export const CHANGELOG_DATA: ChangelogEntry[] = [
   {
+    version: "0.7.25",
+    date: "2026-12-30",
+    content: {
+      en: `# Allow a site once, for good
+
+When an agent asks to use a site, you can now say "Always". And while it works in a page, you see where its pointer goes.
+
+## Say yes once
+
+![The card where an agent asks to use a site, with the answer "Always"](/release-notes/0.7.25/always.webp)
+
+Answer "Always" and Iko does not ask again for that site, in any project, even after a restart. "Until I close Iko" and "Don't allow" are still there.
+
+You change your mind from the two buttons at the top of the Browser panel: one click stops the agents on that site everywhere.
+
+## See what the agent does
+
+While an agent uses a page, a violet arrow moves to what it is about to click, write in or scroll, with a ring at the click. It fades when the agent is done, and Stop hides it at once. On Linux.
+
+## Improvements
+
+- **Questions about a site:** the bar in the Browser panel ignores a click in its first half second, so you don't answer by accident.`,
+    },
+  },
+  {
     version: "0.7.24",
     date: "2026-12-30",
     content: {
@@ -93,8 +118,6 @@ What you write in a blank sheet stays when you close Iko, with nothing to save. 
 An agent that needs your permission no longer stops, or sends you to the settings: it asks you, there and then.
 
 ## Agents ask instead of giving up
-
-![A card above the message box where an agent asks to publish a file outside the project](/release-notes/0.7.22/asks.webp)
 
 When an agent needs your permission, a card above the message box asks you, and the agent goes on after your yes. It asks to read or use a site, to turn on something you had turned off, or to open a file outside your projects.
 

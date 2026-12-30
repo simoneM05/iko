@@ -5200,7 +5200,7 @@ dependencies = [
 
 [[package]]
 name = "thock"
-version = "0.7.24"
+version = "0.7.25"
 dependencies = [
  "axum",
  "base64 0.22.1",
