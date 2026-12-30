@@ -182,11 +182,12 @@ impl Turn<'_> {
         let models_dir = self.config.models_dir.clone().ok_or(NO_FOLDER)?;
         let workspace = req.workspace.clone();
         let wanted = req.model.clone();
+        let granted = req.additional_dirs.clone();
         let saved = !req.no_tools;
         let resumed = req.session_id.clone().filter(|_| saved);
         let (model, folder, mut session, forgotten) = blocking(move || {
             let model = find_model(&models_dir, wanted.as_deref())?;
-            let folder = Folder::open(&workspace)?;
+            let folder = Folder::open(&workspace, &granted)?;
             let previous = resumed.as_deref().and_then(Session::resume);
             let forgotten = resumed.is_some() && previous.is_none();
             let session = match previous {
@@ -213,7 +214,7 @@ impl Turn<'_> {
         });
         session.user(&req.prompt)?;
 
-        let system = saved.then(|| instructions(self.config.italian, self.app.is_some(), &session.overview));
+        let system = saved.then(|| instructions(self.config.italian, self.app.is_some(), &session.overview, &folder.others()));
         let mut same_calls: HashMap<(String, String), u32> = HashMap::new();
         let mut told_cut = false;
         for round in 0..=MAX_ROUNDS {
@@ -488,7 +489,7 @@ pub(crate) fn choice(question: &str, header: &str, (allow, detail): (&str, &str)
 /// Short on purpose: every word here is read before the first answer. The
 /// rules were tried on small models, which otherwise ask which file to open
 /// instead of looking for it.
-fn instructions(italian: bool, window: bool, overview: &str) -> String {
+fn instructions(italian: bool, window: bool, overview: &str, others: &str) -> String {
     let rules = if italian {
         "Sei un assistente che lavora nella cartella dell'utente. Rispondi in breve, nella lingua dell'utente.\n\
          REGOLE:\n\
@@ -509,7 +510,12 @@ fn instructions(italian: bool, window: bool, overview: &str) -> String {
     let window = if window { crate::app::rule(italian) } else { "" };
     let listed = if italian { "File nella cartella all'inizio della chat:" } else { "Files in the folder at the start of the chat:" };
     let files = if overview.is_empty() { "-" } else { overview };
-    format!("{rules}{window}{listed}\n{files}")
+    let others = match (others.is_empty(), italian) {
+        (true, _) => String::new(),
+        (false, true) => format!("\nAltre cartelle che puoi leggere, con il percorso completo:\n{others}"),
+        (false, false) => format!("\nOther folders you can read, with the full path:\n{others}"),
+    };
+    format!("{rules}{window}{listed}\n{files}{others}")
 }
 
 async fn blocking<T: Send + 'static>(

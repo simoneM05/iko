@@ -89,10 +89,11 @@ pub struct SendRequest {
     /// resolves it against the modes it can actually honor at spawn (see
     /// `Engine::resolve_permission`).
     pub permission: Option<String>,
-    /// User-granted extra directories (db `granted_roots`); claude launches
-    /// pass them as `--add-dir` so reads outside the workspace stop hitting
-    /// headless permission denials. Engines without an equivalent flag
-    /// ignore them.
+    /// User-granted extra directories (db `granted_roots`), handed over in
+    /// each engine's own way: `--add-dir` for Claude Code, CodeBuddy and
+    /// Antigravity, a field of the session for Kimi and Codex, the reading
+    /// tools of a local model. The others do not keep to the project folder,
+    /// so for them there is nothing to open.
     pub additional_dirs: Vec<String>,
     /// Skills and MCP servers the user switched off for this conversation
     /// (context map); only claude can honor it.
