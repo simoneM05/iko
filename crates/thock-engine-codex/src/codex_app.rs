@@ -22,10 +22,12 @@
 //! shapes are terminal so a newer CLI cannot hang the pump until the prompt
 //! timeout.
 //!
-//! Approvals are declined, never granted: the CLI runs with
-//! `approvalPolicy: "never"` and the sandbox is the enforced boundary, exactly
-//! as the exec transport's auto-decline behaves, so answering "approve" here
-//! would hand the model a privilege the app never offered.
+//! Approvals are asked for in one case only: a chat in `manual`, which runs in
+//! the read-only sandbox with `approvalPolicy: "on-request"`. There a command or
+//! a change of files that needs more parks the turn on a permission card, and
+//! only the user's yes is an "accept", for that call alone. Every other run
+//! keeps `"never"` and declines: the sandbox is the boundary, and answering
+//! "accept" would hand the model a privilege the app never offered.
 //!
 //! Plan approval (next_turn): a `permission == "plan"` run starts its turn
 //! with `collaborationMode {mode:"plan"}` (EXPERIMENTAL in the 0.154.0
@@ -59,6 +61,9 @@ use super::qoder_session::{
     encode_ndjson, jsonrpc_id_key, jsonrpc_request, jsonrpc_result_response, teardown, KILL_POLL,
     PROMPT_TIMEOUT, RPC_HANDSHAKE_TIMEOUT,
 };
+use thock_engine_api::registry::ProcessRegistry;
+use thock_engine_api::turn::{PermissionNotAsked, TOOL_PERMISSION_TIMEOUT};
+
 use super::plan_review::{self, PlanDecision, PlanReview, PlanReviewKind};
 use super::{
     assistant_message, read_line_capped, spawn_stderr_capture, tool_call_message,
@@ -136,6 +141,10 @@ struct TurnView {
     /// same response must not be counted twice.
     counted_total: Option<Value>,
     exit_unconfirmed: bool,
+    /// What the CLI needs a yes for becomes a card; otherwise it is declined.
+    asks_approvals: bool,
+    /// The changes of each `fileChange` item: its approval names only the item.
+    file_changes: HashMap<String, Value>,
     isolated_home: Option<std::path::PathBuf>,
     /// This run is a human-approved planning turn (`permission == "plan"`):
     /// only then do plan deltas/items feed the approval backbone — a plan
@@ -372,7 +381,7 @@ fn route(core: &TurnCore, state: &mut TurnState, view: &mut TurnView, value: &Va
     };
     let params = value.get("params").cloned().unwrap_or(Value::Null);
     match value.get("id").filter(|id| !id.is_null()) {
-        Some(id) => handle_server_request(core, state, method, id, &params),
+        Some(id) => handle_server_request(core, state, view, method, id, &params),
         None => handle_notification(core, state, view, method, &params),
     }
 }
@@ -381,6 +390,7 @@ fn route(core: &TurnCore, state: &mut TurnState, view: &mut TurnView, value: &Va
 fn handle_server_request(
     core: &TurnCore,
     state: &mut TurnState,
+    view: &TurnView,
     method: &str,
     id: &Value,
     params: &Value,
@@ -399,14 +409,13 @@ fn handle_server_request(
             park_question(core, state, id, params, cards, ids);
             Handled::Parked
         }
-        // Always declined: `approvalPolicy` is pinned to "never" and the
-        // sandbox is the boundary this app chose, so approving here would be a
-        // privilege escalation the exec transport never allowed either.
+        // Parked only in a chat that asks; see the note on approvals above.
         "item/commandExecution/requestApproval" | "item/fileChange/requestApproval" => {
-            Handled::Answer(jsonrpc_result_response(
-                id,
-                json!({ "decision": "decline" }),
-            ))
+            if view.asks_approvals && park_approval(core, state, view, method, id, params) {
+                Handled::Parked
+            } else {
+                Handled::Answer(approval_response(id, false))
+            }
         }
         // An empty profile grants nothing, and still settles the request.
         "item/permissions/requestApproval" => {
@@ -453,6 +462,14 @@ fn handle_notification(
     method: &str,
     params: &Value,
 ) -> Handled {
+    // These two before the filter: a sub-agent's approval is asked here too.
+    if method == "serverRequest/resolved" {
+        settle_approval(core, state, params);
+        return Handled::Ignore;
+    }
+    if view.asks_approvals {
+        remember_changes(view, method, params);
+    }
     if is_foreign_thread(view, params) {
         return Handled::Ignore;
     }
@@ -1071,6 +1088,166 @@ fn park_question(
     }
 }
 
+/// Keeps the changes of a `fileChange` item for the approval that may follow.
+fn remember_changes(view: &mut TurnView, method: &str, params: &Value) {
+    let (id, changes) = match method {
+        "item/started" => match params.get("item") {
+            Some(item) if item.get("type").and_then(Value::as_str) == Some("fileChange") => {
+                (item.get("id"), item.get("changes"))
+            }
+            _ => return,
+        },
+        "item/fileChange/patchUpdated" => (params.get("itemId"), params.get("changes")),
+        _ => return,
+    };
+    if let (Some(id), Some(changes)) = (id.and_then(Value::as_str), changes) {
+        view.file_changes.insert(id.to_string(), changes.clone());
+    }
+}
+
+/// What the user is asked to allow. None when the request does not say what it
+/// is for: nobody can agree to that.
+fn approval_card(view: &TurnView, method: &str, params: &Value) -> Option<(&'static str, Value)> {
+    if method == "item/commandExecution/requestApproval" {
+        let mut card = pick(params, &["command", "cwd", "reason", "networkApprovalContext", "additionalPermissions"]);
+        if card.get("command").is_none() && card.get("networkApprovalContext").is_none() {
+            return None;
+        }
+        // Not a new command: text typed into one that runs, for example.
+        if let Some(kind) = params.get("kind").and_then(Value::as_str).filter(|kind| *kind != "command") {
+            card["kind"] = json!(kind);
+        }
+        return Some(("shell", card));
+    }
+    let changes = params
+        .get("itemId")
+        .and_then(Value::as_str)
+        .and_then(|id| view.file_changes.get(id))
+        .and_then(Value::as_array)
+        .filter(|changes| !changes.is_empty())?;
+    let mut card = pick(params, &["reason", "grantRoot"]);
+    match changes.as_slice() {
+        [change] => {
+            card["file_path"] = change.get("path").cloned().unwrap_or(Value::Null);
+            for key in ["kind", "diff"] {
+                if let Some(value) = change.get(key) {
+                    card[key] = value.clone();
+                }
+            }
+        }
+        _ => card["changes"] = json!(changes),
+    }
+    Some(("apply_patch", card))
+}
+
+/// Who answers approvals: the person, not one of Codex's agents.
+const REVIEWER: &str = "user";
+
+/// The parked context of an approval, in the run's question map.
+pub const APPROVAL_CONTEXT: &str = "codexApproval";
+
+/// Shows the permission card and leaves the CLI waiting. Without an answer it
+/// is declined after the time every permission card has.
+fn park_approval(
+    core: &TurnCore,
+    state: &mut TurnState,
+    view: &TurnView,
+    method: &str,
+    id: &Value,
+    params: &Value,
+) -> bool {
+    let Some((tool, card)) = approval_card(view, method, params) else {
+        return false;
+    };
+    let request_id = id.to_string();
+    let parked = json!({ APPROVAL_CONTEXT: { "rpcId": id } });
+    let item = params.get("itemId").and_then(Value::as_str);
+    match core.ask_permission(state, &request_id, item, tool, &card, parked) {
+        Ok(()) => {}
+        Err(PermissionNotAsked::AlreadyAsked) => return true,
+        Err(PermissionNotAsked::RunEnded) => return false,
+    }
+    let registry = Arc::clone(&core.registry);
+    let run_id = core.run_id.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(TOOL_PERMISSION_TIMEOUT).await;
+        // Answered, withdrawn or ended in the meantime: nothing to do.
+        if let Err(error) = write_approval(&registry, &run_id, &request_id, None).await {
+            eprintln!("[codex] the approval was not declined after its time: {error}");
+        }
+    });
+    true
+}
+
+fn approval_response(id: &Value, allow: bool) -> Value {
+    jsonrpc_result_response(id, json!({ "decision": if allow { "accept" } else { "decline" } }))
+}
+
+/// Writes the user's choice for a parked approval. The card closes when the CLI
+/// says it has it (`serverRequest/resolved`).
+pub async fn answer_approval(
+    registry: &ProcessRegistry,
+    run_id: &str,
+    request_id: &str,
+    answer: Option<&Value>,
+) -> Result<(), String> {
+    let allow = thock_engine_api::permission::allowed_by(answer)?;
+    if write_approval(registry, run_id, request_id, Some(allow)).await? {
+        Ok(())
+    } else {
+        Err("this request was already answered".to_string())
+    }
+}
+
+/// `choice` None: nobody answered in time. False: there was nothing left to
+/// answer. The first to write its choice in the parked context is the one that
+/// answers, so a late yes never follows a no.
+async fn write_approval(
+    registry: &ProcessRegistry,
+    run_id: &str,
+    request_id: &str,
+    choice: Option<bool>,
+) -> Result<bool, String> {
+    let Some(entry) = registry.get(run_id) else { return Ok(false) };
+    let note = |decision: Option<Value>| -> Result<Option<Value>, String> {
+        let mut questions = entry.questions.lock().map_err(|_| "question state is poisoned".to_string())?;
+        let Some(parked) = questions.get_mut(request_id).and_then(|parked| parked.get_mut(APPROVAL_CONTEXT)) else {
+            return Ok(None);
+        };
+        match decision {
+            Some(_) if parked.get("decision").is_some() => return Ok(None),
+            Some(decision) => parked["decision"] = decision,
+            None => {
+                parked.as_object_mut().map(|parked| parked.remove("decision"));
+            }
+        }
+        Ok(parked.get("rpcId").cloned())
+    };
+    let Some(id) = note(Some(json!(choice.map(|allow| if allow { "allow" } else { "deny" }))))? else {
+        return Ok(false);
+    };
+    let frame = approval_response(&id, choice == Some(true));
+    if let Err(error) = registry.write_line(run_id, frame.to_string()).await {
+        // Still open: the user can try again.
+        note(None)?;
+        return Err(error);
+    }
+    Ok(true)
+}
+
+/// The CLI has its answer, or no longer needs one: the card closes with what the
+/// user chose, if they did.
+fn settle_approval(core: &TurnCore, state: &mut TurnState, params: &Value) {
+    let Some(request_id) = params.get("requestId").map(Value::to_string) else { return };
+    let decision = core.registry.get(&core.run_id).and_then(|entry| {
+        let questions = entry.questions.lock().ok()?;
+        questions.get(&request_id)?.get(APPROVAL_CONTEXT).map(|parked| parked["decision"].clone())
+    });
+    if let Some(decision) = decision {
+        core.settle_permission(state, &request_id, decision.as_str());
+    }
+}
+
 /// Converts app-server async AgentMessage question metadata into generic question-card data.
 fn async_question_cards(item: &Value) -> Vec<Value> {
     let Some(questions) = item.get("questions").and_then(Value::as_array) else {
@@ -1329,6 +1506,21 @@ fn sandbox_for(permission: Option<&str>) -> &'static str {
         Some(codex_read_only::PERMISSION) => "read-only",
         _ => "workspace-write",
     }
+}
+
+/// The folders the user granted that are still there. The planning run is
+/// closed in its own project and gets none.
+async fn granted_folders(req: &SendRequest) -> Vec<String> {
+    let mut found = Vec::new();
+    if codex_read_only::requested(req) {
+        return found;
+    }
+    for dir in &req.additional_dirs {
+        if tokio::fs::metadata(dir).await.is_ok_and(|meta| meta.is_dir()) {
+            found.push(dir.clone());
+        }
+    }
+    found
 }
 
 /// The turn's input blocks: the prompt, then one local-image block per
@@ -2011,7 +2203,9 @@ async fn handshake_and_start(
     // turn — there is no degraded fallback.
     // Codex 0.150 requires this opt-in for `thread/resume.excludeTurns`;
     // the field is stable from 0.151, which also accepts the capability.
+    let folders = granted_folders(req).await;
     let experimental = req.session_id.is_some()
+        || !folders.is_empty()
         || codex_read_only::requested(req)
         || decision.is_some()
         || req.permission.as_deref() == Some("plan");
@@ -2067,8 +2261,8 @@ async fn handshake_and_start(
         }
     }
     // Resuming re-attaches the conversation the app already holds; starting
-    // opens a new one. Both take the run's sandbox, and approvals stay pinned
-    // off: this client has no approval UI and the sandbox is the boundary.
+    // opens a new one. Both take the run's sandbox, and approvals stay off
+    // unless this is a chat that asks (see the note on approvals above).
     let deadline = Instant::now()
         + if req.session_id.is_some() {
             RESUME_TIMEOUT
@@ -2078,7 +2272,24 @@ async fn handshake_and_start(
     let (method, mut params) = thread_open_request(req.session_id.as_deref());
     params["cwd"] = json!(req.workspace.to_string_lossy());
     params["sandbox"] = json!(sandbox_for(req.permission.as_deref()));
-    params["approvalPolicy"] = json!("never");
+    view.asks_approvals =
+        core.sink.is_chat() && !req.no_tools && req.permission.as_deref() == Some("manual");
+    params["approvalPolicy"] = json!(if view.asks_approvals { "on-request" } else { "never" });
+    // Otherwise the reviewer comes from a config, also the project's own, and an
+    // agent could say yes in the user's place.
+    if view.asks_approvals {
+        params["approvalsReviewer"] = json!(REVIEWER);
+    }
+    // Beside the folders of the user's own Codex settings, which
+    // `sandbox_workspace_write.writable_roots` would replace. The sandbox still
+    // decides: in a read-only one they are not writable.
+    // A thread keeps its folders: a resumed one is always told, so that one the
+    // user took back is closed.
+    if req.session_id.is_some() || !folders.is_empty() {
+        let mut roots = vec![req.workspace.to_string_lossy().into_owned()];
+        roots.extend(folders);
+        params["runtimeWorkspaceRoots"] = json!(roots);
+    }
     if codex_read_only::requested(req) {
         params["ephemeral"] = json!(true);
         params["dynamicTools"] = json!([]);
@@ -2115,6 +2326,11 @@ async fn handshake_and_start(
         .ok_or_else(|| format!("the codex app-server ended before {method} was answered"))?;
     if codex_read_only::requested(req) {
         codex_read_only::validate_thread(&result)?;
+    }
+    if view.asks_approvals {
+        if let Some(other) = result.get("approvalsReviewer").filter(|reviewer| *reviewer != REVIEWER) {
+            return Err(format!("Codex would not ask you for approvals (reviewer: {other}), so the turn was not started"));
+        }
     }
     let thread_id = result
         .pointer("/thread/id")
@@ -2404,7 +2620,7 @@ async fn verify_plan_item(
 pub struct PlanDecisionHost {
     pub db: Arc<thock_db::Db>,
     pub sink: Arc<crate::event_sink::EventSink>,
-    pub processes: Arc<thock_engine_api::registry::ProcessRegistry>,
+    pub processes: Arc<ProcessRegistry>,
     pub plans: Arc<dyn thock_engine_api::turn::PlanStore>,
     /// The host's `engine_bin(settings, engine_id)` (bin override, codex
     /// home, PATH).
@@ -2714,7 +2930,6 @@ pub(super) fn terminal_message(raw: String, stderr_buf: &Mutex<String>) -> Strin
 mod tests {
     use super::*;
     use crate::engine::registry::ChildEntry;
-    use crate::engine::ProcessRegistry;
     use crate::event_sink::{Emit, EventSink};
     use std::collections::HashMap;
 
@@ -3179,7 +3394,8 @@ mod tests {
         let peer = r#"
 const assert = require('node:assert/strict');
 const mode = process.argv[1];
-const resumed = mode !== 'new';
+const resumed = !['new', 'granted', 'asks', 'other-reviewer'].includes(mode);
+const granted = JSON.parse(process.argv[2]);
 const methods = ['initialize', resumed ? 'thread/resume' : 'thread/start'];
 if (mode === 'decision') methods.push('thread/turns/list');
 methods.push('turn/start');
@@ -3188,16 +3404,20 @@ require('node:readline').createInterface({input: process.stdin}).on('line', line
   const {id, method, params} = JSON.parse(line);
   assert.equal(method, methods[step++]);
   let result;
+  const asks = mode.endsWith('asks') || mode === 'other-reviewer';
   if (method === 'initialize') {
-    assert.equal(params.capabilities.experimentalApi, resumed);
+    assert.equal(params.capabilities.experimentalApi, resumed || granted.length > 0);
     result = {};
   } else if (method === 'thread/resume' || method === 'thread/start') {
-    assert.equal(params.approvalPolicy, 'never');
-    assert.equal(params.sandbox, 'workspace-write');
+    assert.equal(params.approvalPolicy, asks ? 'on-request' : 'never');
+    assert.equal(params.sandbox, asks ? 'read-only' : 'workspace-write');
+    assert.deepEqual(params.runtimeWorkspaceRoots, resumed || granted.length ? [params.cwd, ...granted] : undefined);
+    assert.equal(params.approvalsReviewer, asks ? 'user' : undefined);
     assert.equal(params.excludeTurns, resumed ? true : undefined);
     assert.equal(params.threadId, resumed ? 'thread-123' : undefined);
     assert.equal(params.history, undefined);
-    result = {thread: {id: 'thread-123', turns: []}, model: 'test-model', reasoningEffort: 'high'};
+    result = {thread: {id: 'thread-123', turns: []}, model: 'test-model', reasoningEffort: 'high',
+      approvalsReviewer: mode === 'other-reviewer' ? 'auto_review' : 'user'};
   } else if (method === 'thread/turns/list') {
     assert.equal(params.threadId, 'thread-123');
     assert.equal(params.itemsView, 'full');
@@ -3222,9 +3442,11 @@ require('node:readline').createInterface({input: process.stdin}).on('line', line
   });
 });
 "#;
-        for mode in ["new", "resume", "decision"] {
+        let here = env!("CARGO_MANIFEST_DIR").to_string();
+        for mode in ["new", "resume", "decision", "granted", "resume-granted", "asks", "resume-asks", "other-reviewer"] {
+            let granted: Vec<String> = mode.ends_with("granted").then(|| here.clone()).into_iter().collect();
             let mut child = Command::new("node")
-                .args(["-e", peer, mode])
+                .args(["-e", peer, mode, &json!(granted).to_string()])
                 .stdin(Stdio::piped())
                 .stdout(Stdio::piped())
                 .kill_on_drop(true)
@@ -3233,7 +3455,7 @@ require('node:readline').createInterface({input: process.stdin}).on('line', line
             let stdin = Arc::new(TokioMutex::new(child.stdin.take()));
             let mut server = AppServer::new(stdin, child.stdout.take().unwrap());
             let req = SendRequest {
-                session_id: (mode != "new").then(|| "thread-123".into()),
+                session_id: matches!(mode, "resume" | "decision" | "resume-granted" | "resume-asks").then(|| "thread-123".into()),
                 workspace: std::env::temp_dir(),
                 prompt: "Continue the conversation".into(),
                 prompt_contributions: Vec::new(),
@@ -3242,8 +3464,9 @@ require('node:readline').createInterface({input: process.stdin}).on('line', line
                 model: None,
                 effort: None,
                 service_tier: None,
-                permission: Some("auto".into()),
-                additional_dirs: Vec::new(),
+                permission: Some(if mode.ends_with("asks") || mode == "other-reviewer" { "manual" } else { "auto" }.into()),
+                // One that is gone is left out: the CLI could refuse the turn.
+                additional_dirs: granted.iter().cloned().chain(granted.iter().map(|_| "/gone/folder".into())).collect(),
                 context_off: Default::default(),
                 provider_id: None,
                 memory_bot: None,
@@ -3268,6 +3491,10 @@ require('node:readline').createInterface({input: process.stdin}).on('line', line
                 Some(Duration::from_secs(5)),
             )
             .await;
+            if mode == "other-reviewer" {
+                assert!(result.err().unwrap().contains("auto_review"), "no turn when the user is not the one asked");
+                continue;
+            }
             let status = timeout(Duration::from_secs(5), child.wait())
                 .await
                 .expect("protocol peer must exit")
@@ -3534,6 +3761,106 @@ require('node:readline').createInterface({input: process.stdin}).on('line', line
         };
         assert_eq!(frame["id"], json!(4));
         assert_eq!(frame["result"], json!({ "decision": "decline" }));
+    }
+
+    fn asking() -> TurnView {
+        TurnView { asks_approvals: true, thread_id: Some("main".into()), ..TurnView::default() }
+    }
+
+    fn ask(core: &TurnCore, state: &mut TurnState, view: &mut TurnView, method: &str, params: Value) -> Handled {
+        route(core, state, view, &json!({ "jsonrpc": "2.0", "id": 4, "method": method, "params": params }))
+    }
+
+    /// The parked entry's stdin, as the CLI reads it.
+    fn with_stdin(registry: &ProcessRegistry) -> (Child, ChildStdout) {
+        let mut cat = Command::new("cat")
+            .stdin(Stdio::piped()).stdout(Stdio::piped()).kill_on_drop(true).spawn().unwrap();
+        let mut entry = registry.get("test-run").unwrap();
+        entry.stdin = Some(Arc::new(TokioMutex::new(cat.stdin.take())));
+        registry.insert("test-run".into(), entry);
+        let out = cat.stdout.take().unwrap();
+        (cat, out)
+    }
+
+    async fn answered(out: ChildStdout) -> Value {
+        use tokio::io::AsyncBufReadExt;
+        let mut line = String::new();
+        timeout(Duration::from_secs(5), BufReader::new(out).read_line(&mut line)).await.unwrap().unwrap();
+        serde_json::from_str(&line).unwrap()
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn an_approval_in_a_chat_that_asks_waits_for_the_users_choice() {
+        for (answer, wire, shown) in [
+            (Some(json!({ "decision": "allow" })), "accept", "allow"),
+            (None, "decline", "deny"),
+        ] {
+            let (core, registry, emitter) = test_core();
+            let (_cat, out) = with_stdin(&registry);
+            let (mut state, mut view) = (TurnState::new(None), asking());
+            let params = json!({ "threadId": "sub-agent", "itemId": "c1", "command": "rm -rf build", "cwd": "/ws", "reason": null });
+            let handled = ask(&core, &mut state, &mut view, "item/commandExecution/requestApproval", params);
+            assert!(matches!(handled, Handled::Parked));
+            let card = flushed(&core, &emitter).into_iter().find(|event| event.0 == "question").unwrap().1;
+            assert_eq!(card["requestId"], json!("4"));
+            assert_eq!(card["permission"], json!({ "toolName": "shell", "input": { "command": "rm -rf build", "cwd": "/ws" } }));
+
+            assert!(answer_approval(&registry, "test-run", "4", Some(&json!({ "decision": "always" }))).await.is_err());
+            answer_approval(&registry, "test-run", "4", answer.as_ref()).await.unwrap();
+            assert!(answer_approval(&registry, "test-run", "4", None).await.is_err(), "one answer only");
+            assert_eq!(answered(out).await, json!({ "jsonrpc": "2.0", "id": 4, "result": { "decision": wire } }));
+
+            route(&core, &mut state, &mut view, &json!({
+                "method": "serverRequest/resolved", "params": { "threadId": "sub-agent", "requestId": 4 },
+            }));
+            let settled = flushed(&core, &emitter).into_iter().find(|event| event.0 == "question_settled").unwrap().1;
+            assert_eq!(settled, json!({ "requestId": "4", "decision": shown }));
+            assert!(registry.take_questions("test-run").is_empty());
+        }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test(start_paused = true)]
+    async fn an_approval_nobody_answers_is_declined_and_its_card_expires() {
+        let (core, registry, emitter) = test_core();
+        let (_cat, out) = with_stdin(&registry);
+        let (mut state, mut view) = (TurnState::new(None), asking());
+        ask(&core, &mut state, &mut view, "item/commandExecution/requestApproval", json!({ "itemId": "c1", "command": "make" }));
+        tokio::time::sleep(TOOL_PERMISSION_TIMEOUT + Duration::from_secs(1)).await;
+        tokio::time::resume();
+        assert_eq!(answered(out).await["result"], json!({ "decision": "decline" }));
+        assert!(answer_approval(&registry, "test-run", "4", Some(&json!({ "decision": "allow" }))).await.is_err());
+        route(&core, &mut state, &mut view, &json!({ "method": "serverRequest/resolved", "params": { "requestId": 4 } }));
+        let settled = flushed(&core, &emitter).into_iter().find(|event| event.0 == "question_settled").unwrap().1;
+        assert_eq!(settled, json!({ "requestId": "4" }));
+    }
+
+    #[tokio::test]
+    async fn an_approval_of_changes_shows_them_and_one_that_says_nothing_is_declined() {
+        let (core, _registry, emitter) = test_core();
+        let (mut state, mut view) = (TurnState::new(None), asking());
+        route(&core, &mut state, &mut view, &json!({
+            "method": "item/started",
+            "params": { "threadId": "sub-agent", "item": { "type": "fileChange", "id": "f1",
+                "changes": [{ "path": "/ws/a.txt", "kind": { "type": "add" }, "diff": "+uno" }] } },
+        }));
+        let method = "item/fileChange/requestApproval";
+        assert!(matches!(ask(&core, &mut state, &mut view, method, json!({ "itemId": "f1" })), Handled::Parked));
+        let card = flushed(&core, &emitter).into_iter().find(|event| event.0 == "question").unwrap().1;
+        assert_eq!(card["permission"], json!({ "toolName": "apply_patch",
+            "input": { "file_path": "/ws/a.txt", "kind": { "type": "add" }, "diff": "+uno" } }));
+        // The changes grew after the start: the card shows the last ones.
+        route(&core, &mut state, &mut view, &json!({ "method": "item/fileChange/patchUpdated",
+            "params": { "threadId": "sub-agent", "itemId": "f1", "changes": [{ "path": "/ws/b.txt", "kind": { "type": "delete" }, "diff": "-due" }] } }));
+        let (_, card) = approval_card(&view, method, &json!({ "itemId": "f1" })).unwrap();
+        assert_eq!(card["file_path"], json!("/ws/b.txt"));
+        let more = json!({ "command": "make", "additionalPermissions": { "network": { "enabled": true } } });
+        let (_, card) = approval_card(&view, "item/commandExecution/requestApproval", &more).unwrap();
+        assert_eq!(card, more);
+        for (method, params) in [(method, json!({ "itemId": "f2" })), ("item/commandExecution/requestApproval", json!({ "itemId": "c1" }))] {
+            assert!(matches!(ask(&core, &mut state, &mut view, method, params), Handled::Answer(_)), "{method}");
+        }
     }
 
     #[tokio::test]

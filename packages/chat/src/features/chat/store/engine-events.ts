@@ -1319,7 +1319,7 @@ function onToolPermission(
   permission: NonNullable<NonNullable<Message["question"]>["permission"]>,
   toolUseId?: string | null,
 ) {
-  if (event.engine !== "claude" || !permission.toolName || !permission.input) return;
+  if (!permission.toolName || !permission.input) return;
   let added = false;
   updateLiveMessages(deps, key, event, (messages) => {
     if (messages.some((m) => m.question?.permission &&
