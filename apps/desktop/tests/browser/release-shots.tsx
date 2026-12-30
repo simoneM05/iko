@@ -362,6 +362,14 @@ setTimeout(() => {
   if (q.has("btw")) {
     void askSideQuestion(active, "Why does the link last 30 days?").then(() => q.get("btw") !== "one" && askSideQuestion(active, "And if it expires?"));
   }
+  // ?sheet a blank sheet with values in it (?sheet=empty: nothing yet).
+  if (q.has("sheet")) {
+    void import("@thock/files/features/files/store").then(({ useFilesStore }) => {
+      useFilesStore.getState().newSheet();
+      const path = useFilesStore.getState().openFiles.at(-1)!;
+      if (q.get("sheet") !== "empty") useFilesStore.getState().setDraft(path, "Order totals, October\n\n1042\t118.40\n1043\t62.00\n1044\t240.15\n1045\t18.90\n");
+    });
+  }
   // ?single a single-use chat (with ?new: one not started).
   if (q.has("single")) {
     setSingleUse(key, true);

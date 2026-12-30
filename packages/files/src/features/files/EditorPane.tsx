@@ -14,6 +14,7 @@ import { useUiPrefs } from "@thock/ui/kit/ui-prefs";
 import { useActionFeedback } from "@thock/ui/components/base/action-feedback";
 import { CenteredSpinner, EmptyState } from "@thock/ui/components/base/empty-state";
 import { IS_MAC, isWeb } from "@thock/ipc/platform";
+import { isSheet } from "./blank-sheet";
 import { FileChangedOnDisk, fileName, useFilesStore } from "./store";
 import type { OpenFileState } from "./store";
 import { BinaryFileView, ImageFileView } from "./EditorFallbackViews";
@@ -251,12 +252,15 @@ function FileEditor({ path, header, content, viewMode, onViewModeChange, wordWra
   }, []);
 
   const name = entry?.name ?? fileName(path);
-  const isMarkdown = isMarkdownFile(name);
-  const isHtml = isHtmlFile(name);
+  // The title of a sheet is its first line: "notes.md" there says nothing about the text.
+  const sheet = isSheet(path);
+  const kindName = sheet ? "" : name;
+  const isMarkdown = isMarkdownFile(kindName);
+  const isHtml = isHtmlFile(kindName);
   // HTML gets the preview toggle only where the preview protocol exists
   // (desktop), and opens as code: rendering runs the page's scripts, so it
   // waits for an explicit click (see editor-view-mode.ts).
-  const canPreview = canPreviewFile(name, !isWeb);
+  const canPreview = canPreviewFile(kindName, !isWeb);
 
   const savedText = content.text ?? "";
   const draft = useFilesStore((s) => s.drafts[path] ?? savedText);
@@ -447,7 +451,7 @@ function FileEditor({ path, header, content, viewMode, onViewModeChange, wordWra
   useEffect(() => {
     let cancelled = false;
     setLangExt([]);
-    const desc = LanguageDescription.matchFilename(languages, name);
+    const desc = LanguageDescription.matchFilename(languages, kindName);
     if (!desc) return;
     void desc.load().then((ext) => {
       if (!cancelled) setLangExt([ext]);
@@ -455,13 +459,20 @@ function FileEditor({ path, header, content, viewMode, onViewModeChange, wordWra
     return () => {
       cancelled = true;
     };
-  }, [name]);
+  }, [kindName]);
 
   const save = useCallback(async (overwrite = false) => {
     setSaving(true);
     setSaveError(null);
     setChangedOnDisk(false);
     try {
+      // The tab goes on as the file's, in a new editor: the caret stays where it is.
+      const caret = editorRef.current?.state.selection.main.head;
+      if (sheet && caret !== undefined) {
+        useFilesStore.setState((s) => s.fileStates[path]
+          ? { fileStates: { ...s.fileStates, [path]: { ...s.fileStates[path], caret } } }
+          : s);
+      }
       await saveFile(path, draft, overwrite);
     } catch (e) {
       if (e instanceof FileChangedOnDisk) return setChangedOnDisk(true);
@@ -481,27 +492,29 @@ function FileEditor({ path, header, content, viewMode, onViewModeChange, wordWra
     } finally {
       setSaving(false);
     }
-  }, [path, draft, saveFile]);
+  }, [path, draft, saveFile, sheet]);
 
   // Cmd/Ctrl+S saves from anywhere while this editor is mounted. The listener
-  // subscribes once; refs keep it reading the latest save/dirty/saving so it
+  // subscribes once; refs keep it reading the latest save/canSave/saving so it
   // isn't re-attached on every keystroke. The refs sync after commit; the
   // only reader is the keydown handler, which always fires post-commit.
   const saveRef = useRef(save);
-  const dirtyRef = useRef(dirty);
+  // An empty sheet can be saved too: it makes an empty file.
+  const canSave = dirty || sheet;
+  const canSaveRef = useRef(canSave);
   const savingRef = useRef(saving);
   const activeRef = useRef(isActiveTab);
   useEffect(() => {
     saveRef.current = save;
-    dirtyRef.current = dirty;
+    canSaveRef.current = canSave;
     savingRef.current = saving;
     activeRef.current = isActiveTab;
   });
   // Settings › General: save by itself shortly after the last keystroke. Not
-  // the file of a conversation, and never over a file that changed on disk
+  // the file of a conversation or a blank sheet, and never over a file that changed on disk
   // meanwhile (an agent may be writing it): that choice stays with the user.
   const { autoSaveFiles } = useUiPrefs();
-  const autoSave = autoSaveFiles && dirty && !saving && !underGlass && !entry?.session;
+  const autoSave = autoSaveFiles && dirty && !saving && !underGlass && !entry?.session && !sheet;
   const triedRef = useRef<string | null>(null);
   useEffect(() => {
     // One try per text: a failure must not repeat every second.
@@ -529,12 +542,12 @@ function FileEditor({ path, header, content, viewMode, onViewModeChange, wordWra
   }, [autoSave, draft, savedText, path, content.encoding, t]);
   // Save key lives in the shortcut runtime (default ⌘S, configurable in
   // Settings → Shortcuts). Refs keep the handler reading the latest
-  // save/dirty/saving so it isn't re-registered on every keystroke.
+  // save/canSave/saving so it isn't re-registered on every keystroke.
   useEffect(() => {
     if (readOnly) return;
     return registerShortcutHandler("saveFile", () => {
       if (!activeRef.current) return;
-      if (dirtyRef.current && !savingRef.current) void saveRef.current();
+      if (canSaveRef.current && !savingRef.current) void saveRef.current();
     });
   }, [readOnly]);
 
@@ -569,9 +582,10 @@ function FileEditor({ path, header, content, viewMode, onViewModeChange, wordWra
         encoding={content.encoding ?? "utf-8"}
         decodeError={content.decodeError === true}
         truncated={content.truncated}
-        encodingChangeDisabled={dirty || content.readOnly === true || content.truncated || Boolean(entry?.session)}
+        encodingChangeDisabled={dirty || content.readOnly === true || content.truncated || sheet || Boolean(entry?.session)}
         onEncodingChange={(encoding) => void reloadFile(path, encoding)}
         dirty={dirty}
+        canSave={canSave}
         readOnly={readOnly}
         canPreview={canPreview}
         isMarkdown={isMarkdown}
@@ -598,6 +612,11 @@ function FileEditor({ path, header, content, viewMode, onViewModeChange, wordWra
           <Button variant="secondary" size="small" onClick={() => void reloadFile(path)}>{t("files.changedReload")}</Button>
           <Button variant="secondary" size="small" disabled={saving} onClick={() => void save(true)}>{t("files.changedOverwrite")}</Button>
         </div>
+      )}
+      {entry?.notKept && (
+        <p role="status" className="shrink-0 border-b border-border-button-default px-3 py-1.5 text-caption-1-regular text-text-secondary">
+          {t("files.sheetNotKept")}
+        </p>
       )}
       {saveError && (
         <p className="shrink-0 break-all border-b border-border-button-default px-3 py-1.5 text-caption-1-regular text-text-error-primary">
@@ -635,6 +654,13 @@ function FileEditor({ path, header, content, viewMode, onViewModeChange, wordWra
             onCreateEditor={(view) => {
               editorRef.current = view;
               setEditorView(view);
+              const caret = entry?.caret;
+              if (caret === undefined || !isActiveTab) return;
+              view.dispatch({ selection: { anchor: Math.min(caret, view.state.doc.length) } });
+              view.focus();
+              useFilesStore.setState((s) => s.fileStates[path]
+                ? { fileStates: { ...s.fileStates, [path]: { ...s.fileStates[path], caret: undefined } } }
+                : s);
             }}
             onUpdate={selection.onUpdate}
             onChange={editDraft}

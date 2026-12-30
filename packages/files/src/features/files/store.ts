@@ -11,8 +11,10 @@ import {
   type SessionMeta,
 } from "@thock/ipc";
 import { errorText } from "@thock/ipc/errors";
+import { isWeb } from "@thock/ipc/platform";
 import i18n from "@thock/i18n";
 import { readStoredJson, writeStored } from "@thock/ipc/storage";
+import { forgetSheet, freeSheetPath, isSheet, keepSheet, readSheets, sheetFileName, sheetTitle } from "./blank-sheet";
 import { nextChainDir } from "./tree-chain";
 import { useFileTreePreferencesStore } from "./tree-preferences";
 import { workbenchSession, subscribeWorkbenchSession } from "@thock/workbench/session";
@@ -169,6 +171,37 @@ export interface OpenFileState {
   version?: string;
   saving?: boolean;
   name?: string;
+  /** A blank sheet whose latest text does not fit in what survives a restart. */
+  notKept?: boolean;
+  /** The next editor of this entry takes the caret, there. */
+  caret?: number;
+}
+
+/** A blank sheet as an open file: nothing on disk, its text is the draft. */
+function sheetState(path: string, text: string): OpenFileState {
+  const name = sheetTitle(path, text);
+  return {
+    path,
+    name,
+    sourcePath: name,
+    content: { kind: "text", text: "", dataUrl: null, truncated: false },
+    loading: false,
+    error: null,
+    loadNonce: 0,
+  };
+}
+
+/** Asks where a sheet goes and writes it; null when the user gave up. */
+async function writeSheetSomewhere(path: string, text: string, folder: string) {
+  const name = sheetFileName(path, text);
+  if (!isWeb) return ipc.saveTextAs(text, i18n.t("files.saveSheet"), name, folder || null);
+  // A browser has no save dialog for the disk of the computer Iko runs on.
+  const typed = window.prompt(i18n.t("files.saveSheetWhere"), folder ? joinPath(folder, name) : name)?.trim();
+  if (!typed) return null;
+  const file = /^([\\/]|[A-Za-z]:)/.test(typed) || !folder ? typed : joinPath(folder, typed);
+  // Refuses a name already taken: nothing here asked to replace a file.
+  await ipc.createFile(file);
+  return { path: file, version: await ipc.writeFile(file, text) };
 }
 
 /** The native source changed on disk: re-read a conversation the chat already
@@ -258,12 +291,17 @@ interface FilesStore {
   selectPath: (path: string | null, isDir?: boolean) => void;
   /** Open a file as a center tab (or focus its existing tab). */
   openFile: (path: string, range?: FileLineRange) => Promise<void>;
+  /** Open a blank sheet: a tab with no file until it is saved. */
+  newSheet: () => void;
+  /** Bring back the sheets kept from the last time, behind what is shown. */
+  restoreSheets: () => void;
   /** Open the CLI's complete native transcript in the existing editor. */
   openSessionFile: (session: SessionMeta) => Promise<void>;
   /** Ask the host's default text editor to open a stopped, local transcript. */
   openSessionFileExternally: (path: string) => Promise<void>;
   /** Rejects with `FileChangedOnDisk` when the file changed since it was
-   *  read, unless told to go over it. */
+   *  read, unless told to go over it. A blank sheet asks where to go, and its
+   *  tab becomes the one of the new file. */
   saveFile: (path: string, content: string, overwrite?: boolean) => Promise<string>;
   /** Open a file in the glass of the Files panel, in place of the one there. */
   openInGlass: (path: string, range?: FileLineRange) => Promise<void>;
@@ -630,6 +668,16 @@ export const useFilesStore = create<FilesStore>((set, get) => ({
       if (range && existing.error && !existing.loading) await get().reloadFile(path);
       return;
     }
+    // A sheet closed long ago, or whose text was never kept: a blank one.
+    if (isSheet(path)) {
+      set((s) => ({
+        openFiles: [...s.openFiles, path],
+        fileStates: { ...s.fileStates, [path]: sheetState(path, "") },
+        activeFilePath: path,
+        lineLocation,
+      }));
+      return;
+    }
     set((s) => ({
       openFiles: [...s.openFiles, path],
       fileStates: {
@@ -642,6 +690,34 @@ export const useFilesStore = create<FilesStore>((set, get) => ({
       selectedIsDir: false,
     }));
     await get().reloadFile(path);
+  },
+
+  newSheet: () => {
+    dismissNonFileSurfaces();
+    const path = freeSheetPath((taken) => get().fileStates[taken] !== undefined);
+    set((s) => ({
+      openFiles: [...s.openFiles, path],
+      fileStates: { ...s.fileStates, [path]: { ...sheetState(path, ""), caret: 0 } },
+      activeFilePath: path,
+      lineLocation: null,
+    }));
+  },
+
+  restoreSheets: () => {
+    const sheets = readSheets().filter(({ path }) => !get().fileStates[path]);
+    if (sheets.length === 0) return;
+    set((s) => {
+      const fileStates = { ...s.fileStates };
+      const drafts = { ...s.drafts };
+      const dirtyPaths = { ...s.dirtyPaths };
+      for (const { path, text } of sheets) {
+        fileStates[path] = sheetState(path, text);
+        if (!text) continue;
+        drafts[path] = text;
+        dirtyPaths[path] = true;
+      }
+      return { fileStates, drafts, dirtyPaths, openFiles: [...s.openFiles, ...sheets.map(({ path }) => path)] };
+    });
   },
 
   openInGlass: async (path, range) => {
@@ -749,6 +825,25 @@ export const useFilesStore = create<FilesStore>((set, get) => ({
     if (!entry?.content || entry.content.kind !== "text" || entry.content.truncated || entry.content.readOnly || entry.content.decodeError) {
       throw new Error("File is not editable");
     }
+    if (isSheet(path)) {
+      if (entry.saving) return content;
+      const setSaving = (saving: boolean) => set((s) => {
+        const now = s.fileStates[path];
+        return now ? { fileStates: { ...s.fileStates, [path]: { ...now, saving } } } : s;
+      });
+      setSaving(true);
+      try {
+        const folder = get().root || workbenchSession().active?.workspacePath || "";
+        const saved = await writeSheetSomewhere(path, content, folder);
+        if (saved) {
+          becomeFile(path, saved.path, content, saved.version);
+          void get().invalidateDir(parentPath(saved.path));
+        }
+      } finally {
+        setSaving(false);
+      }
+      return content;
+    }
     const target = entry.session;
     let savedText = content;
     if (target) {
@@ -820,7 +915,7 @@ export const useFilesStore = create<FilesStore>((set, get) => ({
 
   reloadFile: async (path, encoding) => {
     const entry = get().fileStates[path];
-    if (!entry || (entry.session && entry.saving)) return;
+    if (!entry || isSheet(path) || (entry.session && entry.saving)) return;
     const target = entry.session;
     const readId = ++reads;
     set((s) => {
@@ -868,7 +963,8 @@ export const useFilesStore = create<FilesStore>((set, get) => ({
     }
   },
 
-  closeFile: (path) =>
+  closeFile: (path) => {
+    if (isSheet(path)) forgetSheet(path);
     set((s) => {
       if (!s.fileStates[path]) return s;
       const openFiles = s.openFiles.filter((p) => p !== path);
@@ -888,7 +984,8 @@ export const useFilesStore = create<FilesStore>((set, get) => ({
       }
       const glassFile = s.glassFile === path ? null : s.glassFile;
       return { openFiles, fileStates, drafts, dirtyPaths, glassFile, activeFilePath, externalEditorLaunches };
-    }),
+    });
+  },
   moveOpenFile: (path, toIndex) =>
     set((s) => {
       const from = s.openFiles.indexOf(path);
@@ -983,7 +1080,14 @@ export const useFilesStore = create<FilesStore>((set, get) => ({
     get().remapOpenFiles(from, to);
   },
 
-  setDraft: (path, text) => set((s) => (s.fileStates[path]?.content ? withDraft(s, path, text) : s)),
+  setDraft: (path, text) => set((s) => {
+    const entry = s.fileStates[path];
+    if (!entry?.content) return s;
+    const next = withDraft(s, path, text);
+    if (!isSheet(path)) return next;
+    const name = sheetTitle(path, text);
+    return name === entry.name ? next : { ...next, fileStates: { ...s.fileStates, [path]: { ...entry, name, sourcePath: name } } };
+  }),
 
   openSearch: (searchRoot) => set({ searchRoot }),
 
@@ -996,6 +1100,61 @@ useFilesStore.subscribe((state, previous) => {
     expanded: Object.keys(reachableExpanded(state.root, state.expanded)),
   }));
 });
+
+/** The sheet `from` was written to `to`: its tab goes on as the file's. */
+function becomeFile(from: string, to: string, sent: string, version: string | null): void {
+  const store = useFilesStore;
+  const now = store.getState();
+  if (!now.fileStates[from]) return;
+  const typed = now.drafts[from] ?? "";
+  if (now.fileStates[to]) {
+    // Written over a file that is open: that tab shows it, unless it has text of its own.
+    if (!now.dirtyPaths[to]) void now.reloadFile(to);
+    // Text typed while the dialog was open is nowhere else.
+    if (typed !== sent) return;
+    now.activateFile(to);
+    store.getState().closeFile(from);
+    return;
+  }
+  forgetSheet(from);
+  now.remapOpenFiles(from, to);
+  store.setState((s) => {
+    const content: FileContent = { kind: "text", text: sent, dataUrl: null, truncated: false, version };
+    const { caret, loadNonce } = s.fileStates[to];
+    const fileStates = { ...s.fileStates, [to]: { path: to, content, loading: false, error: null, loadNonce, caret } };
+    return { fileStates, ...withDraft({ ...s, fileStates }, to, typed) };
+  });
+}
+
+/* The text of the sheets outlives the window: written shortly after it changes, and when the window goes. */
+const KEEP_DELAY_MS = 300;
+const toKeep = new Set<string>();
+let keepTimer: ReturnType<typeof setTimeout> | null = null;
+
+function keepSheets(): void {
+  if (keepTimer) clearTimeout(keepTimer);
+  keepTimer = null;
+  for (const path of [...toKeep]) {
+    toKeep.delete(path);
+    const { fileStates, drafts } = useFilesStore.getState();
+    const entry = fileStates[path];
+    // Closed or saved meanwhile.
+    if (!entry) continue;
+    const notKept = !keepSheet(path, drafts[path] ?? "");
+    if (notKept === Boolean(entry.notKept)) continue;
+    useFilesStore.setState((s) => ({ fileStates: { ...s.fileStates, [path]: { ...s.fileStates[path], notKept } } }));
+  }
+}
+
+useFilesStore.subscribe((state, previous) => {
+  if (state.drafts === previous.drafts && state.openFiles === previous.openFiles) return;
+  for (const path of state.openFiles) {
+    if (!isSheet(path)) continue;
+    if (state.drafts[path] !== previous.drafts[path] || !previous.fileStates[path]) toKeep.add(path);
+  }
+  if (toKeep.size > 0) keepTimer ??= setTimeout(keepSheets, KEEP_DELAY_MS);
+});
+window.addEventListener("pagehide", keepSheets);
 
 // L'editor dei file è una superficie del centro: dismissCenterSurfaces (workbench) lo chiude.
 registerCenterSurface(FILES_EDITOR_SURFACE, () => useFilesStore.getState().clearActiveFile());

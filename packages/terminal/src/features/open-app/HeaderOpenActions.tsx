@@ -12,6 +12,7 @@ import { Button } from "@thock/ui/components/base/buttons/button";
 import { Checkbox } from "@thock/ui/components/base/checkbox/checkbox";
 import { Input } from "@thock/ui/components/base/input/input";
 import { ModalShell } from "@thock/ui/components/dialogs";
+import { isSheet } from "@thock/files/features/files/blank-sheet";
 import { useFilesStore } from "@thock/files/features/files/store";
 import { requestLaunchScriptEditor } from "../launch-script/launch-script";
 import { useTerminalStore } from "../terminal/store";
@@ -152,7 +153,7 @@ export function HeaderOpenActions({ workspacePath }: { workspacePath: string }) 
   // Finder still reveals the workspace folder.
   const activeFilePath = useFilesStore((s) => {
     const path = s.activeFilePath;
-    if (!path) return null;
+    if (!path || isSheet(path)) return null;
     const entry = s.fileStates[path];
     if (!entry?.session) return path.startsWith("session:") ? null : path;
     const target = entry.session;

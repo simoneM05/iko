@@ -24,6 +24,7 @@ export type ShortcutSettingKey = keyof Pick<
   | "toggleTerminalShortcut"
   | "toggleSidebarShortcut"
   | "toggleSidePanelShortcut"
+  | "newFileShortcut"
   | "saveFileShortcut"
   | "openSettingsShortcut"
   | "increaseUiScaleShortcut"
@@ -224,6 +225,14 @@ export const shortcutActions: ShortcutAction[] = [
     defaultMac: "cmd+j",
   },
   // Editor
+  {
+    id: "newFile",
+    setting: "newFileShortcut",
+    category: "editor",
+    labelKey: "shortcuts.actions.newFile",
+    defaultMac: "cmd+shift+n",
+    commandId: "builtin:newFile",
+  },
   {
     id: "saveFile",
     setting: "saveFileShortcut",

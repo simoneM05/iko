@@ -1,6 +1,7 @@
 import i18n from "@thock/i18n";
 import { commandRegistry } from "@thock/ipc/registry";
 import { icons } from "@thock/ui/kit/icons";
+import { useFilesStore } from "@thock/files/features/files/store";
 import { dismissCenterSurfaces } from "@thock/workbench/features/chat/center-surfaces";
 import { useShortcutsStore } from "@thock/workbench/features/shortcuts/store";
 import { useReleaseNotesTabStore } from "@thock/workbench/features/update/notes-tab";
@@ -54,5 +55,17 @@ commandRegistry.register({
   icon: icons.palette,
   run: () => {
     useShortcutsStore.getState().setGuideOpen(true);
+  },
+});
+
+commandRegistry.register({
+  id: "builtin:newFile",
+  title: () => i18n.t("commands.newFile"),
+  keywords: keywords("commands.newFileKeywords"),
+  icon: icons.toolCreate,
+  run: () => {
+    // The settings lie over the tabs.
+    window.location.hash = "#/";
+    useFilesStore.getState().newSheet();
   },
 });

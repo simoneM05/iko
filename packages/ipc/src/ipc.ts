@@ -680,6 +680,7 @@ export interface AppSettings {
   toggleTerminalShortcut?: string | null;
   toggleSidebarShortcut?: string | null;
   toggleSidePanelShortcut?: string | null;
+  newFileShortcut?: string | null;
   saveFileShortcut?: string | null;
   openSettingsShortcut?: string | null;
   increaseUiScaleShortcut?: string | null;
@@ -2063,6 +2064,10 @@ export const ipc = {
     })),
   createDir: (path: string) => withGrantRetry(() => invoke<void>("create_dir", { path })),
   /** Fails when the file already exists (unlike write_file, which overwrites). */
+  /** Desktop only: the host asks where, writes the text there and tells the
+   *  path; null when the user gave up. The path never goes from here to there. */
+  saveTextAs: (content: string, title: string, name: string, folder: string | null) =>
+    invoke<{ path: string; version: string | null } | null>("save_text_as", { content, title, name, folder }),
   createFile: (path: string) => withGrantRetry(() => invoke<void>("create_file", { path })),
   renameItem: (from: string, to: string) =>
     withGrantRetry(() => invoke<void>("rename_item", { from, to })),

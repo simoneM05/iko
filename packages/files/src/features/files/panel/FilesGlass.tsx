@@ -131,6 +131,7 @@ function OpenFilesGlass({ root, onClose }: { root: string; onClose: () => void }
               />
             )}
           </label>
+          <IconButton icon="toolCreate" label={t("commands.newFile")} onClick={() => useFilesStore.getState().newSheet()} />
           <PanelTools />
         </div>
         {search ? (
