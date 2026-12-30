@@ -57,8 +57,7 @@ export function matchAppCommand(
 
 /** `/btw <question>`, the one app command with an argument: the question,
  *  "" when there is none, null when the input is something else. It is one in
- *  every chat, also where the engine cannot answer it (side-question.ts):
- *  sent as a message, it would enter the very chat it was meant to stay out of. */
+ *  every chat, with every engine (side-chat.ts). */
 export function matchSideQuestion(value: string, workspacePath: string | null): string | null {
   const match = /^\/btw(?:\s+([\s\S]*))?$/.exec(value.trim());
   if (!match || shadowedByCatalog("btw", workspacePath)) return null;
@@ -86,7 +85,7 @@ export function isAppCommandName(name: string): boolean {
 
 /** The `/` picker's built-in group: one row per app-level command. Rows are
  *  frontend-injected (the backend catalog never emits kind "app"). */
-export function appCommandEntries(engine?: string, canCompact = true): SlashCommandEntry[] {
+export function appCommandEntries(canCompact = true): SlashCommandEntry[] {
   return [
     {
       name: "new",
@@ -109,9 +108,12 @@ export function appCommandEntries(engine?: string, canCompact = true): SlashComm
       source: "app",
       kind: "app",
     },
-    ...(engine === "claude"
-      ? [{ name: "btw", description: i18n.t("chat.slashAppBtw"), source: "app", kind: "app" } satisfies SlashCommandEntry]
-      : []),
+    {
+      name: "btw",
+      description: i18n.t("chat.slashAppBtw"),
+      source: "app",
+      kind: "app",
+    },
   ];
 }
 
@@ -121,11 +123,10 @@ export function appCommandEntries(engine?: string, canCompact = true): SlashComm
 export function matchAppCommands(
   entries: SlashCommandEntry[] | undefined,
   query: string,
-  engine?: string,
   canCompact = true,
 ): SlashCommandEntry[] {
   const q = query.trim().toLowerCase();
-  return appCommandEntries(engine, canCompact).filter((entry) => {
+  return appCommandEntries(canCompact).filter((entry) => {
     if (
       q &&
       !entry.name.toLowerCase().includes(q) &&

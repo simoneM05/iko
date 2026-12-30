@@ -283,6 +283,13 @@ const generalEntries: SettingsSearchEntry[] = [
       sectionKey: "prefs.work.during",
       keywords: ["browser", "leggere", "read", "pagina", "page", "sito", "site", "screenshot", "immagine", "picture"],
     },
+    {
+      page: "work",
+      anchor: "appUsePages",
+      labelKey: "prefs.work.usePages.name",
+      sectionKey: "prefs.work.during",
+      keywords: ["browser", "usare", "use", "clic", "click", "scrivere", "type", "tasti", "keys", "pagina", "page", "sito", "site"],
+    },
   ]),
   ...only(!isWeb && (IS_LINUX || IS_WINDOWS), [
     {

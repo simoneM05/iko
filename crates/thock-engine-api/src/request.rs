@@ -115,9 +115,19 @@ pub struct SendRequest {
     /// text, so it must truly have zero tools; when the engine
     /// cannot honor it (`Engine::supports_no_tools`) prepare_launch refuses outright.
     pub no_tools: bool,
+    /// The server that acts on Iko's window (`app_mcp`), when the user turned it
+    /// on and the turn is not restricted: decided once by prepare_launch. An
+    /// engine that mounts servers on its command line gets it from
+    /// `mount_on_demand`; the others read it here.
+    pub app_server: Option<crate::on_demand::OnDemandServer>,
 }
 
 impl SendRequest {
+    /// `mcpServers` of an ACP `session/new`, `session/load` or `session/resume`.
+    pub fn acp_servers(&self) -> serde_json::Value {
+        self.app_server.iter().map(crate::on_demand::OnDemandServer::acp_json).collect()
+    }
+
     /// This turn is a compaction and nothing else.
     pub fn is_compaction(&self) -> bool {
         self.native_compact && self.images.is_empty()

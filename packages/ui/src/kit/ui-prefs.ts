@@ -24,6 +24,9 @@ export interface UiPrefs {
   projectOrder: "recent" | "manual";
   /** Days after its last message a chat goes under "show more"; 0 = never. */
   sidebarChatDays: 0 | 7 | 30 | 90;
+  /** The sidebar's GitHub panels, open or folded. */
+  sidebarPulls: boolean;
+  sidebarIssues: boolean;
   /** Clock times; "auto" follows the language. */
   clock: "auto" | "24" | "12";
 
@@ -87,6 +90,8 @@ export const UI_PREFS_DEFAULTS: UiPrefs = {
   sidebarDensity: "cozy",
   projectOrder: "recent",
   sidebarChatDays: 0,
+  sidebarPulls: false,
+  sidebarIssues: false,
   clock: "auto",
 
   reopenTabs: true,

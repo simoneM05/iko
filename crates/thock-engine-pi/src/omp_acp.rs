@@ -203,7 +203,7 @@ async fn handshake_and_prompt(
     let session_result = acp
         .routed(
             "session/new",
-            json!({ "cwd": cwd, "mcpServers": [] }),
+            json!({ "cwd": cwd, "mcpServers": req.acp_servers() }),
             SESSION_NEW_TIMEOUT,
             killed,
             None,
@@ -1081,6 +1081,7 @@ mod tests {
             memory_bot: None,
             allowed_tools: None,
             no_tools: false,
+            app_server: None,
         }
     }
 

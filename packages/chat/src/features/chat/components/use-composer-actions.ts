@@ -5,12 +5,13 @@ import type { ComposerInputHandle } from "../../../components/application/ai-cha
 import { pickDirectories, pickFiles } from "@thock/ipc/platform";
 import { useChatStore, sessionKey as toSessionKey, type ActiveSession } from "../store";
 import { matchAppCommand, matchCompact, matchSideQuestion } from "../../../components/application/ai-chat/app-commands";
-import { answersSideQuestions, askSideQuestion, reopenSideQuestions } from "../side-question";
+import { openSideChat, sideChatRefusal } from "../side-chat";
 import { compactRefusal } from "../compaction";
 import { useSplitStore } from "../split/store";
 import { openMcpSettings } from "@thock/mcp/features/mcp/labels";
 import { recordPrompt } from "../prompt-history";
 import { composePrompt, historyText, mentionToken, sentWith, type AttachmentRef } from "../attachment-refs";
+import { isEmptyAttachments } from "../store/attachments";
 import { forgetCitedChats } from "../handoff/cited-chat";
 import type { PastedText } from "../pasted-text";
 import { IMAGE_EXTENSIONS } from "./use-composer-images";
@@ -32,9 +33,8 @@ export function useComposerActions({
   supportsImages,
   composerInputRef,
   followText,
-  model,
-  provider,
-}: {  active: ActiveSession | null;
+}: {
+  active: ActiveSession | null;
   sessionKey: string;
   streaming: boolean;
   images: string[];
@@ -49,9 +49,6 @@ export function useComposerActions({
   composerInputRef: React.RefObject<ComposerInputHandle | null>;
   /** Attachments follow the text that cites them. */
   followText?: (before: string, after: string) => void;
-  /** What the conversation runs with, for a `/btw`. */
-  model?: string;
-  provider?: string;
 }) {
   const { t } = useTranslation();
   const pendingMention = useChatStore((s) => s.pendingMention);
@@ -81,14 +78,29 @@ export function useComposerActions({
     (value: string, sendAt?: number) => {
       const attached = sentWith(value, refs).length > 0;
       if (!active || (!value.trim() && !attached)) return;
-      // Never in the queue, whatever is attached: it is not a message.
+      // Never in the queue, whatever is attached: it leaves in another chat.
       const aside = matchSideQuestion(value, active.workspacePath);
       if (aside !== null) {
+        const refusal = sideChatRefusal(active);
+        if (refusal) {
+          showSessionError(sessionKey, t(refusal));
+          return;
+        }
+        const written = useChatStore.getState().composerAttachments[sessionKey];
         recordPrompt(value);
         setDraft(sessionKey, "");
         forgetCitedChats(sessionKey);
-        if (aside || !answersSideQuestions(active.engine)) void askSideQuestion(active, { model: model ?? null, providerId: provider ?? null }, aside || value.trim());
-        else reopenSideQuestions(active);
+        // Without a question the rest stays, for the message to come.
+        if (aside) clearImages();
+        void openSideChat(active, { question: aside.trim(), refs, texts, images }).then((late) => {
+          if (!late) return;
+          // It goes back where it was, before what was written since.
+          const { drafts, composerAttachments, setComposerAttachments } = useChatStore.getState();
+          setDraft(sessionKey, [value, drafts[sessionKey]].filter(Boolean).join("\n"));
+          const since = composerAttachments[sessionKey];
+          if (written && isEmptyAttachments(since)) setComposerAttachments(sessionKey, written);
+          showSessionError(sessionKey, t(late));
+        });
         return;
       }
       const keep = matchCompact(value, active.workspacePath);
@@ -145,7 +157,7 @@ export function useComposerActions({
       }
       void send(message, images, undefined, active);
     },
-    [active, images, texts, refs, t, streaming, sessionKey, setDraft, clearImages, send, queueMessage, startNewChat, compactContext, showSessionError, model, provider],
+    [active, images, texts, refs, t, streaming, sessionKey, setDraft, clearImages, send, queueMessage, startNewChat, compactContext, showSessionError],
   );
 
   // The file tree "+" pendingMention is a global signal: in split view only

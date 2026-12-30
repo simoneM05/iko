@@ -109,8 +109,8 @@ export function SlashCommandMenu({
   const items = useMemo(
     // Built-in app commands lead the list; a catalog command of the same
     // name shadows its app row (precedence parity with submit interception).
-    () => [...matchAppCommands(entries, query, engine, canCompact), ...catalogItems],
-    [entries, query, engine, canCompact, catalogItems],
+    () => [...matchAppCommands(entries, query, canCompact), ...catalogItems],
+    [entries, query, canCompact, catalogItems],
   );
 
   return (

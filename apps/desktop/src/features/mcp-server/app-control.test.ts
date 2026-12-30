@@ -45,8 +45,8 @@ beforeEach(() => {
   session.openTabs = [session.active, { engine: "claude", sessionId: "s2", workspacePath: "/w" }, { engine: "claude", sessionId: "o", workspacePath: "/other" }];
   session.sessions = [];
   session.streamingByKey = { "claude:s1": true };
-  useSites.setState({ byProject: {}, requests: 0, shown: null });
-  useReaders.setState({ byProject: {} });
+  useSites.setState({ byProject: {}, project: null, requests: 0, shown: null });
+  useReaders.setState({ byProject: {}, uses: {}, acting: {}, stopped: {} });
   usePanelsStore.setState({ open: [] });
   openFile.mockReset();
   openArtifact.mockReset();
@@ -137,6 +137,17 @@ describe("open_page", () => {
     ask("open_page", { url: "https://example.com/" });
     expect(pages()).toEqual(["https://example.com/form", "https://example.com/"]);
     expect(tabs().active).toBe(id);
+  });
+
+  it("another conversation does not turn the open Browser to its project", () => {
+    useSites.getState().open("https://example.com/theirs", "/other");
+    usePanelsStore.setState({ open: ["site"] });
+    session.streamingByKey = { "claude:s2": true };
+    expect(() => ask("show_panel", { panel: "browser" })).toThrow("was not opened");
+    expect(useSites.getState().project).toBe("/other");
+    session.streamingByKey = { "claude:s1": true };
+    ask("show_panel", { panel: "browser" });
+    expect(useSites.getState().project).toBe("/w");
   });
 
   it("another conversation neither opens the closed panel nor reloads the page being looked at", () => {
@@ -266,6 +277,91 @@ describe.each(["read_page", "page_image"])("%s", (tool) => {
     useSites.getState().open("http://localhost:5173/", "/w");
     expect(() => ask(tool)).toThrow("read it with your own tools");
     expect(useReaders.getState().byProject).toEqual({});
+  });
+});
+
+describe("use_page", () => {
+  const site = "https://example.com";
+  const readers = () => useReaders.getState();
+  const use = (action = "click", workspace = "/w") => ask("use_page", { action }, workspace);
+  const ready = () => {
+    useSites.getState().open(`${site}/a`, "/w");
+    useSites.setState({ shown: "/w" });
+    setViewOfTab(tabs().active!, 41);
+  };
+
+  it("asks the user for it, also where reading is already allowed", () => {
+    ready();
+    readers().answer("/w", site, true);
+    expect(() => use()).toThrow(`has to let agents use ${site} first`);
+    expect(readers().uses).toEqual({ "/w": { [site]: "asked" } });
+    expect(readers().acting).toEqual({});
+    expect(ask("read_page")).toEqual({ view: 41, origin: site });
+  });
+
+  it("a yes to using is one to reading, and a no leaves reading alone", () => {
+    ready();
+    readers().answerUse("/w", site, true);
+    expect(use()).toEqual({ view: 41, origin: site });
+    expect(ask("read_page")).toEqual({ view: 41, origin: site });
+    readers().answerUse("/w", site, false);
+    expect(() => use()).toThrow("Do not ask again");
+    expect(ask("read_page")).toEqual({ view: 41, origin: site });
+  });
+
+  it("takes an address only as text", () => {
+    expect(() => ask("open_page", { url: ["https://example.com/a"] })).toThrow();
+    expect(pages()).not.toContain("https://example.com/a");
+  });
+
+  it("does not use a site it may not read", () => {
+    ready();
+    readers().answer("/w", site, false);
+    expect(() => use()).toThrow("Do not ask again");
+    expect(readers().uses).toEqual({});
+    readers().answerUse("/w", site, true);
+    readers().answer("/w", site, false);
+    readers().answer("/w", site, true);
+    expect(() => use()).toThrow("Do not ask again");
+  });
+
+  it("says what is being done, to be shown over the page", () => {
+    ready();
+    readers().answerUse("/w", site, true);
+    use("type");
+    expect(readers().acting["/w"]).toMatchObject({ action: "type", site });
+  });
+
+  it("does nothing more once stopped, until the user lets it go on", () => {
+    ready();
+    readers().answerUse("/w", site, true);
+    readers().stop("/w");
+    expect(() => use()).toThrow("The user stopped you");
+    expect(readers().acting).toEqual({});
+    readers().goOn("/w");
+    expect(use()).toEqual({ view: 41, origin: site });
+  });
+
+  it("only in a page on screen: it is brought there, but not over what the user looks at", () => {
+    ready();
+    readers().answerUse("/w", site, true);
+    useSites.setState({ shown: null });
+    expect(() => use()).toThrow("It is now: try again");
+    expect(usePanelsStore.getState().open).toEqual(["site"]);
+    usePanelsStore.setState({ open: [] });
+    session.streamingByKey = { "claude:s1": true, "claude:s2": true };
+    expect(() => use()).toThrow("not on screen");
+    expect(usePanelsStore.getState().open).toEqual([]);
+    expect(readers().acting).toEqual({});
+  });
+
+  it("turning it off forgets what was said of using, not of reading", () => {
+    readers().answerUse("/w", site, true);
+    readers().forgetUses();
+    expect([readers().uses, readers().byProject]).toEqual([{}, { "/w": { [site]: "allowed" } }]);
+    readers().answerUse("/w", site, true);
+    readers().forget();
+    expect([readers().uses, readers().byProject]).toEqual([{}, {}]);
   });
 });
 

@@ -58,6 +58,19 @@ answers.tasks_list = [
   task(3, "Read the order emails again", day(1)), task(4, "New icon for mobile-app", null), task(5, "Move the backups", null, null, now),
 ];
 answers.tray_available = true;
+answers.gh_login_get = { enabled: true, available: true, command: "gh auth token --hostname github.com", host: "api.github.com" };
+answers.git_github_mine = {
+  pulls: { partial: false, items: ([
+    [128, "Guest checkout keeps the cart after a reload", "storefront", "asksReview", 1],
+    [124, "Search: results while typing", "storefront", "checksFailed", 5],
+    [57, "Offline mode for the catalogue", "mobile", "approved", 26],
+    [51, "Move the backups to the new region", "infra", "draft", 50],
+  ] as const).map(([number, title, repo, state, hours]) => ({ number, title, repo: `acme/${repo}`, state, url: `https://github.com/acme/${repo}/pull/${number}`, updatedAt: new Date(Date.now() - hours * 3600_000).toISOString() })) },
+  issues: { partial: true, items: ([
+    [131, "Prices without decimals in the summary", "storefront", 2],
+    [60, "Crash when the phone rotates", "mobile", 30],
+  ] as const).map(([number, title, repo, hours]) => ({ number, title, repo: `acme/${repo}`, url: `https://github.com/acme/${repo}/issues/${number}`, updatedAt: new Date(Date.now() - hours * 3600_000).toISOString() })) },
+};
 const engines = [
   { id: "claude", available: true, enabled: true, supportsImages: true, supportsEffort: true, permissions: [...permissions, "acceptEdits", "dontAsk"] },
   { id: "codex", available: true, enabled: true, supportsImages: true, supportsEffort: true, permissions },

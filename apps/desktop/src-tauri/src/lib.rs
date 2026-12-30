@@ -47,6 +47,7 @@ pub use thock_agents::skills_hub;
 pub use thock_agents::slash_commands;
 pub mod tasks;
 pub mod terminal;
+mod site_act;
 mod site_read;
 mod site_view;
 mod tray;
@@ -502,6 +503,8 @@ pub fn run() {
             claude_browser::claude_browser_set,
             app_link::app_control_set,
             app_link::app_read_pages_set,
+            app_link::app_use_pages_set,
+            site_act::site_act_stop,
             companion_overlay::companion_set_shown,
             companion_overlay::companion_set_hit_areas,
             companion_overlay::companion_place,
@@ -519,7 +522,6 @@ pub fn run() {
             engine::claude_context::context_summary,
             engine::claude_context::context_summary_cancel,
             engine::claude_context::commit_message,
-            engine::side_question::side_question,
             engine::claude_context::context_read_instructions,
             engine::claude_context::context_set_project,
             engine::claude_context::context_write_instructions,
@@ -663,6 +665,8 @@ pub fn run() {
             thock_git::issues::edit::git_github_issue_comment,
             thock_git::issues::edit::git_github_issue_relation,
             thock_git::issues::read::git_github_choices,
+            // The sidebar's pull requests and issues (desktop-only: they need the gh login).
+            thock_git::issues::mine::git_github_mine,
             // gh login for the Tracker (desktop-only: not in web/dispatch.rs).
             thock_git::gh_login::gh_login_get,
             thock_git::gh_login::gh_login_set,

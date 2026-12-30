@@ -1,3 +1,4 @@
+import { messageChat } from "@thock/chat/features/chat/handoff/message-chat";
 import { useChatStore } from "@thock/chat/features/chat/store";
 import { ipc, worktreeMetaOf, type Workspace } from "@thock/ipc";
 import { listen } from "@thock/ipc/transport";
@@ -68,7 +69,8 @@ export async function handle(request: McpRequest): Promise<unknown> {
     case "run":
       return startRun(args);
     case "app_control":
-      return controlApp(args);
+      // Of the chats, not of what is on screen: the classic interface has it too.
+      return args.tool === "message_chat" ? messageChat(text(args.chat), text(args.message)) : controlApp(args);
     default:
       throw new Error(`unknown request ${request.kind}`);
   }

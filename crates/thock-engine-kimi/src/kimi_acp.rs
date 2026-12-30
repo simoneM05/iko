@@ -51,7 +51,7 @@ pub(super) async fn attach_session(
     killed: &AtomicBool,
 ) -> Result<(String, Option<String>), String> {
     let mut params = json!({
-        "cwd": req.workspace.to_string_lossy(), "mcpServers": [],
+        "cwd": req.workspace.to_string_lossy(), "mcpServers": req.acp_servers(),
     });
     let (session_id, mut config) = if let Some(session_id) = &req.session_id {
         let mut params = params;

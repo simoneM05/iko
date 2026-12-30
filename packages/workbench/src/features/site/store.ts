@@ -19,20 +19,18 @@ export interface SiteTab {
 }
 
 export interface SiteTabs {
-  /** Whether this project has the panel open. */
-  open: boolean;
   list: SiteTab[];
   /** The tab on screen; null with no tabs. */
   active: number | null;
 }
 
 interface SitesStore {
-  /** The panel of each project, by its folder, until the app closes: all its
-   *  chats share it. A worktree is a folder of its own, with its own. */
+  /** The pages of each project, by its folder, until the app closes: a section
+   *  of the window's one Browser. A worktree is a folder of its own, with its own. */
   byProject: Record<string, SiteTabs>;
-  /** The project whose panel the window has now; null without one. */
+  /** The section in front, whichever chat is on screen (`browsedProject`). */
   project: string | null;
-  /** Bumped when something asks for the panel; the shell brings it in front. */
+  /** Bumped when something asks for the panel; the shell shows it. */
   requests: number;
   /** The project whose site is on screen. */
   shown: string | null;
@@ -57,10 +55,13 @@ interface SitesStore {
   /** A page went to another address by itself (a link, a redirect), or took a name. */
   moved: (id: number, page: { url: string; title: string }, project: string) => void;
   setShown: (project: string | null) => void;
-  setOpen: (project: string, open: boolean) => void;
+  /** Turns the Browser to the pages of a project. */
+  browse: (project: string) => void;
+  /** Its button was pressed: a page that waits to be looked at comes first. */
+  enter: () => void;
 }
 
-const NONE: SiteTabs = { open: false, list: [], active: null };
+const NONE: SiteTabs = { list: [], active: null };
 let ids = 0;
 
 const activeProject = () => workbenchSession().active?.workspacePath;
@@ -79,9 +80,14 @@ const show = (tabs: SiteTabs, tab: SiteTab): SiteTabs => ({ ...tabs, list: [...t
 export const activeTab = ({ list, active }: Pick<SiteTabs, "list" | "active">): SiteTab | null => list.find((tab) => tab.id === active) ?? null;
 export const tabsOf = (state: Pick<SitesStore, "byProject">, project: string): SiteTabs => state.byProject[project] ?? NONE;
 
-/** Whether a page waits to be looked at. */
-export const hasUnseen = (state: Pick<SitesStore, "byProject">, project: string | null): boolean =>
-  project !== null && tabsOf(state, project).list.some((tab) => tab.unseen);
+/** Whether a page waits to be looked at, in one project or in any. */
+export const hasUnseen = (state: Pick<SitesStore, "byProject">, project?: string): boolean =>
+  (project === undefined ? Object.keys(state.byProject) : [project]).some((each) => tabsOf(state, each).list.some((tab) => tab.unseen));
+
+/** The project whose pages the Browser shows. It stays while the user goes from
+ *  chat to chat; with no page to stay on, it is the one on screen. */
+export const browsedProject = (state: Pick<SitesStore, "byProject" | "project">, onScreen: string | null): string | null =>
+  state.project !== null && tabsOf(state, state.project).list.length > 0 ? state.project : onScreen;
 
 /** The sites under construction and the pages of the web beside the
  *  conversation, one for each tab. They are loaded only while their panel is
@@ -104,9 +110,9 @@ export const useSites = create<SitesStore>((set, get) => {
       update(project, (tabs) => {
         // A tab nobody wrote in yet is as good as a new one.
         const at = tabs.list.find((tab) => tab.url === url || tab.asked === url) ?? tabs.list.find((tab) => tab.url === null);
-        return { ...(at ? { ...change(tabs, at.id, (tab) => load(tab, url)), active: at.id } : show(tabs, tabFor(url))), open: true };
+        return at ? { ...change(tabs, at.id, (tab) => load(tab, url)), active: at.id } : show(tabs, tabFor(url));
       });
-      set((s) => ({ requests: s.requests + 1 }));
+      set((s) => ({ project, requests: s.requests + 1 }));
       return true;
     },
     go: (address, project) => {
@@ -169,7 +175,12 @@ export const useSites = create<SitesStore>((set, get) => {
         return !tab || (tab.url === url && tab.title === title) ? tabs : change(tabs, id, (item) => ({ ...item, url, title }));
       });
     },
-    setShown: (shown) => set({ shown }),
-    setOpen: (project, open) => update(project, (tabs) => (tabs.open === open ? tabs : { ...tabs, open })),
+    setShown: (shown) => set((s) => ({ shown, project: shown ?? s.project })),
+    browse: (project) => set({ project }),
+    enter: () => {
+      const state = get();
+      const waiting = [state.project, activeProject(), ...Object.keys(state.byProject)].find((project) => project && hasUnseen(state, project));
+      if (waiting) set({ project: waiting });
+    },
   };
 });

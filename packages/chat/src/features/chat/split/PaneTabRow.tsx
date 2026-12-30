@@ -16,6 +16,8 @@ import type { SessionMeta } from "@thock/ipc";
 import { useChatStore } from "../store";
 import { pendingInteractions } from "../pending-interactions";
 import { ownerWorkspacePath } from "../session-owner";
+import { focusChosenChat } from "../new-chat-cue";
+import { composerBridgeRef } from "./composer-bridge";
 import { useDragSource } from "./drag";
 import { canSplitPane, itemKey, type PaneNode, type TabItem } from "./tree";
 import { useSplitStore } from "./store";
@@ -343,7 +345,10 @@ const PaneTab = memo(function PaneTab({
       data-pane-id={paneId}
       title={tooltip}
       onPointerDown={onPointerDown}
-      onClick={() => activateTab(key)}
+      onClick={(event) => {
+        activateTab(key);
+        if (item.kind === "chat" && !(event.target as HTMLElement).closest("[data-tab-close]")) focusChosenChat(composerBridgeRef);
+      }}
       onDoubleClick={(event) => {
         if (stored && !(event.target as HTMLElement).closest("[data-tab-close]")) onRename(true);
       }}

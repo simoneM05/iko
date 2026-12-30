@@ -67,8 +67,8 @@ export interface GlassPanelContent {
   /** The conversation it is beside, by session key: the Artifacts panel lists
    *  what it published. */
   chat?: string;
-  /** The project whose pages the Browser shows: it follows `workspacePath`,
-   *  but never while a button of the mouse is down. */
+  /** The project whose pages the Browser shows, also when the conversation is
+   *  of another one. */
   browserProject?: string;
   /** False while it stays mounted but is not on screen: it then reads and
    *  watches nothing. */

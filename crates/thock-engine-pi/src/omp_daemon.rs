@@ -2650,6 +2650,7 @@ mod tests {
             memory_bot: None,
             allowed_tools: None,
             no_tools: false,
+            app_server: None,
         }
     }
 

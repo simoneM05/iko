@@ -641,8 +641,12 @@ export interface AppSettings {
    *  Changed only through `setAppControl`, like `claudeBrowser`. */
   appControl?: boolean | null;
   /** Whether they may also read the pages of the Browser panel, a site at a
-   *  time. Changed only through `setAppReadPages`. */
+   *  time; null = not chosen, so each site asks. Changed only through
+   *  `setAppReadPages`. */
   appReadPages?: boolean | null;
+  /** Whether they may use them too: click, write, press keys. Changed only
+   *  through `setAppUsePages`. */
+  appUsePages?: boolean | null;
   /** Codex config/session home (`CODEX_HOME`); null uses ~/.codex. */
   codexHome?: string | null;
   /** Max sessions listed per workspace in the sidebar (default 5). */
@@ -1711,6 +1715,12 @@ export const ipc = {
     await invoke<void>("app_read_pages_set", { on });
     settingsPromise = null;
   },
+  setAppUsePages: async (on: boolean) => {
+    await invoke<void>("app_use_pages_set", { on });
+    settingsPromise = null;
+  },
+  /** Ends what an agent is doing in a page of the Browser panel (site_act.rs). */
+  stopSiteAct: () => invoke<void>("site_act_stop"),
   // Desktop companion (companion_overlay.rs): desktop only.
   updateCompanion: async (patch: Partial<Omit<CompanionSettings, "position">>) => {
     const saved = await invoke<CompanionSettings>("companion_update", { patch });
@@ -1805,11 +1815,6 @@ export const ipc = {
    *  `contextSummaryCancel` stops it. */
   commitMessage: (material: string, requestId: string) =>
     invoke<string>("commit_message", { material, requestId }),
-  /** `/btw`: a question a Claude conversation answers without keeping it.
-   *  Rejects with "unsupported" when the CLI is too old;
-   *  `contextSummaryCancel` stops the wait. */
-  sideQuestion: (target: ContextTarget, question: string, history: { question: string; response: string }[], requestId: string) =>
-    invoke<string>("side_question", { target, question, history, requestId }),
   contextSummaryCancel: (requestId: string) => invoke<void>("context_summary_cancel", { requestId }),
   /** Skill, whole plugin or MCP server on/off for every chat of the project (desktop only). */
   contextSetProject: (workspacePath: string, kind: "skill" | "plugin" | "mcp", name: string, enabled: boolean) =>
@@ -2214,6 +2219,9 @@ export const ipc = {
    *  only when the user asks. */
   gitGithubIssueSearch: (path: string, text: string) =>
     invoke<GithubIssue[]>("git_github_issue_search", { path, text }),
+  /** Open pull requests and issues that concern the user, in every repository
+   *  their gh login sees. Desktop only; `github.err.needs_gh` without it. */
+  gitGithubMine: () => invoke<GithubMine>("git_github_mine"),
   /** One issue's description and comments, read when the user opens it. */
   gitGithubIssue: (path: string, number: number) =>
     invoke<GithubIssueDetail>("git_github_issue", { path, number }),
@@ -2440,6 +2448,36 @@ export interface GithubIssues {
   openPartial: boolean;
   /** Asking for more pages would read more open issues. */
   openMore: boolean;
+}
+/** What a pull request waits for, the most pressing thing only. */
+export type GithubPullState =
+  | "asksReview"
+  | "checksFailed"
+  | "changesRequested"
+  | "draft"
+  | "approved"
+  | "checksRunning"
+  | "open";
+export interface GithubMyIssue {
+  /** `owner/repo`. */
+  repo: string;
+  number: number;
+  title: string;
+  url: string;
+  updatedAt: string;
+}
+export interface GithubMyPull extends GithubMyIssue {
+  state: GithubPullState;
+}
+export interface GithubMyList<T> {
+  /** The most recently updated first. */
+  items: T[];
+  /** GitHub has more than these, or kept some back. */
+  partial: boolean;
+}
+export interface GithubMine {
+  pulls: GithubMyList<GithubMyPull>;
+  issues: GithubMyList<GithubMyIssue>;
 }
 export interface GithubIssueComment {
   author: string;

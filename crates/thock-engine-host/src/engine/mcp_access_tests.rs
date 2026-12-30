@@ -59,8 +59,12 @@ impl Home {
     }
 
     fn launch(&self, permission: Option<&str>, allowed: Option<&[&str]>, no_tools: bool) -> Launch {
+        self.launch_with("claude", permission, allowed, no_tools)
+    }
+
+    fn launch_with(&self, engine: &str, permission: Option<&str>, allowed: Option<&[&str]>, no_tools: bool) -> Launch {
         prepare_launch(
-            "claude",
+            engine,
             &self.workspace(),
             None,
             "hi".into(),
@@ -205,5 +209,115 @@ fn a_chat_gets_the_tools_for_the_window_and_a_restricted_turn_does_not() {
     for (allowed, no_tools) in [(Some(allowed), false), (None, true)] {
         let turn = args(&home.launch(None, allowed, no_tools));
         assert!(!turn.iter().any(|arg| arg.contains("iko-app")), "{turn:?}");
+    }
+}
+
+/// The launch says it for all of them; how pi and agy pass it on is checked
+/// here too, the others in their own crates and below.
+#[test]
+fn every_engine_is_told_about_the_tools_for_the_window() {
+    let home = Home::new();
+    let choose = |on| {
+        let mut settings = crate::settings::read_settings().unwrap();
+        settings.app_control = Some(on);
+        crate::settings::persist_settings(&mut settings).unwrap();
+    };
+    let engines = [
+        "claude", "codebuddy", "codex", "pi", "omp", "opencode", "dsh", "grok", "kimi", "minimax", "qoder", "qoder-cn", "agy", "local",
+    ];
+    for engine in engines {
+        choose(false);
+        assert!(home.launch_with(engine, None, None, false).req.app_server.is_none(), "{engine}");
+        choose(true);
+        let launch = home.launch_with(engine, None, None, false);
+        let server = launch.req.app_server.as_ref().unwrap_or_else(|| panic!("{engine} gets no server"));
+        assert_eq!(server.args, ["--app-mcp", "--workspace", &home.workspace()], "{engine}");
+    }
+    // pi: through an extension of ours, never in a restricted turn.
+    let pi = home.launch_with("pi", None, None, false);
+    let carries = |launch: &Launch| args(launch).iter().any(|arg| arg.ends_with("iko-app-tools.ts"));
+    assert!(carries(&pi), "{:?}", args(&pi));
+    let config = pi.built.command.as_std().get_envs().find(|(key, _)| *key == "THOCK_APP_MCP").and_then(|(_, value)| value).unwrap();
+    let config: Value = serde_json::from_str(&config.to_string_lossy()).unwrap();
+    assert_eq!((config["name"].as_str(), config["exposure"].as_str()), (Some("iko-app"), Some("direct")));
+    assert!(!carries(&home.launch_with("pi", None, Some(&["read"]), false)));
+    // agy: in a folder of ours, never in the project.
+    let agy = args(&home.launch_with("agy", None, None, false));
+    let folders: Vec<_> = agy.iter().zip(agy.iter().skip(1)).filter(|(flag, _)| *flag == "--add-dir").map(|(_, dir)| dir.clone()).collect();
+    assert_eq!(folders.first(), Some(&home.workspace()), "the project stays the first");
+    let config = std::fs::read_to_string(Path::new(folders.last().unwrap()).join(".agents/mcp_config.json")).unwrap();
+    let config: Value = serde_json::from_str(&config).unwrap();
+    assert_eq!(config["mcpServers"]["iko-app"]["args"], json!(["--app-mcp", "--workspace", home.workspace()]));
+    assert!(!Path::new(&home.workspace()).join(".agents").exists());
+}
+
+/// The session of each ACP engine is opened with the server, new and resumed.
+#[cfg(unix)]
+#[test]
+fn acp_sessions_carry_the_server_for_the_window() {
+    use std::os::unix::fs::PermissionsExt;
+    struct Quiet;
+    impl event_sink::Emit for Quiet {
+        fn emit_json(&self, _name: &str, _raw_json: &str) {}
+    }
+    let home = Home::new();
+    let (bin, log) = (home.dir.join("agent"), home.dir.join("log"));
+    // Answers every request with a session and writes down what it was asked.
+    let script = format!(
+        r#"#!/bin/sh
+while IFS= read -r line; do
+  printf '%s\n' "$line" >> '{}'
+  id=$(printf '%s' "$line" | sed -n 's/.*"id":\([0-9]*\).*/\1/p')
+  case "$line" in
+    *'"session/prompt"'*) printf '{{"jsonrpc":"2.0","id":%s,"error":{{"code":1,"message":"end"}}}}\n' "$id" ;;
+    *) printf '{{"jsonrpc":"2.0","id":%s,"result":{{"sessionId":"s-1"}}}}\n' "$id" ;;
+  esac
+done
+"#,
+        log.display()
+    );
+    std::fs::write(&bin, script).unwrap();
+    std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let mut settings = crate::settings::read_settings().unwrap();
+    settings.app_control = Some(true);
+    crate::settings::persist_settings(&mut settings).unwrap();
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    for engine in ["grok", "kimi", "minimax", "qoder"] {
+        for session in [None, Some("s-1")] {
+            let _ = std::fs::remove_file(&log);
+            let mut launch = home.launch_with(engine, None, None, false);
+            launch.req.session_id = session.map(str::to_string);
+            launch.built.command = tokio::process::Command::new(&bin);
+            let core = TurnCore {
+                sink: event_sink::EventSink::new(Arc::new(Quiet)),
+                registry: Arc::new(ProcessRegistry::default()),
+                engine_id: engine.to_string(),
+                run_id: "run".to_string(),
+                plans: None,
+                followup: None,
+            };
+            let killed = Arc::new(std::sync::atomic::AtomicBool::new(false));
+            runtime.block_on(async {
+                match engine {
+                    "qoder" => qoder_session::run_acp_turn(core, launch.req, bin.to_string_lossy().into_owned(), killed, 4_000_000_001).await,
+                    "minimax" => minimax_acp::run_acp_turn(core, launch.req, launch.built, killed, 4_000_000_001).await,
+                    "kimi" => grok_acp::run_acp_turn(core, launch.req, launch.built, killed, 4_000_000_001, &kimi_acp::DIALECT).await,
+                    _ => grok_acp::run_acp_turn(core, launch.req, launch.built, killed, 4_000_000_001, &thock_acp::dialect::NativeDialect).await,
+                }
+            });
+            let sent = std::fs::read_to_string(&log).unwrap_or_default();
+            let opened: Vec<Value> = sent
+                .lines()
+                .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+                .filter(|frame| frame["params"].get("mcpServers").is_some())
+                .collect();
+            assert!(!opened.is_empty(), "{engine} {session:?}: {sent}");
+            for frame in opened {
+                let server = &frame["params"]["mcpServers"][0];
+                assert_eq!(server["name"], "iko-app", "{engine} {session:?}: {frame}");
+                assert_eq!(server["args"], json!(["--app-mcp", "--workspace", home.workspace()]));
+                assert_eq!(server["env"], json!([]), "ACP wants the list");
+            }
+        }
     }
 }

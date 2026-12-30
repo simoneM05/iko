@@ -1,8 +1,6 @@
 import { SingleUseButton } from "./SingleUseButton";
 import { useSingleUse } from "../single-use";
 import { ClearedNotice } from "./ClearedNotice";
-import { SideQuestionPanel } from "./SideQuestionPanel";
-import { closeSideQuestions, useSideQuestions } from "../side-question";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/react/shallow";
@@ -647,21 +645,9 @@ export function ConversationFooter({
     onDropFiles,
   });
 
-  /** Esc closes the `/btw` panel before the composer reads it as Stop; an
-   *  open picker (`/`, `@`) still comes first. */
-  const closePanelOnEscape = (event: React.KeyboardEvent<HTMLElement>) => {
-    if (event.key !== "Escape" || event.nativeEvent.isComposing || !active) return;
-    const key = sessionKey(active.engine, active.sessionId, active.workspacePath);
-    if (!useSideQuestions.getState().byKey[key]?.open || event.currentTarget.querySelector("[role=listbox]")) return;
-    event.preventDefault();
-    event.stopPropagation();
-    closeSideQuestions(key);
-  };
-
   return (
       <div
         ref={dropRef}
-        onKeyDownCapture={closePanelOnEscape}
         className="relative flex w-full flex-col gap-2.5 bg-background-primary-default px-4 pt-2.5 pb-2"
       >
         {isDragOver && (
@@ -674,7 +660,6 @@ export function ConversationFooter({
         <ErrorBanner message={imageError} onDismiss={onDismissImageError} />
         <ErrorBanner message={branchError} onDismiss={onDismissBranchError} />
         <div className={centerColumnClass(wideLayout)}>
-          <SideQuestionPanel session={active} />
           <ClearedNotice session={active} />
           <div data-composer-tray data-single-use={singleUse || undefined} className="k-tray">
             {/* The strip opens its panels as wide as the tray. */}

@@ -218,6 +218,12 @@ function mergeFirstPage(history: Message[], live: Message[], priorCount: number)
   return appendAfterHistory(history.slice(0, -overlap), merged);
 }
 
+/** Whether the transcript has the last thing seen live. */
+function hasLastRow(history: Message[], live: Message[]): boolean {
+  const last = live.findLast((row) => row.role === "user" || row.role === "assistant" || row.role === "tool");
+  return !last || history.some((saved) => matchesTranscriptRow(saved, last));
+}
+
 type StatusRefreshTask = {
   retriesScheduled: number;
   /** Retry attempts since the last `done` / `error` / tab revisit; unlike
@@ -532,6 +538,7 @@ export function createSessionActions(
   | "refreshSessions"
   | "refreshEngines"
   | "selectSession"
+  | "readMissedPast"
   | "refreshSubagentStatus"
   | "cancelSubagentStatusRefresh"
   | "reloadSession"
@@ -577,6 +584,80 @@ export function createSessionActions(
 
   const ownsRead = (key: string, id: number) =>
     get().bySession[key]?.historyReadId === id && !get().archivedSessionKeys[key];
+
+  /** The first page of a chat whose past is not here. */
+  async function readPast(engine: string, sessionId: string, key: string, keepError = false) {
+    const existing = get().bySession[key];
+    // A follow-up can resume after its original transcript was evicted.
+    // Defer the missing page until the next idle selection, so a disk
+    // snapshot cannot overwrite live chunks.
+    if (existing?.loading || (existing?.historyEvicted && existing.streaming)) return;
+    if (existing && !existing.historyEvicted && existing.messages.length > 0) {
+      void refreshSubagentStatus(key);
+      return;
+    }
+    const reopened = get().pendingPlanReviewsByKey[key]?.find((review) => review.status === "deferred");
+    const readId = ++historyReloadId;
+    patchSession(set, key, {
+      loading: true,
+      ...(!keepError && { error: null }),
+      historyReadId: readId,
+      ...(reopened && { planReviewResume: `${reopened.planId}:${reopened.revision}` }),
+    });
+    // Fetch the plan review history in parallel: on failure silently degrade to no past plans, never block session loading.
+    const plansPromise = ipc
+      .listPlanReviews(engine, sessionId)
+      .catch(() => null);
+    try {
+      const page = await loadHistoryPage(engine, sessionId, 100);
+      if (!ownsRead(key, readId)) return;
+      markTranscriptRows(page.messages);
+      markTranscriptRows(page.subagentHistory);
+      const current = get().bySession[key];
+      const pending = drainPending(key);
+      const liveMessages = pending
+        ? applyStreamParts(current.messages, pending.parts, pending.model, pending.effort)
+        : current.messages;
+      patchSession(set, key, {
+        messages: mergeFirstPage(page.messages, liveMessages, hasLastRow(page.messages, existing?.messages ?? []) ? existing?.messages.length ?? 0 : 0),
+        historyEvicted: false,
+        subagentHistory: page.subagentHistory,
+        nextBefore: page.nextBefore,
+        loading: false,
+        // A late snapshot must not replace a newer live error or usage report.
+        usage: current.usage !== (existing?.usage ?? null)
+          ? current.usage
+          : [...page.messages].reverse().find((m) => m.usage)?.usage ?? page.latestUsage ?? null,
+      });
+      armStatusRetry(key);
+      // Merge plan cards after the history page is applied (deduped by planId+revision; whether an active wait point
+      // can resume is guaranteed by backend state, the frontend only renders by record.status).
+      const plans = await plansPromise;
+      if (!ownsRead(key, readId)) return;
+      set((s) => {
+        const cur = s.bySession[key];
+        if (!cur) return {};
+        const reviews = [...(plans ?? []), ...(s.pendingPlanReviewsByKey[key] ?? [])];
+        if (!reviews.length) return {};
+        // History must not insert a settled card between two deltas of a
+        // growing Markdown row. Both thinking and assistant can be live.
+        let end = cur.messages.length;
+        while (end && cur.messages[end - 1].live) end--;
+        const settled = end === cur.messages.length ? cur.messages : cur.messages.slice(0, end);
+        const merged = mergePlanReviewHistory(settled, reviews);
+        if (!merged) return {};
+        const messages = appendAfterHistory(merged, cur.messages.slice(end));
+        return {
+          bySession: { ...s.bySession, [key]: { ...cur, messages } },
+          pendingPlanReviewsByKey: updatePendingPlanReviews(s.pendingPlanReviewsByKey, key, planReviewsIn(messages), cur.planReviewResume),
+        };
+      });
+    } catch (error) {
+      if (ownsRead(key, readId)) {
+        patchSession(set, key, { loading: false, error: get().bySession[key].error ?? String(error) });
+      }
+    }
+  }
 
   const statusRefreshes = new Map<string, StatusRefreshTask>();
 
@@ -1198,76 +1279,12 @@ export function createSessionActions(
           ...(bySession !== s.bySession ? { bySession } : {}),
         };
       });
-      const existing = get().bySession[key];
-      // A follow-up can resume after its original transcript was evicted.
-      // Defer the missing page until the next idle selection, so a disk
-      // snapshot cannot overwrite live chunks.
-      if (existing?.loading || (existing?.historyEvicted && existing.streaming)) return;
-      if (existing && !existing.historyEvicted && existing.messages.length > 0) {
-        void refreshSubagentStatus(key);
-        return;
-      }
-      const reopened = get().pendingPlanReviewsByKey[key]?.find((review) => review.status === "deferred");
-      const readId = ++historyReloadId;
-      patchSession(set, key, {
-        loading: true,
-        error: null,
-        historyReadId: readId,
-        ...(reopened && { planReviewResume: `${reopened.planId}:${reopened.revision}` }),
-      });
-      // Fetch the plan review history in parallel: on failure silently degrade to no past plans, never block session loading.
-      const plansPromise = ipc
-        .listPlanReviews(engine, sessionId)
-        .catch(() => null);
-      try {
-        const page = await loadHistoryPage(engine, sessionId, 100);
-        if (!ownsRead(key, readId)) return;
-        markTranscriptRows(page.messages);
-        markTranscriptRows(page.subagentHistory);
-        const current = get().bySession[key];
-        const pending = drainPending(key);
-        const liveMessages = pending
-          ? applyStreamParts(current.messages, pending.parts, pending.model, pending.effort)
-          : current.messages;
-        patchSession(set, key, {
-          messages: mergeFirstPage(page.messages, liveMessages, existing?.messages.length ?? 0),
-          historyEvicted: false,
-          subagentHistory: page.subagentHistory,
-          nextBefore: page.nextBefore,
-          loading: false,
-          // A late snapshot must not replace a newer live error or usage report.
-          usage: current.usage !== (existing?.usage ?? null)
-            ? current.usage
-            : [...page.messages].reverse().find((m) => m.usage)?.usage ?? page.latestUsage ?? null,
-        });
-        armStatusRetry(key);
-        // Merge plan cards after the history page is applied (deduped by planId+revision; whether an active wait point
-        // can resume is guaranteed by backend state, the frontend only renders by record.status).
-        const plans = await plansPromise;
-        if (!ownsRead(key, readId)) return;
-        set((s) => {
-          const cur = s.bySession[key];
-          if (!cur) return {};
-          const reviews = [...(plans ?? []), ...(s.pendingPlanReviewsByKey[key] ?? [])];
-          if (!reviews.length) return {};
-          // History must not insert a settled card between two deltas of a
-          // growing Markdown row. Both thinking and assistant can be live.
-          let end = cur.messages.length;
-          while (end && cur.messages[end - 1].live) end--;
-          const settled = end === cur.messages.length ? cur.messages : cur.messages.slice(0, end);
-          const merged = mergePlanReviewHistory(settled, reviews);
-          if (!merged) return {};
-          const messages = appendAfterHistory(merged, cur.messages.slice(end));
-          return {
-            bySession: { ...s.bySession, [key]: { ...cur, messages } },
-            pendingPlanReviewsByKey: updatePendingPlanReviews(s.pendingPlanReviewsByKey, key, planReviewsIn(messages), cur.planReviewResume),
-          };
-        });
-      } catch (error) {
-        if (ownsRead(key, readId)) {
-          patchSession(set, key, { loading: false, error: get().bySession[key].error ?? String(error) });
-        }
-      }
+      await readPast(engine, sessionId, key);
+    },
+
+    readMissedPast: async (engine, sessionId, workspacePath) => {
+      const key = sessionKey(engine, sessionId, workspacePath);
+      if (get().bySession[key]?.historyEvicted) await readPast(engine, sessionId, key, true);
     },
 
     reloadSession: async (session) => {
@@ -1350,7 +1367,7 @@ export function createSessionActions(
       }
     },
 
-    forkSession: async (engine, sessionId, workspacePath, anchor) => {
+    forkSession: async (engine, sessionId, workspacePath, anchor, how) => {
       const key = sessionKey(engine, sessionId, workspacePath);
       // Re-entry guard: a fork is a "persisted on click" IPC; a double click makes the backend create two branches -
       // each gets its own title number, and the user ends up with two identical-looking sessions. While a fork from the same source session is in flight,
@@ -1361,7 +1378,7 @@ export function createSessionActions(
       // runs forks one at a time (the in-process lock of `fork_session_blocking`), so numbers don't collide. The only case still not covered
       // is two processes running on the same data directory (the app has no single-instance lock): numbering is "read title snapshot ->
       // write later" in two steps, not atomic across processes, so both may pick the same `#N`.
-      if (get().forkingByKey[key]) return;
+      if (get().forkingByKey[key]) return null;
       set((s) => ({ forkingByKey: { ...s.forkingByKey, [key]: true } }));
       try {
         // The backend **persists on click**: it computes the cut point, writes the inherited prefix transcript and registers the sessions
@@ -1378,8 +1395,9 @@ export function createSessionActions(
         } catch (error) {
           // Say **what** failed: a bare raw error doesn't tell the user that the fork went wrong
           // (e.g. the turn couldn't be located, or the source file was changed externally).
-          set({ actionError: i18n.t("chat.forkFailed", { reason: errorText(error) }) });
-          return;
+          if (how?.quiet) console.warn("[fork] no copy of the conversation", error);
+          else set({ actionError: i18n.t("chat.forkFailed", { reason: errorText(error) }) });
+          return null;
         }
         // The branch's `sessions` row is written by the backend under the **source session's workspace**, and the tab must follow it,
         // otherwise when the source was opened from search/plugins etc. and the caller's workspace differs, the branch's first turn
@@ -1396,12 +1414,13 @@ export function createSessionActions(
             }),
           });
         }
+        const tab: ActiveSession = {
+          engine: plan.sourceEngine,
+          sessionId: plan.targetSessionId,
+          workspacePath: branchWorkspace,
+        };
+        how?.beforeOpen?.();
         set((s) => {
-          const tab: ActiveSession = {
-            engine: plan.sourceEngine,
-            sessionId: plan.targetSessionId,
-            workspacePath: branchWorkspace,
-          };
           // Don't insert this branch again if it is already open (repeated click).
           const openTabs = s.openTabs.some((t) =>
             sameTab(t, tab.engine, tab.sessionId, branchWorkspace),
@@ -1426,6 +1445,7 @@ export function createSessionActions(
         } catch (error) {
           console.error("[fork] conversation forked, but reading its history failed", error);
         }
+        return tab;
       } finally {
         // Clear on failure too, otherwise the entry point stays "in progress" forever.
         set((s) => {

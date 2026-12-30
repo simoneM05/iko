@@ -1,25 +1,18 @@
-import { Children, isValidElement, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  Children, isValidElement, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode,
+} from "react";
 import { useTranslation } from "react-i18next";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { cn } from "@thock/ui/shadcn/utils";
 import { CHANGELOG_DATA, changelogEntryFor, sameVersion, type ChangelogEntry } from "@thock/ipc/version/changelog";
 import { useReleaseNotesTabStore } from "@thock/workbench/features/update/notes-tab";
+import { firstSentence, plainText, readNotes, type NotesSection, type NotesText } from "./notes-text";
+import { useNotesReading } from "./use-notes-reading";
 
 /** The entry's text in the UI language; new entries exist in English only. */
 function entryText(entry: ChangelogEntry, language: string): string {
   return (language.toLowerCase().startsWith("it") && entry.content.it) || entry.content.en;
-}
-
-/**
- * Entries before the format of docs/release-notes.md wrote the title as
- * "✅ **Title**" and the sections as a line in bold: turn both into headings,
- * so every version reads the same.
- */
-function withHeadings(text: string): string {
-  return text.replace(/^[^\w*\n]*\*\*([^*\n]+)\*\*$/gm, (_, title: string, offset: number) =>
-    offset === 0 ? `# ${title}` : `## ${title}`,
-  );
 }
 
 /** Only pictures shipped with the app. The tab opens by itself after an
@@ -29,8 +22,8 @@ const isBundledImage = (src: unknown): src is string =>
 
 const NOTES: Components = {
   h1: ({ children }) => <h1 className="text-title-1-bold text-balance text-fg-1">{children}</h1>,
-  h2: ({ children }) => <h2 className="text-headline font-semibold text-balance text-fg-1">{children}</h2>,
-  p: ({ children }) => <p className="mt-1.5 text-read text-fg-2">{children}</p>,
+  h2: ({ children }) => <h2 className="text-title-2-semibold text-balance text-fg-1">{children}</h2>,
+  p: ({ children }) => <p className="mt-2.5 text-read text-fg-2">{children}</p>,
   ul: ({ children }) => (
     <ul className="mt-1.5 flex list-disc flex-col gap-1 pl-5 text-read text-fg-2 marker:text-fg-3">{children}</ul>
   ),
@@ -43,16 +36,19 @@ const NOTES: Components = {
       <img
         src={src}
         alt={alt ?? ""}
-        className="mt-4 mb-4 block h-auto w-full rounded-lg shadow-[0_0_0_1px_var(--k-line)]"
+        className="mt-5 mb-5 block h-auto w-full rounded-xl shadow-[0_0_0_1px_var(--k-line)]"
       />
     ) : null,
 };
 
-/** The opening of a version: its title and, larger than the rest, its intro. */
+/** The opening of a version, larger than the rest. */
 const OPENING: Components = {
   ...NOTES,
-  p: ({ children }) => <p className="mt-2 text-title-3-regular text-fg-2">{children}</p>,
+  p: ({ children }) => <p className="mt-3 text-title-3-regular text-pretty text-fg-2 first:mt-0">{children}</p>,
 };
+
+/** The title alone: its marks, without a paragraph around. */
+const TITLE: Components = { ...NOTES, p: ({ children }) => <>{children}</> };
 
 /** One change of a list: the area it is about beside what changed. */
 const CHANGES: Components = {
@@ -83,68 +79,143 @@ function Notes({ text, components = NOTES }: { text: string; components?: Compon
   );
 }
 
-interface Section {
-  /** The heading, and what is under it. */
-  title: string;
-  body: string;
-  /** Changes, for a list ("Improvements", "Fixes"); 0 for a story. */
-  changes: number;
+/** Comes in with the version, one step after the other. */
+const enterAt = (step: number) => ({ "--k-enter-delay": `${step * 60}ms` }) as CSSProperties;
+
+/**
+ * What to read first: a line for each story, which goes to it. Only with more
+ * than one story: a single one is right below.
+ */
+function Highlights({ stories, onPick }: { stories: NotesSection[]; onPick: (index: number) => void }) {
+  const { t } = useTranslation();
+  if (stories.length < 2) return null;
+  return (
+    <nav
+      aria-label={t("changelog.highlights")}
+      className="k-enter mt-8 rounded-xl bg-control/50 p-2 shadow-[0_0_0_1px_var(--k-line)]"
+      style={enterAt(2)}
+    >
+      <p aria-hidden className="px-3 pt-2 pb-1 text-small font-medium text-fg-2">{t("changelog.highlights")}</p>
+      <ul>
+        {stories.map((story, index) => (
+          <li key={story.title} className="k-enter" style={enterAt(3 + index)}>
+            <button
+              type="button"
+              onClick={() => onPick(index)}
+              className="group flex w-full cursor-pointer items-baseline gap-3 rounded-lg px-3 py-2 text-left text-read text-fg-2 outline-none hover:bg-control focus-visible:ring-2 focus-visible:ring-ring/60"
+            >
+              <span className="min-w-0 flex-1">
+                <strong className="font-semibold text-accent-text">{plainText(story.title)}</strong>
+                {story.body && <span className="block">{firstSentence(story.body)}</span>}
+              </span>
+              <span
+                aria-hidden
+                className="text-fg-3 transition-transform duration-(--k-dur-base) ease-(--k-ease) group-hover:translate-y-0.5 group-hover:text-accent-text"
+              >
+                ↓
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
 }
 
-/** An entry cut at its headings. */
-function sectionsOf(text: string): { opening: string; sections: Section[] } {
-  const [opening, ...rest] = text.split(/^## /m);
-  return {
-    opening,
-    sections: rest.map((part) => {
-      const end = part.indexOf("\n");
-      const body = end < 0 ? "" : part.slice(end + 1).trim();
-      return {
-        title: (end < 0 ? part : part.slice(0, end)).trim(),
-        body,
-        changes: body.startsWith("- ") ? (body.match(/^- /gm) ?? []).length : 0,
-      };
-    }),
-  };
+/** One part of the notes, as wide as the page, a line above it. */
+function Part({ title, first, children }: { title: string; first: boolean; children: ReactNode }) {
+  return (
+    <section
+      data-notes-section
+      tabIndex={-1}
+      aria-label={plainText(title)}
+      className={cn("k-reveal scroll-mt-2 pt-10 outline-none", first ? "mt-2" : "mt-10 border-t border-(--k-line)")}
+    >
+      {children}
+    </section>
+  );
 }
 
-/** The stories side by side as cards, one with a picture across; then the
- *  lists of smaller changes. */
-function EntryNotes({ text }: { text: string }) {
-  const { opening, sections } = useMemo(() => sectionsOf(withHeadings(text)), [text]);
-  // An old entry may open with its list, before any heading.
-  const listAt = opening.search(/^- /m);
-  const stories = sections.filter((section) => section.changes === 0);
-  const lists = sections.filter((section) => section.changes > 0);
+/** The stories, one below the other, then the lists of smaller changes. */
+function EntryNotes({ notes, onPick }: { notes: NotesText; onPick: (index: number) => void }) {
   return (
     <>
-      <Notes text={listAt < 0 ? opening : opening.slice(0, listAt)} components={OPENING} />
-      {listAt >= 0 && <div className={cn(LIST, "mt-6")}><Notes text={opening.slice(listAt)} components={CHANGES} /></div>}
-      {stories.length > 0 && (
-        <div className="mt-8 grid gap-3 @xl:grid-cols-2">
-          {stories.map((story) => (
-            <section
-              key={story.title}
-              className={cn(
-                "min-w-0 rounded-xl bg-control/50 p-5 shadow-[0_0_0_1px_var(--k-line)]",
-                story.body.includes("![") ? "col-span-full" : "@xl:last:odd:col-span-full",
-              )}
-            >
-              <Notes text={`## ${story.title}\n\n${story.body}`} />
-            </section>
-          ))}
+      <div className="k-enter mt-5" style={enterAt(1)}>
+        <Notes text={notes.opening} components={OPENING} />
+      </div>
+      {notes.openingList && (
+        <div className={cn(LIST, "k-enter mt-6")} style={enterAt(2)}>
+          <Notes text={notes.openingList} components={CHANGES} />
         </div>
       )}
-      {lists.map((list) => (
-        <section key={list.title} className="mt-10">
-          <div className="flex items-baseline gap-2 border-b border-(--k-line) pb-2">
-            <h2 className="text-headline font-semibold text-fg-1">{list.title}</h2>
+      <Highlights stories={notes.stories} onPick={onPick} />
+      {notes.stories.map((story, index) => (
+        <Part key={story.title} title={story.title} first={index === 0}>
+          <Notes text={`## ${story.title}\n\n${story.body}`} />
+        </Part>
+      ))}
+      {notes.lists.map((list, index) => (
+        <Part key={list.title} title={list.title} first={index === 0 && notes.stories.length === 0}>
+          <div className="flex items-baseline gap-2">
+            <h2 className="text-title-2-semibold text-fg-1">{list.title}</h2>
             <span aria-hidden className="k-tnum text-small text-fg-2">{list.changes}</span>
           </div>
-          <div className={LIST}><Notes text={list.body} components={CHANGES} /></div>
-        </section>
+          <div className={cn(LIST, "mt-2")}><Notes text={list.body} components={CHANGES} /></div>
+        </Part>
       ))}
     </>
+  );
+}
+
+/** "In this update": the parts of the page, with a mark that moves to the one
+ *  being read. Beside the notes, only where there is room for it. */
+function Contents({ parts, reading, onPick }: { parts: NotesSection[]; reading: number; onPick: (index: number) => void }) {
+  const { t } = useTranslation();
+  const list = useRef<HTMLUListElement>(null);
+  const mark = useRef<HTMLDivElement>(null);
+  // Titles can take two lines, and the text size can change: measured.
+  useLayoutEffect(() => {
+    const items = list.current;
+    if (!items) return;
+    const place = () => {
+      const item = items.children[reading] as HTMLElement | undefined;
+      if (!item || !mark.current) return;
+      mark.current.style.height = `${item.offsetHeight}px`;
+      mark.current.style.transform = `translateY(${item.offsetTop}px)`;
+    };
+    place();
+    const sizes = new ResizeObserver(place);
+    sizes.observe(items);
+    return () => sizes.disconnect();
+  }, [reading, parts]);
+  return (
+    <nav aria-label={t("changelog.contents")} className="sticky top-0 hidden w-56 shrink-0 self-start pt-10 pr-6 pb-6 @4xl:block">
+      <p aria-hidden className="pb-2 pl-3 text-small font-medium text-fg-1">{t("changelog.contents")}</p>
+      <div className="relative border-l border-(--k-line)">
+        <div
+          ref={mark}
+          aria-hidden
+          className="absolute top-0 -left-px w-0.5 rounded-full bg-accent-text transition-[transform,height] duration-(--k-dur-slow) ease-(--k-ease)"
+        />
+        <ul ref={list}>
+          {parts.map((part, index) => (
+            <li key={part.title} className="k-enter" style={enterAt(2 + index)}>
+              <button
+                type="button"
+                aria-current={index === reading ? "location" : undefined}
+                onClick={() => onPick(index)}
+                className={cn(
+                  "w-full cursor-pointer rounded-r-md py-1 pr-2 pl-3 text-left text-small outline-none transition-colors duration-(--k-dur-base) hover:text-fg-1 focus-visible:ring-2 focus-visible:ring-ring/60",
+                  index === reading ? "font-medium text-accent-text" : "text-fg-2",
+                )}
+              >
+                {plainText(part.title)}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </nav>
   );
 }
 
@@ -202,6 +273,58 @@ function Versions({ shown, onPick }: { shown?: string; onPick: (version: string)
   );
 }
 
+/** One version: its notes in the middle, what is in them on the right, and how
+ *  far the reading is along the top. */
+function Version({ version, entry, isNew }: { version?: string; entry?: ChangelogEntry; isNew: boolean }) {
+  const { t, i18n } = useTranslation();
+  const text = entry && entryText(entry, i18n.language);
+  const { scroller, bar, reading, goTo } = useNotesReading(text);
+  const notes = useMemo(() => (text === undefined ? undefined : readNotes(text)), [text]);
+  const parts = useMemo(() => (notes ? [...notes.stories, ...notes.lists] : []), [notes]);
+  return (
+    <div className="relative flex min-h-0 min-w-0 flex-1">
+      <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 z-10 h-0.5">
+        <div ref={bar} data-notes-progress className="h-full origin-left bg-accent-text" style={{ transform: "scaleX(0)" }} />
+      </div>
+      <div ref={scroller} data-notes-view className="@container min-h-0 min-w-0 flex-1 overflow-y-auto">
+        <div className="flex">
+          <div className="@container min-w-0 flex-1">
+            <article className="mx-auto w-full max-w-[768px] px-6 pt-10 pb-24 @xl:px-8">
+              <header className="k-enter">
+                <div className="flex flex-wrap items-center gap-2 text-ui text-fg-2">
+                  {version && <span className="k-tnum font-semibold text-accent-text">Iko v{version}</span>}
+                  {isNew && (
+                    <span className="rounded-full bg-accent-soft px-2 py-0.5 text-small font-medium text-accent-text">
+                      {t("changelog.newVersion")}
+                    </span>
+                  )}
+                </div>
+                <h1 className="mt-2 text-[2rem]/[2.5rem] font-bold tracking-tight text-balance text-fg-1">
+                  {notes ? <Notes text={notes.title} components={TITLE} /> : t("changelog.title")}
+                </h1>
+                {entry && (
+                  <p className="mt-3 text-small text-fg-2">
+                    {t("changelog.released")}{" "}
+                    <time dateTime={entry.date}>{formatDate(entry.date, i18n.language)}</time>
+                    {" · "}
+                    {t(entry.version.includes("-") ? "changelog.prerelease" : "changelog.stable")}
+                  </p>
+                )}
+              </header>
+              {notes ? (
+                <EntryNotes notes={notes} onPick={goTo} />
+              ) : (
+                <p className="mt-5 text-read text-fg-2">{t("settings.updateNotesEmpty")}</p>
+              )}
+            </article>
+          </div>
+          {parts.length > 1 && <Contents parts={parts} reading={reading} onPick={goTo} />}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /**
  * Release-notes tab (center area, one instance): the notes of one version from
  * the local `CHANGELOG_DATA`, with the list of all of them beside. The first
@@ -211,7 +334,6 @@ function Versions({ shown, onPick }: { shown?: string; onPick: (version: string)
  * so, never another version's notes.
  */
 export function ReleaseNotesPane() {
-  const { t, i18n } = useTranslation();
   const unreadVersion = useReleaseNotesTabStore((s) => s.unreadVersion);
   const [picked, setPicked] = useState<string>();
   // A version announced while another is read takes its place.
@@ -228,27 +350,12 @@ export function ReleaseNotesPane() {
       <div className="flex h-full min-h-0 flex-col @3xl:flex-row">
         <Versions shown={version} onPick={setPicked} />
         {/* Another version starts from its top. */}
-        <div key={version} className="@container min-h-0 min-w-0 flex-1 overflow-y-auto">
-          <article className="mx-auto w-full max-w-[768px] px-6 pt-8 pb-16 @3xl:px-8">
-            <div className="mb-2 flex flex-wrap items-center gap-2 text-small text-fg-2">
-              {version && <span className="k-tnum font-medium">v{version}</span>}
-              {entry && <time dateTime={entry.date}>{formatDate(entry.date, i18n.language)}</time>}
-              {unreadVersion !== undefined && version === unreadVersion && (
-                <span className="rounded-full bg-accent-soft px-2 py-0.5 font-medium text-accent-text">
-                  {t("changelog.newVersion")}
-                </span>
-              )}
-            </div>
-            {entry ? (
-              <EntryNotes text={entryText(entry, i18n.language)} />
-            ) : (
-              <>
-                <h1 className="text-title-1-bold text-fg-1">{t("changelog.title")}</h1>
-                <p className="mt-2 text-read text-fg-2">{t("settings.updateNotesEmpty")}</p>
-              </>
-            )}
-          </article>
-        </div>
+        <Version
+          key={version}
+          version={version}
+          entry={entry}
+          isNew={unreadVersion !== undefined && version === unreadVersion}
+        />
       </div>
     </div>
   );

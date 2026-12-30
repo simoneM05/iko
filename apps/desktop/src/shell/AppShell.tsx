@@ -51,7 +51,7 @@ import { ArtifactsPage } from "./views/ArtifactsPage";
 import type { ShellView } from "./shell-view";
 import { useArtifacts } from "@thock/chat/features/chat/artifact-panel/store";
 import type { Artifact } from "@thock/ipc";
-import { hasUnseen, useSites } from "@thock/workbench/features/site/store";
+import { browsedProject, hasUnseen, useSites } from "@thock/workbench/features/site/store";
 import { refreshWorktrees, useLookedFolder, useLooking } from "@thock/workbench/looking";
 import { reportActionError } from "@thock/workbench/session";
 import { PaneSwitches } from "./pane/PaneSwitches";
@@ -60,7 +60,7 @@ import { ensureShell } from "./pane/ensure-shell";
 import { LOOKING_PANES } from "./pane/look/LookStrip";
 import { useLookUpkeep } from "./pane/look/use-look";
 import { HandoffHost } from "@thock/chat/features/chat/handoff/HandoffHost";
-import { useBrowserOfProject, usePanels, usePanelsStore } from "./pane/use-panels";
+import { usePanels, usePanelsStore } from "./pane/use-panels";
 import { useShellLayout, useShellWidth, type PaneId } from "./layout-state";
 import { engineLogin } from "./engine-login";
 import { useShellCommands } from "./use-shell-commands";
@@ -327,12 +327,16 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
     panels.show("changes");
     useLooking.setState({ asked: chat });
   };
-  // The chat or the terminal named a site of this computer, and it was clicked.
-  const browserProject = useBrowserOfProject(active?.workspacePath ?? null);
-  const newPage = useSites((s) => hasUnseen(s, browserProject));
+  // One Browser for the window: it stays on its page while the chats change.
+  const browserProject = useSites((s) => browsedProject(s, active?.workspacePath ?? null));
+  const newPage = useSites((s) => hasUnseen(s));
+  // A link was clicked, or an agent opened a page.
   const siteRequests = useSites((s) => s.requests);
+  const siteRequestsSeen = useRef(siteRequests);
   useEffect(() => {
-    if (siteRequests > 0) usePanelsStore.getState().raise("site");
+    if (siteRequests === siteRequestsSeen.current) return;
+    siteRequestsSeen.current = siteRequests;
+    usePanelsStore.getState().show("site");
   }, [siteRequests]);
 
   // The side-panel command shows the files here; Changes has its own key.
@@ -443,6 +447,7 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
         onNewWorktree={sidebar.handleNewWorktree}
         onDeleteWorktree={sidebar.handleDeleteWorktree}
         onReorderProjects={sidebar.handleReorderWorkspaces}
+        onPageOpened={closeDrawer}
       />
   );
 

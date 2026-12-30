@@ -1,3 +1,5 @@
+import { grantCited, hopOf, moveChatGrants, noteTurn } from "../handoff/chat-grants";
+import type { Delivery } from "../handoff/message-chat";
 import { migrateSingleUse } from "../single-use";
 import { carryLook } from "@thock/workbench/looking";
 import { ipc, type Message } from "@thock/ipc";
@@ -60,6 +62,7 @@ import {
   rememberProviderForRun,
   upsertSessionMetaInto,
 } from "./engine-events";
+import { planRevisionStatus } from "./turn-notice";
 import { ASK_OTHER_OPTION, askLoops, beginAskSubmit, revertAskSubmit } from "./ask-loop";
 import type { SendOptions } from "./types";
 import { canSteer } from "../steer";
@@ -103,6 +106,9 @@ export interface MessagingDeps {
   subscribe: StoreSubscribe;
 }
 
+/** Less than the window has to answer an agent (`app_link.rs`). */
+const DELIVERY_WAIT_MS = 12_000;
+
 /** Session key: use the target the caller gave, otherwise fall back to the active session.
  *  When split, every pane has its own composer and queue, so the global active can't be used blindly. */
 function keyOfTarget(
@@ -138,6 +144,7 @@ export function createMessagingActions(
   | "respondToQuestion"
   | "resendLastUser"
   | "queueMessage"
+  | "sendFromChat"
   | "resumeQueue"
   | "removeQueued"
   | "moveQueued"
@@ -168,6 +175,19 @@ export function createMessagingActions(
   /** Chats whose send has begun but does not stream yet (a bot's prompt is
    *  still being read): they already hold their place. */
   const launching = new Set<string>();
+  /** Messages of another agent that waits to hear where they got, by id. */
+  const deliveries = new Map<string, (delivery: Delivery) => void>();
+  const settleDelivery = (id: string, delivery: Delivery) => deliveries.get(id)?.(delivery);
+
+  /** The chat a queued message leaves from: its tab. A message of another
+   *  agent does not need one: its chat may never have been opened. */
+  function tabFor(key: string, item: QueuedMessage | undefined): ActiveSession | undefined {
+    const { openTabs, sessions, archivedSessionKeys } = get();
+    const tab = openTabs.find((t) => sessionKey(t.engine, t.sessionId, t.workspacePath) === key);
+    if (tab || item?.hop === undefined || archivedSessionKeys[key]) return tab;
+    const meta = sessions.find((s) => sessionKey(s.engine, s.sessionId, s.workspacePath) === key);
+    return meta && { engine: meta.engine, sessionId: meta.sessionId, workspacePath: meta.workspacePath };
+  }
 
   /**
    * Send a prompt to a specific tab. Unlike the public `send` action this is
@@ -383,6 +403,7 @@ export function createMessagingActions(
         memoryBot: memoryToolAvailable ? pinnedBot.id : null,
         contextOff: engine === "claude" ? { ...getContextOff(key), ...compactAtOf(key) } : null,
       });
+      options?.onOutcome?.(null);
       // Rekey the pre-registered lifecycle to the real run id (a no-op when an
       // early event already bound it) and adopt the native session id.
       bindRunLifecycle(hookRunId, result.runId, result.sessionId ?? tab.sessionId);
@@ -429,6 +450,7 @@ export function createMessagingActions(
           tab.workspacePath,
         );
         migrateSingleUse(key, newKey);
+        moveChatGrants(key, newKey);
         carryLook(key, newKey);
         if (model) {
           void ipc
@@ -558,7 +580,11 @@ export function createMessagingActions(
       unregisterRunLifecycle(hookRunId);
       // An authoritative terminal event already completed this turn. Its
       // late transport error must not fail another turn using the same key.
-      if (settledRuns.has(requestedRunId)) return;
+      if (settledRuns.has(requestedRunId)) {
+        options?.onOutcome?.(null);
+        return;
+      }
+      options?.onOutcome?.(errorText(error));
       const failedKey = runRouting.get(requestedRunId) ?? key;
       runRouting.delete(requestedRunId);
       untrackRun(requestedRunId);
@@ -600,12 +626,11 @@ export function createMessagingActions(
     const session = s.bySession[key];
     // Its turn is on its way: the end of that one drains again.
     if (!session || session.streaming || launching.has(key) || session.queue.length === 0) return;
-    const tab = s.openTabs.find(
-      (t) => sessionKey(t.engine, t.sessionId, t.workspacePath) === key,
-    );
-    if (!tab) return;
     const head = nextToSend(session.queue, Date.now());
-    if (!head) return;
+    const tab = tabFor(key, head);
+    if (!head || !tab) return;
+    // Another agent does not answer a plan in the user's place.
+    if (head.hop !== undefined && s.pendingPlanReviewsByKey[key]?.length) return;
     const cap = readUiPrefs().chatSpendCap;
     if (cap > 0 && tab.sessionId) {
       void overSpendCap(tab.engine, tab.sessionId, cap).then((over) => {
@@ -669,7 +694,7 @@ export function createMessagingActions(
     const s = get();
     const session = s.bySession[key];
     const item = session?.queue.find((entry) => entry.id === id);
-    const tab = s.openTabs.find((t) => sessionKey(t.engine, t.sessionId, t.workspacePath) === key);
+    const tab = tabFor(key, item);
     if (!session || session.streaming || !item || item.editing !== undefined || !tab) return false;
     const refusal = refusalOf(tab, item);
     if (refusal) {
@@ -679,7 +704,11 @@ export function createMessagingActions(
       return true;
     }
     patchQueue(key, (queue) => queue.filter((entry) => entry !== item));
-    void start(tab, item.text, item.images);
+    void start(tab, item.text, item.images, {
+      hop: item.hop,
+      auto: item.auto,
+      onOutcome: (error) => settleDelivery(id, error === null ? { state: "delivered" } : { state: "failed", error }),
+    });
     return true;
   }
 
@@ -707,14 +736,27 @@ export function createMessagingActions(
     return true;
   }
 
+  /** The user sent it: its agent may write to the chats cited in it. */
+  function grantCitedIn(prompt: string, key: string, { engine, sessionId, workspacePath }: ActiveSession) {
+    grantCited(prompt, key, { engine, sessionId: sessionId ?? "", workspacePath }, (chat) =>
+      get().bySession[sessionKey(chat.engine, chat.sessionId, chat.workspacePath)]?.interrupted === true);
+  }
+
   /** `sendPrompt`, holding a place from the first instant. */
-  async function start(tab: ActiveSession, prompt: string, images: string[]) {
+  async function start(
+    tab: ActiveSession,
+    prompt: string,
+    images: string[],
+    options?: { hop?: number; auto?: boolean; onOutcome?: SendOptions["onOutcome"] },
+  ) {
     const key = sessionKey(tab.engine, tab.sessionId, tab.workspacePath);
     launching.add(key);
+    noteTurn(key, options?.hop ?? 0, options?.auto);
+    if (options?.hop === undefined && !options?.auto) grantCitedIn(prompt, key, tab);
     try {
       const asked = compactRequest(prompt, images, tab.workspacePath);
       if (asked) await sendCompaction(tab, "manual", asked.keep, asked.attached);
-      else await sendPrompt(tab, prompt, images);
+      else await sendPrompt(tab, prompt, images, { onOutcome: options?.onOutcome });
     } finally {
       if (launching.delete(key)) {
         // It never became a turn: nothing else will look at the queue.
@@ -733,6 +775,11 @@ export function createMessagingActions(
       const session = bySession[key];
       if (session && !session.streaming && !launching.has(key)) yield { key, queue: session.queue };
     }
+    const open = new Set(openTabs.map((tab) => sessionKey(tab.engine, tab.sessionId, tab.workspacePath)));
+    for (const [key, { queue, streaming, interrupted }] of Object.entries(bySession)) {
+      if (queue.length === 0 || streaming || interrupted || open.has(key) || launching.has(key)) continue;
+      if (tabFor(key, nextToSend(queue, Date.now()))) yield { key, queue };
+    }
   }
 
   /** No free place, or someone was here first. */
@@ -748,6 +795,7 @@ export function createMessagingActions(
     }
     patchQueue(key, (queue) => queue.map((entry) => (entry.id === item.id ? { ...entry, waits: "slot" } : entry)));
     startWaiting();
+    if (get().bySession[key]?.queue.some((entry) => entry.id === item.id)) settleDelivery(item.id, { state: "queued", why: "slot" });
   }
 
   /** Let the waiting messages go, the oldest first, while there is room. */
@@ -761,6 +809,7 @@ export function createMessagingActions(
   function holdForSpend(key: string, id: string, cap: number) {
     patchQueue(key, (queue) => queue.map((entry) => (entry.id === id ? { ...entry, waits: "spend" } : entry)));
     patchSession(set, key, { error: i18n.t("chat.spendCapReached", { amount: `$${cap}` }) });
+    settleDelivery(id, { state: "queued", why: "spend" });
   }
 
   /** A message typed by the user, or a resend: it leaves at once when the
@@ -793,9 +842,85 @@ export function createMessagingActions(
     await start(tab, prompt, images);
   }
 
+  /** The chat as the next send reads it, when it was never opened: what it
+   *  ran on. Its past is read when the user opens it. */
+  function knowChat(key: string, { engine, sessionId }: ActiveSession) {
+    if (get().bySession[key]) return;
+    const meta = get().sessions.find((s) => s.engine === engine && s.sessionId === sessionId);
+    patchSession(set, key, {
+      historyEvicted: true,
+      ...(meta?.model ? { activeModel: meta.model, requestedModel: meta.model } : {}),
+      ...(meta?.effort ? { activeEffort: meta.effort } : {}),
+      ...(meta?.provider ? { activeProvider: meta.provider } : {}),
+    });
+  }
+
+  /** A message of another agent. It never stops a turn, nor goes past a stop,
+   *  a plan or a limit of the user: it waits in the queue and says why. */
+  async function sendFromChat(target: ActiveSession, text: string, hop: number, overStop: boolean): Promise<Delivery> {
+    const key = sessionKey(target.engine, target.sessionId, target.workspacePath);
+    knowChat(key, target);
+    const id = enqueue(key, { text, images: [], hop });
+    const chat = get().bySession[key];
+    if (chat.streaming || get().streamingByKey[key] || launching.has(key)) return { state: "queued", why: "working" };
+    if (get().pendingPlanReviewsByKey[key]?.length) return { state: "queued", why: "plan" };
+    const first = nextToSend(chat.queue, Date.now())?.id === id;
+    if (chat.interrupted) {
+      // What the user parked with the stop is not to leave with it.
+      if (!overStop || chat.queue.length > 1) return { state: "queued", why: "stopped" };
+      patchSession(set, key, { interrupted: false });
+    }
+    if (!first) {
+      drainQueue(key);
+      return { state: "queued", why: "behind" };
+    }
+    const { promise, resolve } = Promise.withResolvers<Delivery>();
+    const timer = setTimeout(() => {
+      // Out of the queue its turn is starting: how that ends is not known yet.
+      const waits = get().bySession[key]?.queue.some((item) => item.id === id);
+      resolve(waits ? { state: "queued", why: "slow" } : { state: "starting" });
+    }, DELIVERY_WAIT_MS);
+    deliveries.set(id, resolve);
+    drainQueue(key);
+    try {
+      return await promise;
+    } finally {
+      clearTimeout(timer);
+      deliveries.delete(id);
+    }
+  }
+
   let seenTurns: ChatStore["streamingByKey"] = {};
   let seenTabs: ChatStore["openTabs"] = [];
+  let seenPlans: ChatStore["pendingPlanReviewsByKey"] = {};
+  /** What waited behind a plan the user put aside: no turn ends to let it go.
+   *  A plan with an answer starts its own turn, whose end does. */
+  function onPlansChange() {
+    const { pendingPlanReviewsByKey: plans, bySession } = get();
+    if (plans === seenPlans) return;
+    const before = seenPlans;
+    seenPlans = plans;
+    for (const [key, was] of Object.entries(before)) {
+      if (plans[key]?.length || !bySession[key]?.queue.length) continue;
+      const answered = was.some(({ planId, revision }) => {
+        const status = planRevisionStatus(bySession[key].messages, planId, revision);
+        return status === "approved" || status === "changes_requested";
+      });
+      if (!answered) queueMicrotask(() => drainIfIdle(key));
+    }
+  }
+
+  function readIfSeen(key: string) {
+    const { active, openTabs, bySession, readMissedPast } = get();
+    if (!bySession[key]?.historyEvicted) return;
+    const tab = openTabs.find((t) => sessionKey(t.engine, t.sessionId, t.workspacePath) === key);
+    if (!tab?.sessionId) return;
+    const front = active && sessionKey(active.engine, active.sessionId, active.workspacePath) === key;
+    if (front || isWatchedElsewhere(key)) void readMissedPast(tab.engine, tab.sessionId, tab.workspacePath);
+  }
+
   function onTurnsChange() {
+    onPlansChange();
     const { streamingByKey: turns, openTabs: tabs } = get();
     if (tabs !== seenTabs) {
       const before = new Set(seenTabs.map((t) => sessionKey(t.engine, t.sessionId, t.workspacePath)));
@@ -813,6 +938,7 @@ export function createMessagingActions(
     for (const key of ended) {
       dropSteering(key);
       queueMicrotask(() => drainIfIdle(key));
+      queueMicrotask(() => readIfSeen(key));
     }
     // After the settle that is running now: a chat's own queue is looked at
     // first, and takes its place in the line.
@@ -841,7 +967,7 @@ export function createMessagingActions(
     const backAt = limitBackAt(useUsageLimitsStore.getState().byEngine[engine], model, Date.now());
     if (!session || backAt === null) return false;
     patchQueue(key, (queue) => [
-      { id: newId(), text: i18n.t("chat.resumePrompt"), images: [], queuedAt: Date.now(), sendAt: backAt },
+      { id: newId(), text: i18n.t("chat.resumePrompt"), images: [], queuedAt: Date.now(), sendAt: backAt, hop: hopOf(key) || undefined, auto: true },
       // One that was refused leaves by hand only: it has no moment to wait for.
       ...queue.map((item) => (item.refused ? item : { ...item, sendAt: Math.max(item.sendAt ?? 0, backAt) })),
     ]);
@@ -1194,6 +1320,8 @@ export function createMessagingActions(
       else if (!get().streamingByKey[key]) resumeQueue(key);
     },
 
+    sendFromChat,
+
     removeQueued: (id, key) => {
       const targetKey = resolveKey(key, get().active);
       if (!targetKey) return;
@@ -1279,7 +1407,7 @@ export function createMessagingActions(
       const item = session?.queue.find((entry) => entry.id === id);
       if (!item || !session) return;
       const running = session.streaming;
-      const tab = get().openTabs.find((t) => sessionKey(t.engine, t.sessionId, t.workspacePath) === targetKey);
+      const tab = tabFor(targetKey, item);
       const refusal = tab && refusalOf(tab, item);
       if (refusal) {
         // Not worth stopping a turn for. Those behind do not wait for it.
@@ -1338,6 +1466,11 @@ export function createMessagingActions(
           prompt: item.text,
           imagePaths: item.images,
         });
+        // The turn that runs now has the user's words too.
+        if (item.hop === undefined) {
+          noteTurn(targetKey, 0);
+          grantCitedIn(item.text, targetKey, tab);
+        } else noteTurn(targetKey, Math.max(hopOf(targetKey), item.hop));
       } catch {
         // The turn just ended, or does not listen yet: it keeps its place.
         mark(undefined);

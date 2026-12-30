@@ -319,7 +319,7 @@ async fn attach_session(
         let load = acp
             .routed(
                 "session/load",
-                json!({ "cwd": cwd, "mcpServers": [], "sessionId": session_id }),
+                json!({ "cwd": cwd, "mcpServers": req.acp_servers(), "sessionId": session_id }),
                 SESSION_RESUME_TIMEOUT,
                 killed,
                 None,
@@ -343,7 +343,7 @@ async fn attach_session(
         None => {
             acp.routed(
                 "session/new",
-                json!({ "cwd": cwd, "mcpServers": [] }),
+                json!({ "cwd": cwd, "mcpServers": req.acp_servers() }),
                 SESSION_NEW_TIMEOUT,
                 killed,
                 None,
@@ -972,6 +972,7 @@ done
             memory_bot: None,
             allowed_tools: None,
             no_tools: false,
+            app_server: None,
         };
         let built = BuiltCommand {
             command: Command::new(&bin),

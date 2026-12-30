@@ -1,5 +1,5 @@
 //! How the Tracker talks to GitHub: which repository, with which login, and
-//! what each failure is called. Every request of `read` and `edit` goes through
+//! what each failure is called. Every request of `read`, `edit` and `mine` goes through
 //! here, so errors mean the same thing everywhere.
 
 use git2::Repository;
@@ -8,10 +8,11 @@ use serde::{de::DeserializeOwned, Deserialize};
 const REST: &str = "https://api.github.com";
 const GRAPHQL: &str = "https://api.github.com/graphql";
 
-/// One repository, reached with the gh login when there is one.
+/// One repository, reached with the gh login when there is one; or the login
+/// alone (`account`).
 pub(super) struct Api {
     client: reqwest::Client,
-    /// `owner/repo`.
+    /// `owner/repo`; empty for `account`, whose searches name no repository.
     pub slug: String,
     token: Option<String>,
 }
@@ -23,6 +24,15 @@ impl Api {
             .spawn_blocking(move || origin_slug(&path))
             .await
             .map_err(|_| "github.err.no_repo".to_string())??;
+        Self::with_slug(slug).await
+    }
+
+    /// The gh login without a repository, for what concerns the user anywhere.
+    pub async fn account() -> Result<Self, String> {
+        Self::with_slug(String::new()).await?.needs_login()
+    }
+
+    async fn with_slug(slug: String) -> Result<Self, String> {
         let client = reqwest::Client::builder()
             .timeout(std::time::Duration::from_secs(15))
             .user_agent("thock")
@@ -31,13 +41,16 @@ impl Api {
         Ok(Self { client, slug, token: crate::gh_login::token().await })
     }
 
-    /// Same, for edits: GitHub accepts no change without a login.
-    pub async fn open_to_edit(path: String) -> Result<Self, String> {
-        let api = Self::open(path).await?;
-        if api.token.is_none() {
+    fn needs_login(self) -> Result<Self, String> {
+        if self.token.is_none() {
             return Err("github.err.needs_gh".into());
         }
-        Ok(api)
+        Ok(self)
+    }
+
+    /// Same, for edits: GitHub accepts no change without a login.
+    pub async fn open_to_edit(path: String) -> Result<Self, String> {
+        Self::open(path).await?.needs_login()
     }
 
     pub fn has_login(&self) -> bool {
@@ -108,6 +121,14 @@ impl Api {
         serde_json::from_value(data).map_err(|_| "github.err.network".to_string())
     }
 
+    /// Like `query_root`, but what GitHub shows is kept when it refuses a part
+    /// (one organization that wants its single sign-on): the refused parts are
+    /// null in the answer.
+    pub async fn query_shown<T: DeserializeOwned>(&self, query: &str, variables: serde_json::Value) -> Result<T, String> {
+        let data = shown(self.reply(query, variables).await?)?;
+        serde_json::from_value(data).map_err(|_| "github.err.network".to_string())
+    }
+
     /// A GraphQL change. What GitHub refuses without saying why (a dependency
     /// cycle, too many sub-issues) is `invalid`.
     pub async fn mutate(&self, mutation: &str, variables: serde_json::Value) -> Result<(), String> {
@@ -115,13 +136,25 @@ impl Api {
     }
 
     async fn graphql(&self, query: &str, variables: serde_json::Value, unknown: &str) -> Result<serde_json::Value, String> {
-        let body = serde_json::json!({ "query": query, "variables": variables });
-        let response = self.send(self.authorized(self.client.post(GRAPHQL)).json(&body)).await?;
-        let reply: GqlReply = response.json().await.map_err(|_| "github.err.network".to_string())?;
+        let reply = self.reply(query, variables).await?;
         match reply.data {
             Some(data) if reply.errors.is_empty() => Ok(data),
             _ => Err(gql_error_of(&reply.errors).unwrap_or(unknown).to_string()),
         }
+    }
+
+    async fn reply(&self, query: &str, variables: serde_json::Value) -> Result<GqlReply, String> {
+        let body = serde_json::json!({ "query": query, "variables": variables });
+        let response = self.send(self.authorized(self.client.post(GRAPHQL)).json(&body)).await?;
+        response.json().await.map_err(|_| "github.err.network".to_string())
+    }
+}
+
+/// The data of a reply that has some, whatever was refused beside it.
+fn shown(reply: GqlReply) -> Result<serde_json::Value, String> {
+    match reply.data {
+        Some(data) if data.as_object().is_some_and(|parts| parts.values().any(|v| !v.is_null())) => Ok(data),
+        _ => Err(gql_error_of(&reply.errors).unwrap_or("github.err.network").to_string()),
     }
 }
 
@@ -193,6 +226,13 @@ mod tests {
         assert_eq!(error_of(401, false, false), Some("github.err.unauthorized"));
         assert_eq!(error_of(422, false, true), Some("github.err.invalid"));
         assert_eq!(error_of(201, false, true), None);
+    }
+
+    #[test]
+    fn a_partly_refused_answer_keeps_what_it_shows() {
+        let reply = |data: serde_json::Value| GqlReply { data: Some(data), errors: vec![GqlError { kind: "FORBIDDEN".into() }] };
+        assert!(shown(reply(serde_json::json!({ "a": null, "b": {} }))).is_ok());
+        assert_eq!(shown(reply(serde_json::json!({ "a": null }))), Err("github.err.forbidden".to_string()));
     }
 
     #[test]

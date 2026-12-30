@@ -63,6 +63,17 @@ impl OnDemandServer {
         server
     }
 
+    /// One entry of the ACP `mcpServers` list (stdio is the only transport
+    /// every ACP agent has to take).
+    pub fn acp_json(&self) -> serde_json::Value {
+        let env: Vec<_> = self
+            .env
+            .iter()
+            .map(|(name, value)| serde_json::json!({ "name": name, "value": value }))
+            .collect();
+        serde_json::json!({ "name": self.name, "command": self.command, "args": self.args, "env": env })
+    }
+
     /// codex `-c` override: merged per key, only command/args change, other fields
     /// are still inherited. Entries whose name contains `.`, quotes etc. that would
     /// break the dotted path are skipped (they keep starting with the session).

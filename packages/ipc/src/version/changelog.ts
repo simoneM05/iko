@@ -32,6 +32,52 @@ export function changelogEntryFor(version: string): ChangelogEntry | undefined {
 
 export const CHANGELOG_DATA: ChangelogEntry[] = [
   {
+    version: "0.7.20",
+    date: "2026-12-30",
+    content: {
+      en: `# Agents work on the web, and with each other
+
+An agent can now use the page you have open, and write to the chats you cite. It works with every engine.
+
+## Agents use the Browser
+
+![The Browser panel with a question: an agent wants to use a site, with the choices Allow and Don't allow](/release-notes/0.7.20/browser.webp)
+
+Ask for something on a web page and the agent does it there, in front of you. It sees the buttons and fields, clicks, writes, presses keys, scrolls and reads what happened.
+
+Each site asks you first, and using a page is a permission apart from reading it. The panel shows when an agent is acting, with a button to stop it. Passwords and codes stay yours to type: the agent neither reads nor writes them.
+
+## Agents write to the chats you cite
+
+Cite a chat with @ and the agent can send it a message, even if that chat has stopped. Iko starts it again and delivers the message, or keeps it in the queue, and tells the sender which of the two.
+
+The chat that receives it shows where the message comes from, and it never counts as your approval. Two agents cannot go on waking each other forever.
+
+## Your pull requests and issues in the sidebar
+
+![The sidebar with two open panels: four pull requests with their state, and two issues](/release-notes/0.7.20/github.webp)
+
+Two panels under the projects list the open pull requests and issues that concern you, in every repository. A click opens one in the Browser. They use your \`gh\` login, only after you allow it.
+
+## Improvements
+
+- **/btw:** it opens a second chat beside this one, which already knows what you were talking about.
+- **Browser:** there is one for the whole window. It stays open when you change chat, with the tabs of each project together.
+- **Chats:** choose one and the cursor is already in the message box.
+- **Release notes:** a new layout, with the highlights on top and an index beside the text.
+- **Context:** Iko's own tools take less of the agent's context.
+
+## Fixes
+
+- **Reading a page:** an agent that wants to read a page now asks you, instead of being refused without a word.
+- **Publishing artifacts:** it works again with Claude Code 2.1.358.
+
+## Good to know
+
+- **Linux only:** agents use web pages (\`https\`) on Linux. Sites running on your computer are not included yet.`,
+    },
+  },
+  {
     version: "0.7.19",
     date: "2026-12-29",
     content: {
@@ -652,25 +698,17 @@ On Linux, small icons had jagged edges on ordinary (not high-density) screens, w
     content: {
       en: `# Git, files, terminal and tasks, one click away
 
-![An Iko window with the Git panel open over the conversation: a commit message, the changed files and the history](/release-notes/0.4.0/panels.webp)
-
 Four icons at the top right open a panel over the conversation; click elsewhere and it closes, with nothing lost. Commit and read the history, search and edit files, run commands and see each one with its result. Selected code, a diff or an output can be passed to the agent in one click.
 
 ## Tasks in your computer's bar
-
-![The tasks panel, with the offer to add Iko to the computer's bar](/release-notes/0.4.0/tasks.webp)
 
 The tasks have their own panel, with dates and reminders. Iko can also add its icon to your computer's bar, so you can write a task from any program. It asks once; change your mind in Settings › General. Reminders arrive while Iko is open.
 
 ## Start again, without paying for it
 
-![A new conversation with a small chip above the message, carrying what the previous one did](/release-notes/0.4.0/start-again.webp)
-
 When a conversation gets long, "Start again" opens a new one that already knows where you got. Preparing it uses no tokens. If you want more detail, Claude can write a summary instead.
 
 ## A companion made of light
-
-![The Companion page of the settings: Net, Iko and Visor, in four colors](/release-notes/0.4.0/companion.webp)
 
 The companion is drawn from scratch: Net, Iko or Visor, in four colors. Click it with the right button to open the chat, or to make it go away. The piece-by-piece editor and the JSON are gone.
 

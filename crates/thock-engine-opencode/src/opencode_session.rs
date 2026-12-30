@@ -157,6 +157,12 @@ async fn turn_inner(
     }
     let server = opencode_server::ensure_server(server, bin, probe_port).await?;
     let directory = req.workspace.to_string_lossy().to_string();
+    if let Some(app) = &req.app_server {
+        // Without it the turn still works, only Iko's own tools are missing.
+        if let Err(error) = opencode_server::mount_app(&server, &directory, app).await {
+            eprintln!("[app-mcp] opencode: {error}");
+        }
+    }
 
     // The context gauge needs the model's window; opencode's usage payload
     // never carries one, so read the server's merged config once per turn and
@@ -1735,6 +1741,7 @@ mod tests {
             memory_bot: None,
             allowed_tools: None,
             no_tools: false,
+            app_server: None,
         };
         let turn = tokio::spawn(run_server_turn_with_probe_port(
             core,

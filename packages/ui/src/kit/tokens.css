@@ -437,6 +437,13 @@
  * and drag previews opened in the page land off the pointer. */
 .k-enter { animation: k-enter var(--k-dur-slow) var(--k-ease) var(--k-enter-delay, 0ms) backwards; }
 .k-fade { animation: k-fade var(--k-dur-base) var(--k-ease) backwards; }
+/* A part of a long page that comes in when the reading gets to it: it waits
+ * (data-wait) only while it is below the view. At rest it has no transform,
+ * for the reason above. */
+.k-reveal { transition: opacity calc(var(--k-dur-slow) * 2) var(--k-ease), transform calc(var(--k-dur-slow) * 2) var(--k-ease); }
+.k-reveal[data-wait] { opacity: 0; transform: translateY(20px); }
+.k-reveal img { transition: transform calc(var(--k-dur-slow) * 3) var(--k-ease); }
+.k-reveal[data-wait] img { transform: scale(0.96); }
 @keyframes k-slide-right { from { transform: translateX(16px); opacity: 0; } }
 .k-slide-right { animation: k-slide-right var(--k-dur-base) var(--k-ease) backwards; }
 /* A tooltip never takes the pointer, nor does the box that places it: after a
