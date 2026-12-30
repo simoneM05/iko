@@ -171,11 +171,15 @@ export interface OpenFileState {
   version?: string;
   saving?: boolean;
   name?: string;
+  /** A blank sheet: which one, since the number in its path is used again. */
+  sheetId?: number;
   /** A blank sheet whose latest text does not fit in what survives a restart. */
   notKept?: boolean;
   /** The next editor of this entry takes the caret, there. */
   caret?: number;
 }
+
+let sheetsMade = 0;
 
 /** A blank sheet as an open file: nothing on disk, its text is the draft. */
 function sheetState(path: string, text: string): OpenFileState {
@@ -184,6 +188,7 @@ function sheetState(path: string, text: string): OpenFileState {
     path,
     name,
     sourcePath: name,
+    sheetId: ++sheetsMade,
     content: { kind: "text", text: "", dataUrl: null, truncated: false },
     loading: false,
     error: null,
@@ -301,8 +306,8 @@ interface FilesStore {
   openSessionFileExternally: (path: string) => Promise<void>;
   /** Rejects with `FileChangedOnDisk` when the file changed since it was
    *  read, unless told to go over it. A blank sheet asks where to go, and its
-   *  tab becomes the one of the new file. */
-  saveFile: (path: string, content: string, overwrite?: boolean) => Promise<string>;
+   *  tab becomes the one of the new file, with the caret at `caretNow`. */
+  saveFile: (path: string, content: string, overwrite?: boolean, caretNow?: () => number | undefined) => Promise<string>;
   /** Open a file in the glass of the Files panel, in place of the one there. */
   openInGlass: (path: string, range?: FileLineRange) => Promise<void>;
   /** Close the glass. A file with unsaved text becomes a tab (behind the one
@@ -820,7 +825,7 @@ export const useFilesStore = create<FilesStore>((set, get) => ({
     await promise;
   },
 
-  saveFile: async (path, content, overwrite = false) => {
+  saveFile: async (path, content, overwrite = false, caretNow) => {
     const entry = get().fileStates[path];
     if (!entry?.content || entry.content.kind !== "text" || entry.content.truncated || entry.content.readOnly || entry.content.decodeError) {
       throw new Error("File is not editable");
@@ -829,15 +834,17 @@ export const useFilesStore = create<FilesStore>((set, get) => ({
       if (entry.saving) return content;
       const setSaving = (saving: boolean) => set((s) => {
         const now = s.fileStates[path];
-        return now ? { fileStates: { ...s.fileStates, [path]: { ...now, saving } } } : s;
+        return now?.sheetId === entry.sheetId ? { fileStates: { ...s.fileStates, [path]: { ...now, saving } } } : s;
       });
       setSaving(true);
       try {
         const folder = get().root || workbenchSession().active?.workspacePath || "";
         const saved = await writeSheetSomewhere(path, content, folder);
         if (saved) {
-          becomeFile(path, saved.path, content, saved.version);
-          void get().invalidateDir(parentPath(saved.path));
+          const file = asTreePath(saved.path, get());
+          // Closed while the dialog was open: its number may be another sheet's by now.
+          if (get().fileStates[path]?.sheetId === entry.sheetId) becomeFile(path, file, content, saved.version, caretNow?.());
+          void get().invalidateDir(parentPath(file));
         }
       } finally {
         setSaving(false);
@@ -1101,8 +1108,19 @@ useFilesStore.subscribe((state, previous) => {
   }));
 });
 
+/** A path from the host as the tree and the tabs write it: on Windows they join
+ *  names to the root with "/", the system's dialog answers with "\\". */
+function asTreePath(path: string, { root, fileStates }: Pick<FilesStore, "root" | "fileStates">): string {
+  if (!/^([A-Za-z]:|\\)/.test(path)) return path;
+  const plain = (text: string) => text.replaceAll("\\", "/").toLowerCase();
+  const open = Object.keys(fileStates).find((known) => plain(known) === plain(path));
+  if (open) return open;
+  const base = root?.replace(/[\\/]+$/, "") ?? "";
+  return base && plain(path).startsWith(`${plain(base)}/`) ? base + path.slice(base.length).replaceAll("\\", "/") : path;
+}
+
 /** The sheet `from` was written to `to`: its tab goes on as the file's. */
-function becomeFile(from: string, to: string, sent: string, version: string | null): void {
+function becomeFile(from: string, to: string, sent: string, version: string | null, caret?: number): void {
   const store = useFilesStore;
   const now = store.getState();
   if (!now.fileStates[from]) return;
@@ -1120,7 +1138,7 @@ function becomeFile(from: string, to: string, sent: string, version: string | nu
   now.remapOpenFiles(from, to);
   store.setState((s) => {
     const content: FileContent = { kind: "text", text: sent, dataUrl: null, truncated: false, version };
-    const { caret, loadNonce } = s.fileStates[to];
+    const { loadNonce } = s.fileStates[to];
     const fileStates = { ...s.fileStates, [to]: { path: to, content, loading: false, error: null, loadNonce, caret } };
     return { fileStates, ...withDraft({ ...s, fileStates }, to, typed) };
   });
@@ -1150,7 +1168,9 @@ useFilesStore.subscribe((state, previous) => {
   if (state.drafts === previous.drafts && state.openFiles === previous.openFiles) return;
   for (const path of state.openFiles) {
     if (!isSheet(path)) continue;
-    if (state.drafts[path] !== previous.drafts[path] || !previous.fileStates[path]) toKeep.add(path);
+    // One that did not fit tries again when another goes.
+    const roomMade = state.fileStates[path]?.notKept && state.openFiles.length < previous.openFiles.length;
+    if (state.drafts[path] !== previous.drafts[path] || !previous.fileStates[path] || roomMade) toKeep.add(path);
   }
   if (toKeep.size > 0) keepTimer ??= setTimeout(keepSheets, KEEP_DELAY_MS);
 });

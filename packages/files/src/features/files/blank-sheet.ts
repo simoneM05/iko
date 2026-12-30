@@ -4,6 +4,7 @@
  * is saved; its text is kept here, so closing Iko does not lose it.
  */
 import i18n from "@thock/i18n";
+import { isWeb } from "@thock/ipc/platform";
 
 const SHEET_PREFIX = "untitled:";
 const STORED_PREFIX = "thock.sheet:";
@@ -11,6 +12,10 @@ const STORED_PREFIX = "thock.sheet:";
  *  megabytes and serves everything else too. */
 export const SHEETS_LIMIT = 1_000_000;
 const TITLE_LENGTH = 40;
+
+/** In a browser a sheet belongs to its tab: with the storage all the tabs
+ *  share, one would write over or drop the sheets of another. */
+const storage = (): Storage => (isWeb ? sessionStorage : localStorage);
 
 export const isSheet = (path: string): boolean => path.startsWith(SHEET_PREFIX);
 
@@ -44,19 +49,21 @@ function isJson(text: string): boolean {
 
 /** The kept sheets, oldest number first. */
 export function readSheets(): { path: string; text: string }[] {
+  const kept = storage();
   const found: { n: number; text: string }[] = [];
-  for (let i = 0; i < localStorage.length; i += 1) {
-    const key = localStorage.key(i);
+  for (let i = 0; i < kept.length; i += 1) {
+    const key = kept.key(i);
     const n = key?.startsWith(STORED_PREFIX) ? Number(key.slice(STORED_PREFIX.length)) : NaN;
-    if (Number.isInteger(n) && n > 0) found.push({ n, text: localStorage.getItem(key!) ?? "" });
+    if (Number.isInteger(n) && n > 0) found.push({ n, text: kept.getItem(key!) ?? "" });
   }
   return found.sort((a, b) => a.n - b.n).map(({ n, text }) => ({ path: sheetPath(n), text }));
 }
 
-/** The first number neither open nor kept (another browser tab may hold it). */
+/** The first number neither open nor kept (one may be kept and not open). */
 export function freeSheetPath(taken: (path: string) => boolean): string {
+  const kept = storage();
   let n = 1;
-  while (taken(sheetPath(n)) || localStorage.getItem(STORED_PREFIX + n) !== null) n += 1;
+  while (taken(sheetPath(n)) || kept.getItem(STORED_PREFIX + n) !== null) n += 1;
   return sheetPath(n);
 }
 
@@ -65,7 +72,7 @@ export function keepSheet(path: string, text: string): boolean {
   const others = readSheets().reduce((sum, sheet) => (sheet.path === path ? sum : sum + sheet.text.length), 0);
   if (others + text.length > SHEETS_LIMIT) return false;
   try {
-    localStorage.setItem(STORED_PREFIX + numberOf(path), text);
+    storage().setItem(STORED_PREFIX + numberOf(path), text);
     return true;
   } catch {
     return false;
@@ -73,5 +80,5 @@ export function keepSheet(path: string, text: string): boolean {
 }
 
 export function forgetSheet(path: string): void {
-  localStorage.removeItem(STORED_PREFIX + numberOf(path));
+  storage().removeItem(STORED_PREFIX + numberOf(path));
 }

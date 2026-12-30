@@ -55,7 +55,7 @@ fn write_chosen(file: &Path, content: &str, db: &crate::db::Db) -> Result<SavedT
     let version = files::write_checked(file, content.as_bytes(), None)?;
     let path = file.to_string_lossy().into_owned();
     if files::ensure_registered(&path, db).is_err() {
-        files::allow_file(canonicalize_lenient(file)?, FileUse::Open);
+        files::allow_file(canonicalize_lenient(file)?, FileUse::Saved);
     }
     Ok(SavedText { path, version })
 }
@@ -77,7 +77,7 @@ mod tests {
         assert_eq!(saved.path, inside.to_string_lossy());
         assert!(saved.version.is_some());
         assert_eq!(std::fs::read_to_string(&inside).unwrap(), "1\n2\n");
-        assert!(!files::is_file_allowed(&inside, FileUse::Open));
+        assert!(!files::is_file_allowed(&inside, FileUse::Saved));
 
         let outside = root.join("values.txt");
         let beside = root.join("other.txt");
@@ -85,6 +85,7 @@ mod tests {
         assert!(files::ensure_allowed(&outside.to_string_lossy(), &db).is_err());
         write_chosen(&outside, "3", &db).unwrap();
         assert!(files::ensure_allowed(&outside.to_string_lossy(), &db).is_ok());
+        assert!(!files::is_file_allowed(&outside, FileUse::Open), "an agent still asks to show it");
         assert!(files::ensure_registered(&outside.to_string_lossy(), &db).is_err());
         assert!(files::only_looked_at(&outside.to_string_lossy(), &db), "the web is refused");
         assert!(files::ensure_allowed(&beside.to_string_lossy(), &db).is_err());

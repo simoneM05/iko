@@ -731,7 +731,8 @@ function reopenFiles(): void {
   applying += 1;
   try {
     for (const path of paths) {
-      if (useFilesStore.getState().fileStates[path]) continue;
+      // A sheet is back already, or its text is gone: no blank tab in its place.
+      if (useFilesStore.getState().fileStates[path] || isSheet(path)) continue;
       void useFilesStore.getState().openFile(path).then(() => {
         if (useFilesStore.getState().fileStates[path]?.error) useFilesStore.getState().closeFile(path);
       });

@@ -55,7 +55,7 @@ describe("the name of a sheet", () => {
 
 describe("a blank sheet", () => {
   it("opens empty and active without touching the disk, under the first free number", () => {
-    localStorage.setItem("thock.sheet:1", "held by another browser tab");
+    localStorage.setItem("thock.sheet:1", "kept, not open");
     store().newSheet();
     store().newSheet();
     expect(store().openFiles).toEqual(["untitled:2", "untitled:3"]);
@@ -105,6 +105,35 @@ describe("a blank sheet", () => {
     expect(kept(1)).toBe("ok");
   });
 
+  it("is kept as soon as closing another one makes room", () => {
+    store().newSheet();
+    store().setDraft("untitled:1", "x".repeat(SHEETS_LIMIT - 1));
+    vi.advanceTimersByTime(300);
+    store().newSheet();
+    store().setDraft("untitled:2", "1;2");
+    vi.advanceTimersByTime(300);
+    expect(store().fileStates["untitled:2"].notKept).toBe(true);
+    store().closeFile("untitled:1");
+    vi.advanceTimersByTime(300);
+    expect(store().fileStates["untitled:2"].notKept).toBe(false);
+    expect(kept(2)).toBe("1;2");
+  });
+
+  it("in a browser stays in its own tab, where no other tab can change it", () => {
+    platform.isWeb = true;
+    sessionStorage.clear();
+    localStorage.setItem("thock.sheet:1", "not of this tab");
+    store().restoreSheets();
+    expect(store().openFiles).toEqual([]);
+    store().newSheet();
+    store().setDraft("untitled:1", "1;2");
+    vi.advanceTimersByTime(300);
+    expect(sessionStorage.getItem("thock.sheet:1")).toBe("1;2");
+    expect(kept(1)).toBe("not of this tab");
+    store().closeFile("untitled:1");
+    expect(sessionStorage.getItem("thock.sheet:1")).toBeNull();
+  });
+
   it("is never read again from a disk it is not on", async () => {
     store().newSheet();
     store().setDraft("untitled:1", "text");
@@ -136,6 +165,54 @@ describe("saving a sheet", () => {
     vi.advanceTimersByTime(300);
     expect(kept(1)).toBeNull();
     expect(Object.keys(store().fileStates).some(isSheet)).toBe(false);
+  });
+
+  it("closed while the dialog is open: another sheet with its number is left alone", async () => {
+    store().newSheet();
+    store().setDraft("untitled:1", "A");
+    const dialog = Promise.withResolvers<{ path: string; version: string }>();
+    mocks.saveTextAs.mockReturnValueOnce(dialog.promise);
+    const saving = store().saveFile("untitled:1", "A");
+    store().closeFile("untitled:1");
+    store().newSheet();
+    store().setDraft("untitled:1", "B");
+    vi.advanceTimersByTime(300);
+    const second = Promise.withResolvers<null>();
+    mocks.saveTextAs.mockReturnValueOnce(second.promise);
+    const savingB = store().saveFile("untitled:1", "B");
+    dialog.resolve({ path: "/repo/a.txt", version: "v1" });
+    await saving;
+    expect(store()).toMatchObject({ openFiles: ["untitled:1"], drafts: { "untitled:1": "B" } });
+    expect(store().fileStates["untitled:1"].saving).toBe(true);
+    expect(kept(1)).toBe("B");
+    second.resolve(null);
+    await savingB;
+  });
+
+  it("over a file the tree calls by another form of its Windows path: one tab", async () => {
+    useFilesStore.setState({ root: "C:\\repo" });
+    mocks.readFile.mockResolvedValue({ kind: "text", text: "old", dataUrl: null, truncated: false });
+    await store().openFile("C:\\repo/src/a.txt");
+    store().newSheet();
+    mocks.saveTextAs.mockResolvedValueOnce({ path: "C:\\repo\\src\\a.txt", version: "v1" });
+    await store().saveFile("untitled:1", "");
+    expect(store().openFiles).toEqual(["C:\\repo/src/a.txt"]);
+    store().newSheet();
+    mocks.saveTextAs.mockResolvedValueOnce({ path: "C:\\repo\\src\\b.txt", version: "v1" });
+    await store().saveFile("untitled:1", "");
+    expect(store().openFiles).toEqual(["C:\\repo/src/a.txt", "C:\\repo/src/b.txt"]);
+  });
+
+  it("puts the caret where it is when the file is chosen, not when the dialog opened", async () => {
+    store().newSheet();
+    let caret = 1;
+    const dialog = Promise.withResolvers<{ path: string; version: string }>();
+    mocks.saveTextAs.mockReturnValueOnce(dialog.promise);
+    const saving = store().saveFile("untitled:1", "", false, () => caret);
+    caret = 7;
+    dialog.resolve({ path: "/repo/a.txt", version: "v1" });
+    await saving;
+    expect(store().fileStates["/repo/a.txt"].caret).toBe(7);
   });
 
   it("stays a sheet when nothing is chosen or the disk refuses", async () => {

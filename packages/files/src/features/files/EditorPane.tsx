@@ -108,7 +108,10 @@ export function EditorPane({ path, header }: { path: string; header?: EditorHead
   const [wordWrap, setWordWrap] = useState(false);
   const [viewMode, setViewMode] = useState<EditorViewMode | null>(null);
   const name = entry?.name ?? fileName(path);
-  const defaultViewMode = canPreviewFile(name, !isWeb) && opensInPreview(name) ? "preview" : "edit";
+  // A sheet is a text whatever its first line says, and one just saved goes on
+  // being written. As it was at the start: the caret is dropped once it is placed.
+  const [written] = useState(() => isSheet(path) || entry?.caret !== undefined);
+  const defaultViewMode = !written && canPreviewFile(name, !isWeb) && opensInPreview(name) ? "preview" : "edit";
 
   useEffect(() => {
     if (entry?.content) setViewMode((current) => current ?? defaultViewMode);
@@ -293,6 +296,16 @@ function FileEditor({ path, header, content, viewMode, onViewModeChange, wordWra
   const referencePath = entry?.session ? null : workspaceRelativePrefix(activeWorkspace, path);
   const canPass = isActiveTab && viewMode === "edit" && referencePath !== null && isTextReferencePath(referencePath);
   const selection = useEditorSelectionBox(editorView, canPass);
+  // A new sheet, or one just saved: the caret is in it.
+  const caret = entry?.caret;
+  useEffect(() => {
+    if (caret === undefined || !isActiveTab || !editorView?.dom.isConnected) return;
+    editorView.dispatch({ selection: { anchor: Math.min(caret, editorView.state.doc.length) } });
+    editorView.focus();
+    useFilesStore.setState((s) => s.fileStates[path]
+      ? { fileStates: { ...s.fileStates, [path]: { ...s.fileStates[path], caret: undefined } } }
+      : s);
+  }, [caret, isActiveTab, editorView, path]);
   const lineLocation = useFilesStore((s) => s.lineLocation?.path === path ? s.lineLocation : null);
 
   useEffect(() => {
@@ -467,13 +480,8 @@ function FileEditor({ path, header, content, viewMode, onViewModeChange, wordWra
     setChangedOnDisk(false);
     try {
       // The tab goes on as the file's, in a new editor: the caret stays where it is.
-      const caret = editorRef.current?.state.selection.main.head;
-      if (sheet && caret !== undefined) {
-        useFilesStore.setState((s) => s.fileStates[path]
-          ? { fileStates: { ...s.fileStates, [path]: { ...s.fileStates[path], caret } } }
-          : s);
-      }
-      await saveFile(path, draft, overwrite);
+      if (sheet) await saveFile(path, draft, overwrite, () => editorRef.current?.state.selection.main.head);
+      else await saveFile(path, draft, overwrite);
     } catch (e) {
       if (e instanceof FileChangedOnDisk) return setChangedOnDisk(true);
       const message = errorText(e);
@@ -654,13 +662,6 @@ function FileEditor({ path, header, content, viewMode, onViewModeChange, wordWra
             onCreateEditor={(view) => {
               editorRef.current = view;
               setEditorView(view);
-              const caret = entry?.caret;
-              if (caret === undefined || !isActiveTab) return;
-              view.dispatch({ selection: { anchor: Math.min(caret, view.state.doc.length) } });
-              view.focus();
-              useFilesStore.setState((s) => s.fileStates[path]
-                ? { fileStates: { ...s.fileStates, [path]: { ...s.fileStates[path], caret: undefined } } }
-                : s);
             }}
             onUpdate={selection.onUpdate}
             onChange={editDraft}

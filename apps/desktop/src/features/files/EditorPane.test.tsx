@@ -106,6 +106,24 @@ describe("session editor recovery and wrapping", () => {
     expect(useFilesStore.getState().drafts["untitled:1"]).toBe("notes.md\n1;2");
   });
 
+  it("a sheet named like a page is still a text, also once it is that file", async () => {
+    mocks.saveTextAs.mockResolvedValue({ path: "/repo/notes.md", version: "v1" });
+    localStorage.setItem("thock.sheet:1", "README.md");
+    useFilesStore.getState().restoreSheets();
+    useFilesStore.getState().activateFile("untitled:1");
+    await act(async () => root.render(<EditorPane key="a" path="untitled:1" />));
+    const wrap = () => container.querySelector(`[aria-label="${i18n.t("files.wordWrap")}"], [title="${i18n.t("files.wordWrap")}"]`);
+    expect(wrap()).not.toBeNull();
+    const view = EditorView.findFromDOM(container.querySelector<HTMLElement>(".cm-editor")!)!;
+    await act(async () => view.dispatch({ selection: { anchor: 4 } }));
+    const save = [...container.querySelectorAll("button")].find((b) => b.textContent === i18n.t("files.saveFile"))!;
+    await act(async () => save.click());
+    await act(async () => root.render(<EditorPane key="b" path="/repo/notes.md" />));
+    expect(wrap()).not.toBeNull();
+    const after = EditorView.findFromDOM(container.querySelector<HTMLElement>(".cm-editor")!)!;
+    expect(after.state.selection.main.head).toBe(4);
+  });
+
   it("says when a sheet is too long to be kept", async () => {
     useFilesStore.getState().newSheet();
     useFilesStore.setState((s) => ({ fileStates: { "untitled:1": { ...s.fileStates["untitled:1"], notKept: true } } }));

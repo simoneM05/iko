@@ -77,9 +77,9 @@ Please keep the details private until the fix is out.
 
 ## Blank sheets
 
-The text of a sheet not saved yet is kept as it is, not encrypted, in the storage of Iko's own window until the sheet is saved or closed. It is not sent anywhere and agents are not given it.
+The text of a sheet not saved yet is kept as it is, not encrypted, in the storage of Iko's own window until the sheet is saved or closed. With web access it is in the browser it was written in, for as long as that tab lives. It is not sent anywhere and agents are not given it.
 
-"Save" opens the system's dialog from the app's host, not from the page, and writes only the file picked there. If that file is outside the projects, the window may go on reading and writing that one file until Iko closes; web access and agents get nothing from it.
+"Save" opens the system's dialog from the app's host, not from the page, and writes only the file picked there. If that file is outside the projects, the window may go on reading and writing that one file until Iko closes; web access is refused there, and an agent that wants to show it asks first, as for any file outside the projects.
 
 ## Your browser in Claude chats
 

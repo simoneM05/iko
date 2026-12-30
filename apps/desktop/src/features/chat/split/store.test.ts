@@ -74,6 +74,7 @@ function fakeChat(openTabs: ActiveSession[], active: ActiveSession | null) {
 
 beforeEach(() => {
   localStorage.clear();
+  sessionStorage.clear();
   useFilesStore.setState({ openFiles: [], activeFilePath: null, fileStates: {}, dirtyPaths: {} });
   resetSplitSyncForTests();
   useTerminalStore.setState({ tabsByWorkspace: {}, activeByWorkspace: {}, mainTabs: {} });
@@ -419,8 +420,22 @@ describe("files store", () => {
     expect(calls.close).toEqual([]);
   });
 
+  it("a sheet whose text was not kept leaves no blank tab at the next start", () => {
+    fakeChat([session("a")], session("a"));
+    installSplitSync({ files: true });
+    useFilesStore.getState().newSheet();
+    expect(panes()[0]).toContain("untitled:1");
+    resetSplitSyncForTests();
+    sessionStorage.clear();
+    useFilesStore.setState({ openFiles: [], activeFilePath: null, fileStates: {}, drafts: {}, dirtyPaths: {} });
+    installSplitSync({ files: true });
+    expect(useFilesStore.getState().openFiles).toEqual([]);
+    expect(panes()).toEqual([["a"]]);
+  });
+
   it.each([true, false])("the kept sheets come back at start without taking the screen (files: %s)", (files) => {
-    localStorage.setItem("thock.sheet:2", "a;b");
+    // No host here: a browser keeps them in its own tab.
+    sessionStorage.setItem("thock.sheet:2", "a;b");
     fakeChat([session("a")], session("a"));
     installSplitSync({ files });
     expect(useFilesStore.getState()).toMatchObject({ openFiles: ["untitled:2"], activeFilePath: null, drafts: { "untitled:2": "a;b" } });
