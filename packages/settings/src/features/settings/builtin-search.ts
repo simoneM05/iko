@@ -646,6 +646,9 @@ function cliPageEntries(engine: EngineId): SettingsSearchEntry[] {
   if (engine === "codebuddy") {
     rows.push({ anchor: "codebuddyAuth", labelKey: "settings.codebuddyAccountTitle" });
   }
+  if (engine === "codex" && !isWeb) {
+    rows.push({ anchor: "codexAuth", labelKey: "shell.auth.codex.title" });
+  }
   rows.push({ anchor: "cliChannels", labelKey: "settings.cliChannels" });
   return rows.map((row) => ({ page: `cli:${engine}`, ...row }));
 }

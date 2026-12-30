@@ -1,11 +1,10 @@
-import { memo, useEffect, useState } from "react";
+import { memo } from "react";
 import { useTranslation } from "react-i18next";
 import ChevronRight from "@thock/ui/icons/chevron-right";
 import Terminal from "@thock/ui/icons/terminal";
 import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { setUiPref, useUiPrefs } from "@thock/ui/kit/ui-prefs";
 import { cx } from "@thock/ui/utils/cx";
-import { useTimelineVisible } from "./timeline-visibility";
 
 /** The quiet line of the thread: one size, one grey, white under the pointer. */
 export const QUIET_LINE =
@@ -21,30 +20,14 @@ export function roughDuration(ms: number): string {
   return `${Math.floor(minutes / 60)} h${rest ? ` ${rest} min` : ""}`;
 }
 
-/** "0:46", ticking while the chat is in view. */
-function Clock({ since }: { since: number }) {
-  const { t } = useTranslation();
-  const visible = useTimelineVisible();
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!visible) return;
-    setNow(Date.now());
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, [visible, since]);
-  const seconds = Math.max(0, Math.floor((now - since) / 1000));
-  const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-  return <span className="tabular-nums">{t("chat.thread.working", { time })}</span>;
-}
-
-/** The first line of a thread: how the work is going, or how it went. */
-export const ThreadHead = memo(function ThreadHead({ turnKey, steps, tools, agents, live, since, duration, folded, onFold }: {
+/** The first line of a thread: that it is at work, or how it went. The time of
+ *  the running turn is on its last line, once. */
+export const ThreadHead = memo(function ThreadHead({ turnKey, steps, tools, agents, live, duration, folded, onFold }: {
   turnKey: number;
   steps: number;
   tools: number;
   agents: number;
   live: boolean;
-  since: number | null;
   /** How long the finished turn took; null when the history does not say. */
   duration: number | null;
   folded: boolean;
@@ -66,7 +49,7 @@ export const ThreadHead = memo(function ThreadHead({ turnKey, steps, tools, agen
         className={cx(QUIET_LINE, "flex min-w-0 cursor-pointer items-center gap-2")}
       >
         <span className="truncate">
-          {!live ? summary : since ? <Clock since={since} /> : t("chat.thread.workingNow")}
+          {live ? t("chat.thread.workingNow") : summary}
         </span>
         <ChevronRight aria-hidden className={cx("size-3.5 shrink-0 transition-transform duration-150", !folded && "rotate-90")} />
       </PlainButton>

@@ -221,3 +221,29 @@ describe("codex turn settling", () => {
     expect(useChatStore.getState().streamingByKey).toEqual({});
   });
 });
+
+describe("a turn refused because nobody is signed in", () => {
+  it.each([
+    ["AuthRequired: 401 Unauthorized", 0],
+    ["some other failure", 1],
+  ])("%s: queued messages sent on %i times", (error, drains) => {
+    resetStore();
+    const drainQueue = vi.fn();
+    handleEngineEvents([ev("session", 1, "tid-1"), ev("error", 2, error)], { ...deps(), drainQueue });
+    expect(useChatStore.getState().bySession[NATIVE]?.error).toBe(error);
+    expect(drainQueue).toHaveBeenCalledTimes(drains);
+  });
+
+  it("the queue stays parked and can be resumed, also with the card closed", () => {
+    resetStore();
+    const refuse = (queue: boolean) => {
+      handleEngineEvents([ev("session", 1, "tid-1")], deps());
+      if (queue) useChatStore.getState().queueMessage("next", [], { engine: "codex", sessionId: "tid-1", workspacePath: WS });
+      handleEngineEvents([ev("error", 2, "AuthRequired: 401 Unauthorized")], deps());
+      return useChatStore.getState().bySession[NATIVE];
+    };
+    expect(refuse(false)?.interrupted).toBe(false);
+    resetStore();
+    expect(refuse(true)).toMatchObject({ interrupted: true, streaming: false });
+  });
+});

@@ -410,8 +410,9 @@ describe("RunStatusStrip", () => {
     await renderStrip();
 
     expect(pill("Subagents").textContent).toContain("0/1");
-    // In running state, the icon turns
-    expect(container.querySelector(".animate-spin")).not.toBeNull();
+    // At work: the icon takes the colour, and nothing in the strip moves.
+    expect(pill("Subagents").querySelector("[data-running]")).not.toBeNull();
+    expect(container.querySelector("[class*=animate-]")).toBeNull();
 
     await click(pill("Subagents"));
     const panel = container.querySelector("[data-testid='run-status-subagents']")?.textContent;
@@ -466,7 +467,7 @@ describe("RunStatusStrip", () => {
 
     // The subagent pill survives cross-turn in completed state
     expect(pill("Subagents").textContent).toContain("1/1");
-    expect(container.querySelector(".animate-spin")).toBeNull();
+    expect(container.querySelector("[data-running]")).toBeNull();
 
     await click(pill("Subagents"));
     const panel = container.querySelector("[data-testid='run-status-subagents']")?.textContent;
@@ -572,15 +573,15 @@ describe("RunStatusStrip", () => {
       msg(5, "assistant", "Turn finished."),
     ];
 
-    // While streaming: both pills have a turning icon
+    // While streaming: both pills are marked at work
     seed(messages, true);
     await renderStrip();
     expect(pill("Tasks").textContent).toContain("0/1");
     expect(pill("Subagents").textContent).toContain("3/4");
-    expect(container.querySelectorAll(".animate-spin").length).toBeGreaterThanOrEqual(2);
+    expect(container.querySelectorAll("[data-running]").length).toBe(2);
 
-    // When turn ends (streaming: false): the icons MUST stop.
-    // (the turning icon is gated on `streaming`, not on per-agent state, so it
+    // When turn ends (streaming: false): the marks MUST go.
+    // (the mark is gated on `streaming`, not on per-agent state, so it
     // correctly turns off the instant the host stops speaking.)
     await act(async () => seed(messages, false));
     expect(pill("Tasks").textContent).toContain("0/1");
@@ -589,7 +590,7 @@ describe("RunStatusStrip", () => {
     // 3/4 until the hub reports a real completion. (Without this fix the
     // pill would show 4/4 with the green tick the moment streaming flipped.)
     expect(pill("Subagents").textContent).toContain("3/4");
-    expect(container.querySelector(".animate-spin")).toBeNull();
+    expect(container.querySelector("[data-running]")).toBeNull();
 
     // Inside panel: when not live, active item displays Pending instead of Running
     await click(pill("Tasks"));
@@ -624,7 +625,7 @@ describe("RunStatusStrip", () => {
     seed(messages, false);
     await renderStrip();
     expect(pill("Tasks").textContent).toContain("1/1");
-    expect(container.querySelector(".animate-spin")).toBeNull();
+    expect(container.querySelector("[data-running]")).toBeNull();
   });
 
   it("drills down into task detail and execution status on click, and returns on back", async () => {

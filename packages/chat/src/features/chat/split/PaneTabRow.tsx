@@ -8,7 +8,7 @@ import Pencil from "@thock/ui/icons/pencil";
 import { ConfirmDialog } from "@thock/ui/components/dialogs";
 import { ContextMenu, type ContextMenuEntry } from "@thock/ui/components/context-menu";
 import { EngineIcon } from "@thock/ui/components/foundations/icons/engine-icon";
-import { Icon, kx } from "@thock/ui/kit/primitives";
+import { Icon, WorkingMark, kx } from "@thock/ui/kit/primitives";
 import { canResetTitle, sessionTitle } from "@thock/ipc/session-title";
 import { fileName, useFilesStore } from "@thock/files/features/files/store";
 import { folderName, useTerminalTitle } from "@thock/terminal/features/terminal/blocks/title";
@@ -30,8 +30,8 @@ import { useSplitStore } from "./store";
  *   background, the others dimmed text with a light hover background; the X
  *   shows on the shown tab and on hover;
  * - a pane that is not active dims only this row (~55%), never its content;
- * - status: a spinning ring in place of the engine icon while it answers, a
- *   dot after the title when it waits for the user or has an unread reply;
+ * - status, after the title and always still: the working grid while it answers, a
+ *   dot when it waits for the user or has an unread reply;
  * - pinned: a pin in place of the X, never narrower than its title needs, up
  *   to the width of any tab: past that the title is cut and the tooltip has
  *   it whole; unsaved file: a dot in place of the X, which turns into the X on
@@ -51,9 +51,10 @@ function useTabStatus(item: TabItem): TabStatus {
   const key = itemKey(item);
   return useChatStore((s) => {
     if (item.kind !== "chat") return null;
-    if (s.streamingByKey[key]) return "working";
+    // A turn parked on a question still counts as running: the question wins.
     const messages = s.bySession[key]?.messages;
     if (messages && pendingInteractions(messages).question) return "waiting";
+    if (s.streamingByKey[key]) return "working";
     return s.unseen[key] ? "unseen" : null;
   });
 }
@@ -374,12 +375,7 @@ const PaneTab = memo(function PaneTab({
       )}
     >
       <span className="flex size-3.5 shrink-0 items-center justify-center">
-        {status === "working" ? (
-          <span
-            aria-hidden
-            className="size-[11px] animate-spin rounded-full border-[1.5px] border-working/30 border-t-working motion-reduce:animate-none"
-          />
-        ) : item.kind === "chat" ? (
+        {item.kind === "chat" ? (
           <EngineIcon engine={item.session.engine} size={14} className="size-3.5" />
         ) : item.kind === "terminal" ? (
           <Icon name="terminal" size="inline" />
@@ -394,6 +390,7 @@ const PaneTab = memo(function PaneTab({
       )}
       {singleUse && <Icon name="singleUse" size="inline" className="k-single-use-mark size-3 shrink-0" />}
       {busy && <span aria-hidden className="size-[7px] shrink-0 rounded-full bg-diff-add-mark" />}
+      {status === "working" && <WorkingMark />}
       {status === "waiting" && <span aria-hidden className="size-[7px] shrink-0 rounded-full bg-waiting-solid" />}
       {status === "unseen" && <span aria-hidden className="size-[7px] shrink-0 rounded-full bg-accent-solid" />}
       {pinned ? (

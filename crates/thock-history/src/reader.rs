@@ -841,7 +841,7 @@ pub async fn load_session_image(
 /// at an arbitrary tree. Returns Ok when the disk state is gone (or wisely
 /// skipped), Err when the removal failed — callers keep the db row on Err
 /// so a session cannot "delete then resurrect" on the next scan.
-fn delete_session_disk(engine: &str, path: &Path) -> Result<(), String> {
+pub(super) fn delete_session_disk(engine: &str, path: &Path) -> Result<(), String> {
     match engine {
         "claude" | "codex" | "pi" | "omp" | "agy" | "qoder" | "qoder-cn" | "local" => {
             if engine == "claude" {

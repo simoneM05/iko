@@ -117,6 +117,20 @@ describe("a queued message reaches the agent at work", () => {
     expect(session().queue.map((item) => [item.text, item.steerId])).toEqual([["second", undefined]]);
   });
 
+  it("a new message goes the way it was sent, past those that wait", async () => {
+    store().queueMessage("read this", [], undefined, undefined, "steer");
+    await quiet();
+    expect(steered().map((args) => args.prompt)).toEqual(["read this"]);
+    expect(ipc.interruptSession).not.toHaveBeenCalled();
+    store().queueMessage("only wait", [], undefined, undefined, "queue");
+    await quiet();
+    expect(steered()).toHaveLength(1);
+    expect(ipc.interruptSession).not.toHaveBeenCalled();
+    store().queueMessage("drop it all", [], undefined, undefined, "stop");
+    await quiet();
+    expect(ipc.interruptSession).toHaveBeenCalled();
+  });
+
   it("a stop keeps it in the queue", async () => {
     await store().steerQueued();
     await store().interrupt(TAB);

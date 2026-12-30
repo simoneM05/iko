@@ -6,6 +6,8 @@ use std::path::Path;
 
 use serde_json::Value;
 
+use super::transcript::SERVER;
+
 /// Identity of a Claude Code session this process may have been started from.
 /// Left in place they make the child believe it is a nested session.
 const SESSION_VARS: [&str; 7] = [
@@ -82,7 +84,9 @@ pub fn turns_artifacts_off(settings: &Value) -> bool {
     let denied = settings
         .pointer("/permissions/deny")
         .and_then(Value::as_array)
-        .is_some_and(|rules| rules.iter().any(|rule| rule.as_str() == Some("Artifact")));
+        .is_some_and(|rules| rules.iter().filter_map(Value::as_str).any(|rule| {
+                rule == "Artifact" || rule == SERVER || rule.strip_prefix(SERVER).is_some_and(|tool| matches!(tool, "__*" | "__publish_files"))
+            }));
     denied
         || settings.get("enableArtifact") == Some(&Value::Bool(false))
         || settings.get("disableArtifact") == Some(&Value::Bool(true))
@@ -166,6 +170,9 @@ mod tests {
         assert!(turns_artifacts_off(&json!({"enableArtifact": false})));
         assert!(turns_artifacts_off(&json!({"disableArtifact": true})));
         assert!(turns_artifacts_off(&json!({"permissions": {"deny": ["Bash", "Artifact"]}})));
+        assert!(turns_artifacts_off(&json!({"permissions": {"deny": ["mcp__claude-artifacts"]}})));
+        assert!(turns_artifacts_off(&json!({"permissions": {"deny": ["mcp__claude-artifacts__publish_files"]}})));
+        assert!(!turns_artifacts_off(&json!({"permissions": {"deny": ["mcp__claude-artifacts__read_file"]}})));
         assert!(!turns_artifacts_off(&json!({"enableArtifact": true})));
         assert!(!turns_artifacts_off(&Value::Null));
 

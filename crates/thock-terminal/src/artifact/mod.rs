@@ -12,8 +12,9 @@
 //! - it runs in a private folder holding a copy of that single file;
 //! - `--restricted` confines reads to the folder, ignores user, project and
 //!   local settings (hooks, allow rules) and refuses `bypassPermissions`;
-//! - the only tools are `Read` and `Artifact`, with no MCP server;
-//! - the CLI stops before every Artifact call (`ask` rule), and only the call
+//! - the only tools are `Read` and `Artifact`, with no MCP server but the one
+//!   Claude Code itself has in place of `Artifact` for some logins;
+//! - the CLI stops before every call to them (`ask` rule), and only the call
 //!   that publishes that file to the confirmed page is let through: anything
 //!   else ends the session before it runs (`transcript.rs`, `session.rs`);
 //! - sharing cannot be changed by the tool at all.
@@ -55,15 +56,17 @@ pub enum PublishError {
     InvalidFile(String),
     FileTooLarge,
     FileTooLargeToRead,
-    PermissionDenied,
+    /// What was asked or refused, in the CLI's words.
+    PermissionDenied(String),
     Timeout,
     UrlNotFound,
     Cancelled,
     Busy,
     /// Claude ended its turn without publishing; its own words.
     Declined(String),
-    /// The session tried something other than publishing the file.
-    UnexpectedAction,
+    /// The session tried something other than publishing the file: the tool and
+    /// the names of its inputs.
+    UnexpectedAction(String),
     Failed(String),
 }
 

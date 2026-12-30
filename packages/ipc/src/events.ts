@@ -1,4 +1,4 @@
-import { listen } from "./transport";
+import { listen, listenHere } from "./transport";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import type { SiteViewNewTab, SiteViewState } from "./ipc";
 import { performanceRecorder } from "./performance-diagnostics";
@@ -179,6 +179,17 @@ export function listenArtifactProgress(
   return listen<{ jobId: string; stage: ArtifactStage }>("artifact://progress", (e) =>
     cb(e.payload),
   );
+}
+
+/** Where to complete a sign-in to Codex (codex_login.rs). */
+export interface CodexLoginPrompt {
+  jobId: string;
+  url: string;
+  /** To type on that page; only with a device code. */
+  code: string | null;
+}
+export function listenCodexLogin(cb: (prompt: CodexLoginPrompt) => void): Promise<UnlistenFn> {
+  return listenHere<CodexLoginPrompt>("codex://login", (e) => cb(e.payload));
 }
 
 /** An agent published this file on claude.ai (app_link.rs). */

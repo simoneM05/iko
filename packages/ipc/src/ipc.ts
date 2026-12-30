@@ -1567,6 +1567,16 @@ export interface ArtifactPublished {
   remembered: boolean;
 }
 
+/** What Codex is signed in with, as its own CLI says. */
+export interface CodexAccount {
+  /** null: nobody is signed in. */
+  kind: "chatgpt" | "apiKey" | "other" | null;
+  /** ChatGPT plan ("plus", "pro", …). */
+  plan: string | null;
+  /** False when Codex's config points to a provider without OpenAI sign-in. */
+  needsOpenai: boolean;
+}
+
 /** An HTML page made in a conversation (crates/thock-files/src/artifacts.rs). */
 export interface Artifact {
   path: string;
@@ -1606,6 +1616,18 @@ export interface ContextTarget {
   sessionId: string | null;
   model: string | null;
   providerId: string | null;
+  /** What the user switched off for this chat (Claude). */
+  contextOff?: { skills: string[]; mcp: string[]; plugins: string[] };
+}
+/** A `/btw` question, and what its model has to know. */
+export interface AsideQuestion {
+  engine: string;
+  effort: string | null;
+  question: string;
+  /** Earlier ones of the same panel. */
+  history: { question: string; response: string }[];
+  /** What was said so far, in words, for an engine that cannot read it. */
+  conversation: string;
 }
 export interface ContextItem {
   /** Skill or server name; the path for an instructions file. */
@@ -1815,6 +1837,10 @@ export const ipc = {
    *  `contextSummaryCancel` stops it. */
   commitMessage: (material: string, requestId: string) =>
     invoke<string>("commit_message", { material, requestId }),
+  /** `/btw`: an answer from what the conversation holds, without tools and
+   *  outside it. `contextSummaryCancel` stops it. */
+  sideQuestion: (target: ContextTarget, aside: AsideQuestion, requestId: string) =>
+    invoke<string>("side_question", { target, aside, requestId }),
   contextSummaryCancel: (requestId: string) => invoke<void>("context_summary_cancel", { requestId }),
   /** Skill, whole plugin or MCP server on/off for every chat of the project (desktop only). */
   contextSetProject: (workspacePath: string, kind: "skill" | "plugin" | "mcp", name: string, enabled: boolean) =>
@@ -2356,6 +2382,12 @@ export const ipc = {
   artifactPublish: (jobId: string, path: string, asNew: boolean) =>
     invoke<ArtifactPublished>("artifact_publish", { jobId, path, asNew }),
   artifactCancel: (jobId: string) => invoke<void>("artifact_cancel", { jobId }),
+  // Sign-in to Codex with the ChatGPT subscription (desktop only).
+  codexAccount: () => invoke<CodexAccount>("codex_account"),
+  /** null: called off. The page to open comes with `listenCodexLogin`. */
+  codexLogin: (jobId: string, deviceCode: boolean) =>
+    invoke<CodexAccount | null>("codex_login", { jobId, deviceCode }),
+  codexLoginCancel: (jobId: string) => invoke<void>("codex_login_cancel", { jobId }),
   // Artifact list and versions (desktop only, like the preview protocol).
   artifactList: () => invoke<Artifact[]>("artifact_list"),
   /** `made`: an agent wrote the whole page in the chat. */

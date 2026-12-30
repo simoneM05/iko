@@ -3,7 +3,7 @@ import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
-import { Icon } from "@thock/ui/kit/primitives";
+import { WorkingMark } from "@thock/ui/kit/primitives";
 import { cx } from "@thock/ui/utils/cx";
 import { useGitStore } from "@thock/git/features/git/store";
 import type { GitStatus, Message, TodoItem } from "@thock/ipc";
@@ -165,32 +165,14 @@ function PencilIcon() {
   );
 }
 
-export function BreathingDot({
-  active = true,
-  className,
-}: {
-  active?: boolean;
-  className?: string;
-}) {
-  if (!active) {
-    return (
-      <span
-        aria-hidden="true"
-        className={cx("inline-flex size-2.5 shrink-0 items-center justify-center", className)}
-      >
-        <span className="size-1.5 rounded-full bg-[var(--color-status-unseen)]" />
-      </span>
-    );
-  }
-
-  return (
-    <span
-      aria-hidden="true"
-      className={cx("relative inline-flex size-2.5 shrink-0 items-center justify-center", className)}
-    >
-      <span className="absolute inline-flex size-full animate-ping rounded-full bg-blue-400 opacity-75 duration-1000" />
-      <span className="relative inline-flex size-1.5 rounded-full bg-blue-500 shadow-[0_0_6px_rgba(59,130,246,0.9)]" />
+/** Done, or still at work: nothing here moves, the chat has its own live line. */
+function StepDot({ done }: { done: boolean }) {
+  return done ? (
+    <span aria-hidden="true" className="inline-flex size-3.5 shrink-0 items-center justify-center">
+      <span className="size-1.5 rounded-full bg-[var(--color-status-unseen)]" />
     </span>
+  ) : (
+    <WorkingMark />
   );
 }
 
@@ -224,7 +206,8 @@ function Pill({
         selected ? "bg-(--k-tray-hover) text-fg-1" : "text-fg-2 hover:bg-(--k-tray-hover) hover:text-fg-1",
       )}
     >
-      {running ? <Icon name="working" size="inline" className="animate-spin" /> : icon}
+      {/* The colour says that it is at work, the icon still says what it is. */}
+      <span className={cx("inline-flex", running && "text-working")} data-running={running || undefined}>{icon}</span>
       {label && <span>{label}</span>}
       {count ? <span className="tabular-nums">{count}</span> : null}
       {stats}
@@ -260,7 +243,7 @@ function TodoStatusGlyph({
         <path d="M4 7.5 5.646 9.146a.5.5 0 0 0 .708 0L10 5.5" fill="none" stroke="#fff" strokeWidth="1.5" strokeLinecap="round" />
       </svg>
     ) : status === "active" ? (
-      <BreathingDot active={live} />
+      <StepDot done={!live} />
     ) : status === "blocked" ? (
       <span className="size-1.5 rounded-full bg-text-error-primary" />
     ) : (
@@ -557,7 +540,7 @@ function SubagentRows({ steps }: { steps: AgentTaskStep[] }) {
                 className="grid w-full cursor-pointer grid-cols-[14px_minmax(0,1fr)_auto] items-center gap-2 rounded px-2 py-1.5 text-left transition-colors hover:bg-background-tertiary-default/50"
               >
                 <div className="flex items-center justify-center">
-                  <BreathingDot active={!complete} />
+                  <StepDot done={complete} />
                 </div>
                 <div className="flex min-w-0 items-center gap-1.5">
                   {step.subagentType && (
@@ -597,12 +580,10 @@ function FileRows({
   files,
   perFile,
   total,
-  live,
 }: {
   files: string[];
   perFile: Map<string, FileStat>;
   total: FileStat | null;
-  live: boolean;
 }) {
   const { t } = useTranslation();
   return (
@@ -610,9 +591,6 @@ function FileRows({
       <div className="flex h-8 items-center gap-1.5 px-2.5 text-caption-1-medium text-text-secondary">
         <span>{t("chat.editedFiles", { count: files.length })}</span>
         {total ? <LineStats stat={total} /> : null}
-        {live ? (
-          <span className="size-1.5 animate-pulse rounded-full bg-foreground-icon-secondary" />
-        ) : null}
       </div>
       <ul className="flex flex-col gap-0.5 px-1 pb-1">
         {files.map((file) => {
@@ -670,7 +648,7 @@ function RunStatusPanel({
       {section === "shells" && <ShellList tasks={shells} />}
       {section === "todo" && <TodoRows items={todos} live={live} />}
       {section === "files" && (
-        <FileRows files={files} perFile={perFile} total={total} live={live} />
+        <FileRows files={files} perFile={perFile} total={total} />
       )}
     </div>
   );

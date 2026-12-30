@@ -1124,18 +1124,18 @@ describe("host compaction rows", () => {
     // second line or the ordinary thinking indicator.
     expect(lines().length).toBe(1);
     expect(lines()[0].dataset.state).toBe("running");
-    expect(container.textContent).not.toContain(i18n.t("chat.thinking"));
+    expect(container.textContent).not.toContain(i18n.t("chat.live.waiting_model"));
   });
 
   it("mounts the line at the tail for an engine compaction, then returns to the indicator", async () => {
     const messages: Message[] = [{ seq: 1, role: "user", text: "continue", ts: null }];
     await renderCompacting(messages, { automatic: true, startedAt: 1 }, true);
     expect(lines().length).toBe(1);
-    expect(container.textContent).not.toContain(i18n.t("chat.thinking"));
+    expect(container.textContent).not.toContain(i18n.t("chat.live.waiting_model"));
 
     await renderCompacting(messages, null, true);
     expect(lines().length).toBe(0);
-    expect(container.textContent).toContain(i18n.t("chat.thinking"));
+    expect(container.textContent).toContain(i18n.t("chat.live.waiting_model"));
   });
 
   // A reloaded session re-parses the engine transcript, where Claude Code's
@@ -1185,7 +1185,7 @@ describe("host compaction rows", () => {
       container.querySelector(`[role="button"][aria-label="${i18n.t("chat.runActivity.open")}"]`);
     await renderCompacting(messages, null, true);
     const before = trigger();
-    expect(before?.textContent).toContain(i18n.t("chat.thinking"));
+    expect(before?.textContent).toContain(i18n.t("chat.live.waiting_model"));
 
     // Same node, so an open "current progress" panel stays open and can show
     // the compaction phase instead of closing under the user.

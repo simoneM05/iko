@@ -1,13 +1,13 @@
 import Bot from "@thock/ui/icons/bot";
 import Brain from "@thock/ui/icons/brain";
 import Globe from "@thock/ui/icons/globe";
-import LoaderCircle from "@thock/ui/icons/loader-circle";
 import Pencil from "@thock/ui/icons/pencil";
 import Search from "@thock/ui/icons/search";
 import FileText from "@thock/ui/icons/file-text";
 import Terminal from "@thock/ui/icons/terminal";
 import TriangleAlert from "@thock/ui/icons/triangle-alert";
 import Wrench from "@thock/ui/icons/wrench";
+import { cx } from "@thock/ui/utils/cx";
 import type { IconType } from "@thock/ui/icons/icon";
 import type { StepPlace } from "./thread-view";
 import type { ToolKind } from "./tool-line";
@@ -35,9 +35,12 @@ export function ThreadRail({ step }: { step: StepPlace }) {
       )}
       {Icon && (
         <span className="absolute top-2 left-0 flex h-6 w-[23px] items-center justify-center bg-background-primary-default">
-          {step.current
-            ? <LoaderCircle className="size-4 animate-spin text-text-primary motion-reduce:animate-none" />
-            : <Icon className={step.failed ? "size-4 text-text-error-primary" : "size-4 text-foreground-icon-tertiary"} />}
+          <Icon
+            className={cx(
+              "size-4",
+              step.failed ? "text-text-error-primary" : step.current ? "text-text-primary" : "text-foreground-icon-tertiary",
+            )}
+          />
         </span>
       )}
     </span>

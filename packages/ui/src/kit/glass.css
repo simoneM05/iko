@@ -52,20 +52,22 @@
   box-shadow: var(--k-tray-shadow);
   transition: box-shadow var(--k-dur-slow) var(--k-ease);
 }
-/* A single-use chat: amber wherever it shows, for something that runs out. */
-.k-tray[data-single-use] {
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--k-low) 55%, transparent), inset 0 1px 0 transparent, 0 10px 30px color-mix(in srgb, var(--k-low) 12%, transparent);
+/* A single-use chat: a line that is not closed, drawn once from one side to
+   the other when the choice is made. No colour of its own: nothing is wrong. */
+.k-tray[data-single-use] { position: relative; }
+.k-tray[data-single-use]::after {
+  position: absolute;
+  inset: 0;
+  border: 1px dashed color-mix(in srgb, var(--k-fg-2) 42%, transparent);
+  border-radius: inherit;
+  content: "";
+  pointer-events: none;
+  mask: linear-gradient(100deg, #000 45%, transparent 55%) 0 0 / 240% 100% no-repeat;
+  animation: k-single-use-line calc(var(--k-dur-slow) * 3) var(--k-ease) backwards;
 }
-.k-single-use svg { transition: transform calc(var(--k-dur-slow) * 2) cubic-bezier(0.34, 1.4, 0.64, 1); }
-.k-single-use[aria-pressed="true"] {
-  background: color-mix(in srgb, var(--k-low) 16%, transparent);
-  color: var(--k-low-text);
-}
-.k-single-use[aria-pressed="true"]:hover { background: color-mix(in srgb, var(--k-low) 26%, transparent); }
-/* Turned over: the sand starts to run. */
-.k-single-use[aria-pressed="true"] svg { transform: rotate(180deg); }
-.k-single-use-mark { color: var(--k-low-text); animation: k-single-use-mark calc(var(--k-dur-slow) * 2) var(--k-ease) backwards; }
-@keyframes k-single-use-mark { from { opacity: 0; transform: rotate(-180deg) scale(0.6); } }
+@keyframes k-single-use-line { from { mask-position: 100% 0; } }
+.k-single-use-mark { color: var(--k-fg-3); animation: k-single-use-mark calc(var(--k-dur-slow) * 2) var(--k-ease) backwards; }
+@keyframes k-single-use-mark { from { opacity: 0; transform: scale(0.6); } }
 .k-tray-field {
   border-radius: 12px;
   background: var(--k-tray-field);
@@ -74,6 +76,55 @@
 }
 .k-tray-field:focus-within {
   box-shadow: 0 0 0 1px var(--k-tray-field-focus);
+}
+
+/* The messages in the queue: a drawer of the tray, a step behind the field. */
+.k-queue {
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--k-tray-field) 45%, transparent);
+  box-shadow: inset 0 0 0 1px var(--k-tray-field-line);
+}
+[data-queue-paused] .k-queue { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--k-low) 35%, transparent); }
+.k-queue-row {
+  display: flex;
+  height: 34px;
+  align-items: center;
+  border-radius: 9px;
+  padding-inline: 2px 4px;
+}
+.k-queue-row:hover { background: var(--k-tray-hover); }
+.k-queue-row[data-held] {
+  background: var(--k-tray-field);
+  box-shadow: 0 0 0 1px var(--k-tray-field-focus), 0 6px 18px rgb(0 0 0 / 0.22);
+}
+.k-queue-handle { display: flex; width: 22px; flex-shrink: 0; justify-content: center; }
+.k-queue-handle button {
+  display: flex;
+  height: 24px;
+  width: 18px;
+  cursor: grab;
+  touch-action: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  color: var(--k-fg-3);
+  opacity: 0.45;
+  transition: opacity var(--k-dur-fast) var(--k-ease);
+}
+.k-queue-row:hover .k-queue-handle button, .k-queue-handle button:focus-visible { opacity: 1; }
+.k-queue-handle button:focus-visible { outline: 2px solid var(--k-tray-field-focus); }
+/* Always there, so what can be done is seen before pointing at the row. */
+.k-queue-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  padding-left: 6px;
+  opacity: 0.6;
+  transition: opacity var(--k-dur-fast) var(--k-ease);
+}
+.k-queue-row:hover .k-queue-actions, .k-queue-actions:focus-within { opacity: 1; }
+@media (hover: none) {
+  .k-queue-handle button, .k-queue-actions { opacity: 1; }
 }
 
 /* The popover itself is only the anchor: the glass is inside it. */

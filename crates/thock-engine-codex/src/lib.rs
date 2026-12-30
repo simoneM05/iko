@@ -1,6 +1,7 @@
 //! Motore codex: comando `codex app-server` e canali (`codex`), client
 //! app-server con revisione dei piani (`codex_app`), sandbox in sola lettura
-//! per i turni dei plugin (`codex_read_only`) e variabili d'ambiente del
+//! per i turni dei plugin (`codex_read_only`), accesso con l'abbonamento
+//! (`codex_login`) e variabili d'ambiente del
 //! provider (`codex_provider_env`).
 //! Livello motore: thock-acp, thock-settings, thock-engine-api, thock-db e
 //! thock-core; mai un altro motore né l'app (ciò che serve dell'host arriva
@@ -12,6 +13,7 @@
 
 pub mod codex;
 pub mod codex_app;
+pub mod codex_login;
 pub mod codex_provider_env;
 pub mod codex_read_only;
 

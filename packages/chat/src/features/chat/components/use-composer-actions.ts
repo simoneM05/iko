@@ -3,15 +3,14 @@ import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/react/shallow";
 import type { ComposerInputHandle } from "../../../components/application/ai-chat/ai-chat-composer";
 import { pickDirectories, pickFiles } from "@thock/ipc/platform";
-import { useChatStore, sessionKey as toSessionKey, type ActiveSession } from "../store";
+import { useChatStore, sessionKey as toSessionKey, type ActiveSession, type SendWhileRunning } from "../store";
 import { matchAppCommand, matchCompact, matchSideQuestion } from "../../../components/application/ai-chat/app-commands";
-import { openSideChat, sideChatRefusal } from "../side-chat";
+import { askSideQuestion, nothingToAskAbout, reopenSideQuestions } from "../side-question";
 import { compactRefusal } from "../compaction";
 import { useSplitStore } from "../split/store";
 import { openMcpSettings } from "@thock/mcp/features/mcp/labels";
 import { recordPrompt } from "../prompt-history";
 import { composePrompt, historyText, mentionToken, sentWith, type AttachmentRef } from "../attachment-refs";
-import { isEmptyAttachments } from "../store/attachments";
 import { forgetCitedChats } from "../handoff/cited-chat";
 import type { PastedText } from "../pasted-text";
 import { IMAGE_EXTENSIONS } from "./use-composer-images";
@@ -75,32 +74,28 @@ export function useComposerActions({
   );
 
   const submit = useCallback(
-    (value: string, sendAt?: number) => {
+    (value: string, sendAt?: number, how?: SendWhileRunning) => {
       const attached = sentWith(value, refs).length > 0;
       if (!active || (!value.trim() && !attached)) return;
-      // Never in the queue, whatever is attached: it leaves in another chat.
+      // Never in the queue, whatever is attached: it is no message.
       const aside = matchSideQuestion(value, active.workspacePath);
       if (aside !== null) {
-        const refusal = sideChatRefusal(active);
-        if (refusal) {
-          showSessionError(sessionKey, t(refusal));
+        if (nothingToAskAbout(active)) {
+          showSessionError(sessionKey, t("chat.btw.empty"));
           return;
         }
-        const written = useChatStore.getState().composerAttachments[sessionKey];
         recordPrompt(value);
         setDraft(sessionKey, "");
         forgetCitedChats(sessionKey);
-        // Without a question the rest stays, for the message to come.
-        if (aside) clearImages();
-        void openSideChat(active, { question: aside.trim(), refs, texts, images }).then((late) => {
-          if (!late) return;
-          // It goes back where it was, before what was written since.
-          const { drafts, composerAttachments, setComposerAttachments } = useChatStore.getState();
-          setDraft(sessionKey, [value, drafts[sessionKey]].filter(Boolean).join("\n"));
-          const since = composerAttachments[sessionKey];
-          if (written && isEmptyAttachments(since)) setComposerAttachments(sessionKey, written);
-          showSessionError(sessionKey, t(late));
-        });
+        if (!aside.trim()) {
+          reopenSideQuestions(active);
+          return;
+        }
+        // Its texts leave with it; files and images stay, for the next message.
+        const { composerAttachments, setComposerAttachments } = useChatStore.getState();
+        const written = composerAttachments[sessionKey];
+        if (written?.texts?.length) setComposerAttachments(sessionKey, { ...written, texts: [] });
+        void askSideQuestion(active, aside.trim(), refs, texts);
         return;
       }
       const keep = matchCompact(value, active.workspacePath);
@@ -152,7 +147,7 @@ export function useComposerActions({
       // A turn is in flight: park the message in the session's queue; the
       // store drains it FIFO when the turn ends.
       if (streaming || sendAt !== undefined) {
-        queueMessage(message, images, active, sendAt);
+        queueMessage(message, images, active, sendAt, how);
         return;
       }
       void send(message, images, undefined, active);

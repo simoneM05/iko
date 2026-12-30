@@ -48,7 +48,7 @@ import MousePointer from "../icons/mouse-pointer";
 import CircleCheck from "../icons/circle-check";
 import CircleX from "../icons/circle-x";
 import TriangleAlert from "../icons/triangle-alert";
-import Hourglass from "../icons/hourglass";
+import SquareDashed from "../icons/square-dashed";
 import Clock from "../icons/clock";
 import FileDiff from "../icons/file-diff";
 import SquareTerminal from "../icons/square-terminal";
@@ -59,6 +59,8 @@ import PanelLeft from "../icons/panel-left";
 import Files from "../icons/files";
 import Plus from "../icons/plus";
 import Minus from "../icons/minus";
+import GripVertical from "../icons/grip-vertical";
+import CornerDownRight from "../icons/corner-down-right";
 import Undo2 from "../icons/undo-2";
 import GitCommitHorizontal from "../icons/git-commit-horizontal";
 import GitBranch from "../icons/git-branch";
@@ -111,7 +113,7 @@ const drawnIcons = {
   archive: Archive,
   restore: History,
   pin: Pin,
-  singleUse: Hourglass,
+  singleUse: SquareDashed,
   home: House,
   artifact: Shapes,
   usage: Receipt,
@@ -183,6 +185,9 @@ const drawnIcons = {
   attach: Paperclip,
   mention: AtSign,
   send: ArrowUp,
+  steer: CornerDownRight,
+  stopAndSend: ArrowUp,
+  grip: GripVertical,
   scrollDown: ArrowDown,
   // Generic
   add: Plus,

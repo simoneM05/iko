@@ -1,7 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { AnimatePresence, m, useReducedMotion } from "motion/react";
+import { kSlow } from "@thock/ui/kit/motion";
+import { pointerDrag } from "@thock/ui/kit/pointer-drag";
 import { Button, Icon, IconButton, kx } from "@thock/ui/kit/primitives";
-import type { QueuedMessage, QueueMoveDirection } from "../../../features/chat/store";
+import type { QueuedMessage } from "../../../features/chat/store";
 import { attachmentLabels, composePrompt, readPrompt, sentRefs, withNames } from "../../../features/chat/attachment-refs";
 import { formatClock } from "../../../features/chat/usage-limit-rules";
 
@@ -22,90 +25,231 @@ export interface MessageQueueProps {
   onEdit?: (id: string, draft: string | null) => void;
   /** The changed message, attachments included. */
   onRewrite?: (id: string, text: string) => void;
-  /** Send one row now instead of waiting the turn out; a running turn is
-   *  stopped first, since an engine takes one prompt at a time. Row button
-   *  only renders when provided. */
+  /** Send one row now. While a turn runs it is stopped first, and the button
+   *  says so: an engine takes one prompt at a time. */
   onSendNow?: (id: string) => void;
-  /** The agent at work can read a message without stopping: these keys give
-   *  it the next one, and `onSendNow` hands over a row. */
+  /** Give one row to the agent at work, which reads it without stopping. Only
+   *  when that agent can. */
+  onSteer?: (id: string) => void;
+  /** The keys that do it with the next row. */
   steerKeys?: string;
-  /** A row the agent at work cannot read (`/compact`): with `steerKeys` it has
-   *  no send button, since only a stop would send it. */
+  /** A row the agent at work cannot read (`/compact`). */
   needsOwnTurn?: (item: QueuedMessage) => boolean;
-  /** Move one row a single step; the buttons only render when provided and
-   *  more than one message waits. */
-  onMove?: (id: string, direction: QueueMoveDirection) => void;
+  /** Put a row at a place of the queue, 0 being the next to leave. */
+  onMove?: (id: string, index: number) => void;
+  onClear?: () => void;
+  /** Set while a stop keeps the queue parked. */
+  onResume?: () => void;
+  /** A turn is running. */
+  running?: boolean;
 }
 
-/** The queue in the first line of the tray: how many wait, and what can be
- *  done with all of them. */
-export function QueueSummary({ count, onClear, onResume }: { count: number; onClear?: () => void; onResume?: () => void }) {
-  const { t } = useTranslation();
-  if (count === 0) return null;
-  return (
-    <span className="ml-auto flex shrink-0 items-center gap-1 pl-2 text-small text-fg-2">
-      <span className="k-tnum px-1.5" title={onResume && t("chat.queuePausedHint")}>
-        {onResume ? `${t("chat.queuePaused")}, ${t("chat.queueCount", { count })}` : t("chat.queueCount", { count })}
-      </span>
-      {onResume && <Button onClick={onResume} variant="secondary" size="sm">{t("chat.queueResume")}</Button>}
-      {onClear && count > 1 && <IconButton size="sm" icon="remove" label={t("chat.queueClear")} onClick={onClear} />}
-    </span>
-  );
+/** A row on its way to another place: how far it is from its own, and where a
+ *  release would put it. */
+interface Held {
+  id: string;
+  from: number;
+  to: number;
+  by: number;
+  height: number;
 }
+
+/** Pointer this near the top or the bottom of a long queue: it scrolls. */
+const EDGE = 24;
 
 /**
- * The messages waiting for the turn to end, on the composer's own tray: in
- * the order they leave, the next one on top. A click on one changes it where
- * it is; until it is done, it and those behind it stay.
+ * The messages waiting for the turn to end: a drawer on the composer's tray,
+ * right above the field they were written in. In the order they leave, the
+ * next one on top. A click on one changes it where it is; until it is done, it
+ * and those behind it stay. A row is dragged to its new place, or moved with
+ * the arrow keys on its handle.
  */
-export function MessageQueue({ queue, onRemove, onEdit, onRewrite, onMove, onSendNow, steerKeys, needsOwnTurn }: MessageQueueProps) {
+export function MessageQueue({ queue, onRemove, onEdit, onRewrite, onMove, onSendNow, onSteer, steerKeys, needsOwnTurn, onClear, onResume, running = false }: MessageQueueProps) {
   const { t } = useTranslation();
-  if (queue.length === 0) return null;
-  // What the agent at work cannot read: only its turn, or a stop, sends it.
-  const staysPut = (item: QueuedMessage) => steerKeys !== undefined && needsOwnTurn?.(item) === true;
-  const nextToSteer = queue.findIndex((item) => !staysPut(item));
+  const listId = useId();
+  const still = useReducedMotion();
+  const [open, setOpen] = useState(true);
+  const [held, setHeld] = useState<Held | null>(null);
+  const [said, setSaid] = useState("");
+  const list = useRef<HTMLOListElement>(null);
+  const stopDrag = useRef<(() => void) | null>(null);
+  useEffect(() => () => stopDrag.current?.(), []);
+  // A row left, or came, during a drag: the places it was measured on are gone.
+  const ids = queue.map((item) => item.id).join(" ");
+  useEffect(() => () => stopDrag.current?.(), [ids]);
+
+  const canMove = onMove !== undefined && queue.length > 1;
+  const canSteer = (item: QueuedMessage) => onSteer !== undefined && needsOwnTurn?.(item) !== true;
+  const next = queue.findIndex((item) => item.sendAt === undefined && !item.refused);
+  const nextToSteer = queue.findIndex((item) => !item.steerId && item.sendAt === undefined && canSteer(item));
+
+  const place = (item: QueuedMessage, index: number) => {
+    onMove?.(item.id, index);
+    setSaid(t("shell.moved", { name: preview(readPrompt(item.text).text), place: index + 1, count: queue.length }));
+  };
+  const grab = (event: PointerEvent, item: QueuedMessage, from: number) => {
+    // A finger scrolls the list, unless it is on the handle.
+    const onHandle = (event.target as HTMLElement).closest("[data-queue-handle]") !== null;
+    if (!canMove || item.steerId || event.button !== 0 || (event.pointerType === "touch" && !onHandle)) return;
+    const box = list.current;
+    if (!box) return;
+    // By id: a row on its way out is still in the page.
+    const rows = new Map([...box.children].map((row) => [(row as HTMLElement).dataset.id, row as HTMLElement]));
+    const spans = queue.map(({ id }) => ({ top: rows.get(id)?.offsetTop ?? 0, height: rows.get(id)?.offsetHeight ?? 0 }));
+    const own = spans[from];
+    if (!own) return;
+    const startScroll = box.scrollTop;
+    const startY = event.clientY;
+    let to = from;
+    stopDrag.current?.();
+    stopDrag.current = pointerDrag(event, {
+      cursor: "grabbing",
+      onMove: ({ y }) => {
+        const edge = box.getBoundingClientRect();
+        if (y < edge.top + EDGE) box.scrollTop -= 8;
+        else if (y > edge.bottom - EDGE) box.scrollTop += 8;
+        const last = spans.at(-1)!;
+        const by = Math.max(spans[0]!.top - own.top, Math.min(last.top + last.height - own.height - own.top, y - startY + box.scrollTop - startScroll));
+        // A row gives way when the edge of the one in hand passes its middle.
+        const top = own.top + by;
+        to = spans.filter((span, index) => index !== from && span.top + span.height / 2 < (index < from ? top : top + own.height)).length;
+        setHeld({ id: item.id, from, to, by, height: own.height });
+      },
+      onDrop: () => {
+        if (to !== from) place(item, to);
+      },
+      onEnd: () => {
+        stopDrag.current = null;
+        setHeld(null);
+      },
+    });
+  };
+  const shift = (index: number) => {
+    if (!held) return 0;
+    if (index === held.from) return held.by;
+    if (index > held.from && index <= held.to) return -held.height;
+    if (index < held.from && index >= held.to) return held.height;
+    return 0;
+  };
+
+  const count = t("chat.queueTotal", { count: queue.length });
+  const first = queue[next < 0 ? 0 : next];
   return (
-    // Above the field's resize handle, which reaches over the last row.
-    <section aria-label={t("chat.queueTitle")} className="relative z-20">
-      <ol className="k-thin-scroll flex max-h-[min(38vh,264px)] flex-col overflow-y-auto">
-        {queue.map((item, index) => (
-          <li key={item.id}>
-            {item.editing !== undefined && onEdit && onRewrite ? (
-              <Editor item={item} onEdit={onEdit} onRewrite={onRewrite} />
-            ) : (
-              <Row
-                item={item}
-                position={index + 1}
-                onEdit={onRewrite && onEdit}
-                actions={
-                  <>
-                    {onEdit && onRewrite && !readPrompt(item.text).from && (
-                      <IconButton size="sm" icon="edit" label={t("chat.queueEdit")} onClick={() => onEdit(item.id, readPrompt(item.text).text)} />
-                    )}
-                    {onMove && queue.length > 1 && (
-                      <>
-                        <IconButton size="sm" icon="collapse" className="[&_svg]:rotate-180" label={t("chat.queueMoveUp")} disabled={index === 0} onClick={() => onMove(item.id, "up")} />
-                        <IconButton size="sm" icon="collapse" label={t("chat.queueMoveDown")} disabled={index === queue.length - 1} onClick={() => onMove(item.id, "down")} />
-                      </>
-                    )}
-                    {onSendNow && !staysPut(item) && (
-                      <IconButton size="sm" icon="send" label={t(steerKeys ? "chat.queueSteer" : "chat.queueSendNow")} shortcut={index === nextToSteer ? steerKeys : undefined} onClick={() => onSendNow(item.id)} />
-                    )}
-                    <IconButton size="sm" icon="close" label={t("chat.queueRemove")} onClick={() => onRemove(item.id)} />
-                  </>
-                }
-              />
+    <AnimatePresence initial={false}>
+      {queue.length > 0 && (
+        <m.section
+          key="queue"
+          aria-label={t("chat.queueTitle")}
+          data-queue-paused={onResume ? true : undefined}
+          initial={still ? false : { height: 0, opacity: 0 }}
+          animate={{ height: "auto", opacity: 1 }}
+          exit={still ? undefined : { height: 0, opacity: 0 }}
+          transition={kSlow}
+          // Above the field's resize handle, which reaches over the last row.
+          className="relative z-20 overflow-hidden"
+        >
+          <span aria-live="polite" className="sr-only">{said}</span>
+          <div className="k-queue mb-1">
+            <header className="flex h-8 items-center gap-1 pr-1 pl-1.5">
+              <button
+                type="button"
+                aria-expanded={open}
+                aria-controls={listId}
+                onClick={() => setOpen(!open)}
+                className="flex h-6 min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-md px-1.5 text-left text-small text-fg-2 outline-none hover:text-fg-1 focus-visible:ring-2 focus-visible:ring-ring/60"
+              >
+                <Icon name="collapse" size="inline" className={kx("transition-transform duration-(--k-dur-base)", !open && "-rotate-90")} />
+                <span className="k-tnum shrink-0 font-medium text-fg-1">{count}</span>
+                <span className="min-w-0 truncate">
+                  {onResume ? t("chat.queuePausedHint") : !open && first ? preview(readPrompt(first.text).text) : t("chat.queueHint")}
+                </span>
+              </button>
+              {onResume && <Button onClick={onResume} variant="secondary" size="sm">{t("chat.queueResume")}</Button>}
+              {onClear && queue.length > 1 && <Button onClick={onClear} variant="ghost" size="sm">{t("chat.queueClear")}</Button>}
+            </header>
+            {open && (
+              <ol ref={list} id={listId} className="k-thin-scroll relative flex max-h-[min(38vh,252px)] flex-col overflow-y-auto px-1 pb-1">
+                <AnimatePresence initial={false}>
+                  {queue.map((item, index) => {
+                    const by = shift(index);
+                    const lifted = held?.id === item.id;
+                    return (
+                      <m.li
+                        key={item.id}
+                        data-id={item.id}
+                        initial={still ? false : { height: 0, opacity: 0 }}
+                        animate={{ height: "auto", opacity: 1 }}
+                        exit={still ? undefined : { height: 0, opacity: 0 }}
+                        transition={kSlow}
+                        className={kx("shrink-0", lifted && "relative z-10")}
+                      >
+                        {item.editing !== undefined && onEdit && onRewrite ? (
+                          <Editor item={item} onEdit={onEdit} onRewrite={onRewrite} />
+                        ) : (
+                          <div
+                            data-queue-row
+                            data-held={lifted || undefined}
+                            onPointerDown={(event) => grab(event, item, index)}
+                            style={by === 0 ? undefined : { transform: `translateY(${by}px)` }}
+                            // The others make room; the row in hand follows it.
+                            className={kx("k-queue-row", held && !lifted && "transition-transform duration-(--k-dur-base)")}
+                          >
+                            <Row
+                              item={item}
+                              next={index === next}
+                              onEdit={onRewrite && onEdit}
+                              handle={canMove && !item.steerId && (
+                                <button
+                                  type="button"
+                                  data-queue-handle
+                                  aria-label={t("chat.queueMove", { name: preview(readPrompt(item.text).text) })}
+                                  title={t("chat.queueMoveHint")}
+                                  onKeyDown={(event) => {
+                                    const step = event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0;
+                                    if (step === 0) return;
+                                    event.preventDefault();
+                                    if (index + step < 0 || index + step >= queue.length) return;
+                                    const handle = event.currentTarget;
+                                    place(item, index + step);
+                                    // Moving it in the page took its focus away.
+                                    window.setTimeout(() => handle.focus(), 0);
+                                  }}
+                                >
+                                  <Icon name="grip" size="inline" />
+                                </button>
+                              )}
+                              actions={
+                                <>
+                                  {running && canSteer(item) && onSteer && (
+                                    <IconButton size="sm" icon="steer" label={t("chat.queueSteer")} shortcut={index === nextToSteer ? steerKeys : undefined} onClick={() => onSteer(item.id)} />
+                                  )}
+                                  {onSendNow && (
+                                    <IconButton size="sm" icon={running ? "stopAndSend" : "send"} label={t(running ? "chat.queueStopSend" : "chat.queueSendNow")} onClick={() => onSendNow(item.id)} />
+                                  )}
+                                  <IconButton size="sm" icon="close" label={t("chat.queueRemove")} onClick={() => onRemove(item.id)} />
+                                </>
+                              }
+                            />
+                          </div>
+                        )}
+                      </m.li>
+                    );
+                  })}
+                </AnimatePresence>
+              </ol>
             )}
-          </li>
-        ))}
-      </ol>
-    </section>
+          </div>
+        </m.section>
+      )}
+    </AnimatePresence>
   );
 }
 
-function Row({ item, position, actions, onEdit }: {
+function Row({ item, next, handle, actions, onEdit }: {
   item: QueuedMessage;
-  position: number;
+  /** The first to leave. */
+  next: boolean;
+  handle: ReactNode;
   actions: ReactNode;
   onEdit?: MessageQueueProps["onEdit"];
 }) {
@@ -122,10 +266,11 @@ function Row({ item, position, actions, onEdit }: {
       ? t(item.waits === "slot" ? "chat.waitsTurn" : "chat.waitsSpend")
       : item.sendAt !== undefined
         ? t("chat.sendsAt", { time: formatClock(item.sendAt, Date.now(), i18n.language) })
-        : null;
+        : next
+          ? t("chat.queueNext")
+          : null;
   const content = (
     <>
-      <span aria-hidden className="k-tnum w-4 shrink-0 text-small text-fg-3">{position}</span>
       {item.images.length > 0 && (
         <span className="k-tnum flex shrink-0 items-center gap-1 text-small text-fg-2" title={t("chat.queueImages", { count: item.images.length })}>
           <Icon name="preview" size="inline" />
@@ -145,15 +290,16 @@ function Row({ item, position, actions, onEdit }: {
       )}
       <span className="min-w-0 flex-1 truncate">{preview(text)}</span>
       {why && (
-        <span className="shrink-0 text-small text-fg-3" title={item.steerId ? t("chat.queueSteerHint") : item.refused ? t(item.refused) : item.sendAt !== undefined && !item.waits ? t("chat.sendAtHint") : undefined}>
+        <span className={kx("shrink-0 text-small", item.refused ? "text-(--k-low-text)" : "text-fg-3")} title={item.steerId ? t("chat.queueSteerHint") : item.refused ? t(item.refused) : item.sendAt !== undefined && !item.waits ? t("chat.sendAtHint") : undefined}>
           {why}
         </span>
       )}
     </>
   );
-  const box = "flex h-full min-w-0 flex-1 items-center gap-2 rounded-lg pr-2 pl-3.5 text-left text-ui text-fg-1 outline-none group-focus-within/row:pr-0 group-hover/row:pr-0";
+  const box = kx("flex h-full min-w-0 flex-1 items-center gap-2 rounded-md px-1 text-left text-ui outline-none", next ? "text-fg-1" : "text-fg-2");
   return (
-    <div className="group/row flex h-8 items-center rounded-lg pr-1 transition-colors duration-(--k-dur-instant) hover:bg-(--k-tray-hover)">
+    <>
+      <span className="k-queue-handle">{handle}</span>
       {/* Already handed over: it cannot be taken back, moved or changed. */}
       {/* Nor are another agent's words changed: they would pass for its own. */}
       {item.steerId || !onEdit || from ? (
@@ -169,14 +315,8 @@ function Row({ item, position, actions, onEdit }: {
           {content}
         </button>
       )}
-      {!item.steerId && (
-        // Kept in the page while unseen, so the keyboard reaches them; a
-        // touch screen has no pointer to bring them out.
-        <span className="flex w-0 shrink-0 items-center overflow-hidden opacity-0 group-hover/row:w-auto group-hover/row:pl-2 group-hover/row:opacity-100 group-focus-within/row:w-auto group-focus-within/row:overflow-visible group-focus-within/row:pl-2 group-focus-within/row:opacity-100 [@media(hover:none)]:w-auto [@media(hover:none)]:pl-2 [@media(hover:none)]:opacity-100">
-          {actions}
-        </span>
-      )}
-    </div>
+      {!item.steerId && <span className="k-queue-actions">{actions}</span>}
+    </>
   );
 }
 

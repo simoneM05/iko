@@ -19,7 +19,7 @@ export interface ToolLine {
 }
 
 /** Classify a tool-call label (tool name or shell command). */
-function toolKind(text: string): ToolKind {
+export function toolKind(text: string): ToolKind {
   if (isSubagentToolLabel(text)) return "agent";
   const tokens = text.toLowerCase().split(/[^a-z_]+/).filter(Boolean);
   const has = (...names: string[]) => names.some((name) => tokens.includes(name));

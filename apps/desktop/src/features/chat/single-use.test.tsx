@@ -185,7 +185,10 @@ describe("the choice", () => {
     await act(async () => migrateSingleUse(DRAFT, "claude/new"));
     expect([isSingleUse(DRAFT), isSingleUse("claude/new")]).toEqual([false, true]);
     await render(<SingleUseButton sessionKey="claude/new" started />);
-    expect(button()!.textContent).toBe(i18n.t("chat.singleUse.keep"));
+    // What it is, and beside it the one thing to do about it.
+    expect(container.textContent).toContain(i18n.t("chat.singleUse.label"));
+    expect(container.querySelectorAll("button")).toHaveLength(1);
+    expect(button()!.textContent).toBe(i18n.t("chat.singleUse.keepShort"));
     await act(async () => button()!.click());
     expect(isSingleUse("claude/new")).toBe(false);
     expect(button()).toBeNull();

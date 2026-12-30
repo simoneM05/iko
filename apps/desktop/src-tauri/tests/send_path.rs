@@ -58,6 +58,7 @@ fn build_app(
         ),
         local_server: Default::default(),
     };
+    app.manage(Arc::clone(&state.db));
     app.manage(state);
     app.manage(ConfigStore::default());
 
@@ -1656,4 +1657,59 @@ async fn approval_failed_parked_deny_settles_and_ends_the_run() {
     })
     .await
     .expect("failed parked run no longer registered");
+}
+
+/// A question aside of a chat with nothing stored yet: the answer comes back
+/// alone, the chat's event stream hears nothing, and a tool call ends it.
+#[tokio::test]
+#[allow(clippy::await_holding_lock)]
+async fn a_question_aside_never_reaches_the_chat() {
+    let _env_guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let home = temp_home("aside");
+    let bin_dir = home.join("bin");
+    std::fs::create_dir_all(&bin_dir).unwrap();
+    write_fake_claude(&bin_dir);
+    std::env::set_var("PATH", format!("{}:/usr/bin:/bin", bin_dir.display()));
+    let workspace = home.join("ws");
+    std::fs::create_dir_all(&workspace).unwrap();
+    let (app, events) = build_app(&home);
+
+    let ask = |id: &str| {
+        engine::side_question::side_question(
+            app.state(),
+            app.state(),
+            serde_json::from_value(serde_json::json!({
+                "workspacePath": workspace, "sessionId": null, "model": null,
+                "providerId": null, "contextOff": {}
+            }))
+            .unwrap(),
+            serde_json::from_value(serde_json::json!({
+                "engine": "claude", "effort": null, "question": "why?", "history": [],
+                "conversation": "User: hello"
+            }))
+            .unwrap(),
+            id.to_string(),
+        )
+    };
+    assert_eq!(ask("q1").await, Ok("Hello from fake".to_string()));
+
+    let tool = r#"#!/bin/sh
+read -r line
+echo '{"type":"system","subtype":"init","session_id":"fake-session-124"}'
+echo '{"type":"stream_event","event":{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"t1","name":"Bash","input":{}}}}'
+sleep 30
+"#;
+    std::fs::write(bin_dir.join("claude"), tool).unwrap();
+    let started = std::time::Instant::now();
+    let refused = ask("q2").await.unwrap_err();
+    assert!(refused.contains("tried to use a tool"), "{refused}");
+    assert!(started.elapsed() < std::time::Duration::from_secs(10));
+
+    // The stopped process leaves the registry.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while !app.state::<EngineHostState>().processes.0.lock().unwrap().is_empty() {
+        assert!(std::time::Instant::now() < deadline, "the turn is still running");
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert!(events.lock().unwrap().is_empty(), "the chat heard of it");
 }

@@ -7,6 +7,8 @@ import Clock from "@thock/ui/icons/clock";
 import Stop from "@thock/ui/icons/stop";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@thock/ui/components/base/tooltip/tooltip";
 import { cx } from "@thock/ui/utils/cx";
+import type { SendWhileRunning } from "../../../features/chat/store";
+import { QueueSend } from "./queue-send";
 
 /**
  * ComposerToolbar — the composer's bottom row: add and cite on the left; on the right
@@ -22,6 +24,7 @@ export function ComposerToolbar({
   onStop,
   onSend,
   sendLater,
+  whileRunning,
 }: {
   /** Slot for the add-attachment menu (template AddMenu). */
   addMenu?: ReactNode;
@@ -44,6 +47,8 @@ export function ComposerToolbar({
   onSend: () => void;
   /** The plan limit is used up: send when it resets. */
   sendLater?: { label: string; onSend: () => void };
+  /** The ways to send while a turn streams, beside stop. */
+  whileRunning?: { steers: boolean; onSend: (how: SendWhileRunning) => void };
 }) {
   const { t } = useTranslation();
   return (
@@ -76,6 +81,8 @@ export function ComposerToolbar({
           {sendLater.label}
         </PlainButton>
       )}
+
+      {streaming && !disabled && whileRunning && <QueueSend {...whileRunning} />}
 
       {streaming ? (
         <PlainButton
