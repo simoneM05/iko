@@ -29,8 +29,11 @@ export function webPage(written: string): string | null {
   return /\.[a-z\d-]{2,}$/i.test(url.hostname) && !/^[\d.]+$/.test(url.hostname) ? url.href : null;
 }
 
-/** Of two addresses the panel took, the one that is a page and not a frame. */
-export const isWebPage = (url: string) => url.startsWith("https://") || (URL.canParse(url) && NAMED_HERE.test(new URL(url).hostname));
+/** Of the addresses the panel took, those that are a page and not a frame:
+ *  where the panel draws pages, the sites of this computer too. In a frame they
+ *  could not sign in, and no agent could read them. */
+export const isWebPage = (url: string) =>
+  url.startsWith("https://") || (URL.canParse(url) && (webPagesOpenHere() || NAMED_HERE.test(new URL(url).hostname)));
 
 /** A page published on claude.ai: an artifact or a design. */
 export const isClaudeArtifact = (url: string) => /^https:\/\/claude\.ai\/(?:code\/|public\/)?artifacts?\/[^/?#]/.test(url);

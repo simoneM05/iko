@@ -293,18 +293,10 @@ function pageToUse(workspace: string, wanted: unknown): PageToRead {
   return { view, origin };
 }
 
-/** The way to have a local site as a page Iko can read: a name of its own. */
-function orByName(url: string): string {
-  if (!webPagesOpenHere()) return "";
-  const at = new URL(url);
-  at.hostname = "app.localhost";
-  return `, or open ${withoutQuery(at.href)} (any name before .localhost), which Iko can read and use if the site accepts that name`;
-}
-
 function webPageInFront(workspace: string, instead: string) {
   const tab = activeTab(tabsOf(useSites.getState(), workspace));
   if (!tab?.url) throw new Error("No page is open in this project's Browser panel.");
-  if (!isWebPage(tab.url)) throw new Error(`${withoutQuery(tab.url)} is served by this computer: ${instead} with your own tools${orByName(tab.url)}.`);
+  if (!isWebPage(tab.url)) throw new Error(`${withoutQuery(tab.url)} is served by this computer: ${instead} with your own tools.`);
   return { url: tab.url, tab: tab.id, origin: new URL(tab.url).origin };
 }
 
