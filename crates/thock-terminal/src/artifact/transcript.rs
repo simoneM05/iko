@@ -275,7 +275,7 @@ fn classify(error: &str) -> PublishError {
     } else if has(&["no such tool available", "turned off", "tool is off", "not enabled", "disabled"]) {
         PublishError::ArtifactsDisabled
     } else if has(&["too large", "exceeds", "mib or smaller"]) {
-        PublishError::FileTooLarge
+        PublishError::FileTooLarge(None)
     } else if has(&["permission", "denied", "doesn't want to proceed"]) {
         PublishError::PermissionDenied(shorten(error))
     } else {
@@ -544,7 +544,7 @@ mod tests {
         let no_tool = json!({"type":"api-request-shape","shape":{"tools":[{"name":"Read"}]}});
         assert_eq!(end(&[no_tool.to_string()]), PublishError::ArtifactsDisabled);
         assert_eq!(end(&[failure("Artifacts need a claude.ai login")]), PublishError::NotLoggedIn);
-        assert_eq!(end(&[failure("rendered page is too large")]), PublishError::FileTooLarge);
+        assert_eq!(end(&[failure("rendered page is too large")]), PublishError::FileTooLarge(None));
         assert_eq!(end(&[failure("Permission denied")]), PublishError::PermissionDenied("Permission denied".into()));
         let server = json!({"type":"api-request-shape","shape":{"tools":[{"name":"mcp__claude-artifacts__publish_files"}]}});
         assert_eq!(end(&[server.to_string(), failure("boom")]), PublishError::Failed("boom".into()));

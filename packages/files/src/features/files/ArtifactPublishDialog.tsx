@@ -3,6 +3,7 @@ import { ModalShell } from "@thock/ui/components/dialogs";
 import { Button, Icon } from "@thock/ui/kit/primitives";
 import { useCopied } from "@thock/ipc/hooks/use-copied";
 import { openLink } from "@thock/workbench/features/site/open-link";
+import { formatFileSize } from "@thock/ui/utils/image-meta";
 import { useArtifactPublish, type ArtifactError } from "./artifact-publish";
 import { useFilesStore } from "./store";
 
@@ -35,6 +36,16 @@ function ErrorMessage({ error }: { error: ArtifactError }) {
   return (
     <div role="alert" className="flex flex-col gap-2">
       <p>{t(`files.artifact.errors.${code}`)}</p>
+      {error.size && error.size.embedded.length > 0 && (
+        <div className="rounded-lg bg-hover px-3 py-2 text-fg-2">
+          <p>{t("files.artifact.heaviest")}</p>
+          <ul>
+            {error.size.embedded.map(({ mime, line, bytes }, index) => (
+              <li key={index}>{t("files.artifact.embedded", { mime, line, size: formatFileSize(bytes) })}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       {error.detail && (
         <p className="max-h-32 overflow-y-auto break-words rounded-lg bg-hover px-3 py-2 text-fg-2">
           {error.detail}

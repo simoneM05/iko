@@ -840,8 +840,26 @@ export const en = {
     queueTotal_other: "{{count}} queued",
     queueEdit: "Edit the message",
     queueClear: "Clear all",
+    agentAsk: {
+      from: "It works in “{{project}}”.",
+      readOff: "An agent wants to read a page, and you turned that off.",
+      useOff: "An agent wants to use a page, and you turned that off.",
+      offNote: "Turning it on allows no site by itself: each one is asked.",
+      turnOn: "Turn on",
+      notNow: "Not now",
+      openFile: "An agent wants to open {{path}}, outside your projects.",
+      openFileNote: "Only this file, until you close Iko.",
+      publishFile: "An agent wants to publish {{path}}, outside your projects.",
+      publishFileNote: "It goes to your claude.ai, private until you share it. Only this file, until you close Iko.",
+      show: "An agent of “{{project}}” wants to show you: {{name}}.",
+      open: "Open",
+      panel: { browser: "the browser", artifacts: "the artifacts", files: "the files", changes: "the changes", tasks: "the tasks" },
+      more_one: "{{count}} more",
+      more_other: "{{count}} more",
+    },
     arrived: {
       named: {
+        iko: "You allowed it: the agent goes on",
         chat: "From the chat “{{name}}”",
         agentDone: "Agent “{{name}}” has finished",
         agentFailed: "Agent “{{name}}” failed",
@@ -2764,6 +2782,8 @@ export const en = {
         encoding: "The file is not valid UTF-8 text.",
         moved: "The file changed place after you confirmed. Try again.",
       },
+      heaviest: "What weighs the most in it:",
+      embedded: "{{mime}}, line {{line}}: {{size}}",
       errors: {
         claudeNotFound: "Claude Code is not installed, or Iko can't find it.",
         unknownCli:

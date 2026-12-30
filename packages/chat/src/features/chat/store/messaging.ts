@@ -857,12 +857,12 @@ export function createMessagingActions(
     });
   }
 
-  /** A message of another agent. It never stops a turn, nor goes past a stop,
+  /** A message of another agent, or of Iko (`auto`). It never stops a turn, nor goes past a stop,
    *  a plan or a limit of the user: it waits in the queue and says why. */
-  async function sendFromChat(target: ActiveSession, text: string, hop: number, overStop: boolean): Promise<Delivery> {
+  async function sendFromChat(target: ActiveSession, text: string, hop: number, overStop: boolean, auto?: boolean): Promise<Delivery> {
     const key = sessionKey(target.engine, target.sessionId, target.workspacePath);
     knowChat(key, target);
-    const id = enqueue(key, { text, images: [], hop });
+    const id = enqueue(key, { text, images: [], hop, auto });
     const chat = get().bySession[key];
     if (chat.streaming || get().streamingByKey[key] || launching.has(key)) return { state: "queued", why: "working" };
     if (get().pendingPlanReviewsByKey[key]?.length) return { state: "queued", why: "plan" };

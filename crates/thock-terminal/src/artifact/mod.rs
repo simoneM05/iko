@@ -37,7 +37,7 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use serde_json::Value;
 
-pub use source::MAX_READABLE_BYTES;
+pub use source::{check, MAX_READABLE_BYTES};
 
 pub const PROGRESS_EVENT: &str = "artifact://progress";
 
@@ -54,8 +54,9 @@ pub enum PublishError {
     ArtifactsDisabled,
     /// `type`, `empty`, `encoding`, or the system's message.
     InvalidFile(String),
-    FileTooLarge,
-    FileTooLargeToRead,
+    /// Without the numbers when claude.ai says it.
+    FileTooLarge(Option<TooLarge>),
+    FileTooLargeToRead(TooLarge),
     /// What was asked or refused, in the CLI's words.
     PermissionDenied(String),
     Timeout,
@@ -68,6 +69,25 @@ pub enum PublishError {
     /// the names of its inputs.
     UnexpectedAction(String),
     Failed(String),
+}
+
+/// How much too large, and what in the page weighs the most.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TooLarge {
+    pub bytes: u64,
+    pub limit: u64,
+    /// The heaviest `data:` contents, largest first.
+    pub embedded: Vec<Embedded>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Embedded {
+    pub mime: String,
+    /// From 1.
+    pub line: usize,
+    pub bytes: u64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]

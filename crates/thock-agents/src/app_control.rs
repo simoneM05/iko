@@ -202,7 +202,7 @@ impl AppControl {
 
     #[tool(
         description = "Read the web page (https) on screen in Iko's Browser panel: title, visible text, links, not what is written \
-            in fields. The user allows each site there: if they were asked, tell them and wait. For local sites use your \
+            in fields. Iko asks the user for each site and waits a little. For local sites use your \
             own tools.",
         annotations(read_only_hint = true, open_world_hint = true)
     )]
