@@ -1,4 +1,5 @@
 import { followFileDraft, followToolResults, followTurnEnd, moveFollowedTurn } from "../artifact-panel/follow-edits";
+import { signInRefusal } from "../sign-in-refusal";
 import { useArtifacts } from "../artifact-panel/store";
 import { ipc, type Message, type QuestionSpec, type SessionMeta } from "@thock/ipc";
 import type { PlanReview, PlanReviewStatus } from "@thock/ipc";
@@ -1105,7 +1106,7 @@ function onError(
     if (looksLikeDisconnection(rawError)) {
       void notifyInterrupted(key, errorMessage);
     } else {
-      void notifyTurnError(key, errorMessage);
+      void notifyTurnError(key, signInRefusal(errorMessage) ?? errorMessage);
     }
   }
   void deps.refreshSessionUsage?.(key).catch(() => {});
@@ -1113,7 +1114,9 @@ function onError(
   // behind it are the user's next step, and parking them here left the queue
   // stuck until it was sent or cleared by hand. A stop is still the user's
   // own call: that queue stays parked.
-  if (!prev.interrupted && !deps.resumeAfterLimit?.(key, event.engine)) deps.drainQueue(key);
+  // Without a sign-in each of them would fail the same way: they wait too.
+  const signedOut = signInRefusal(rawError) !== null;
+  if (!prev.interrupted && !signedOut && !deps.resumeAfterLimit?.(key, event.engine)) deps.drainQueue(key);
   deps.refreshSubagentStatus?.(key);
 }
 

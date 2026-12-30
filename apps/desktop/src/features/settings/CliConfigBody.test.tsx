@@ -45,6 +45,7 @@ function makeCli(over: Partial<CliConfigState> = {}): CliConfigState {
     officialEditing: false,
     setOfficialEditing: () => {},
     saveOfficialConfig: () => Promise.resolve(null),
+    reload: vi.fn(),
     mutate: vi.fn(),
     activate: () => {},
     saveProvider: () => {},

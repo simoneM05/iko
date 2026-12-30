@@ -142,6 +142,7 @@ function makeCli(engine: EngineId): CliConfigState {
     officialEditing: false,
     setOfficialEditing: () => {},
     saveOfficialConfig: () => Promise.resolve(null),
+    reload: () => {},
     mutate: <T,>(fn: () => Promise<T>) => fn().then((value) => value).catch(() => undefined),
     activate: () => {},
     saveProvider: () => {},

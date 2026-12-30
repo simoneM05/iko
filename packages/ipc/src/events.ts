@@ -181,6 +181,17 @@ export function listenArtifactProgress(
   );
 }
 
+/** Where to complete a sign-in to Codex (codex_login.rs). */
+export interface CodexLoginPrompt {
+  jobId: string;
+  url: string;
+  /** To type on that page; only with a device code. */
+  code: string | null;
+}
+export function listenCodexLogin(cb: (prompt: CodexLoginPrompt) => void): Promise<UnlistenFn> {
+  return listen<CodexLoginPrompt>("codex://login", (e) => cb(e.payload));
+}
+
 /** An agent published this file on claude.ai (app_link.rs). */
 export function listenArtifactPublished(cb: (path: string) => void): Promise<UnlistenFn> {
   return listen<string>("artifact://published", (e) => cb(e.payload));

@@ -58,6 +58,9 @@ answers.tasks_list = [
   task(3, "Read the order emails again", day(1)), task(4, "New icon for mobile-app", null), task(5, "Move the backups", null, null, now),
 ];
 answers.tray_available = true;
+// ?codex=none|key|waiting|code|done|failed how the sign-in to Codex stands.
+answers.codex_account = { kind: q.get("codex") === "key" ? "apiKey" : null, plan: null, needsOpenai: true };
+if (q.has("codex")) answers.get_cli_config = { codex: { current: null, providers: {} } };
 let asked = 0;
 answers.side_question = () => (asked++ ? new Promise(() => {}) : "Because of the **refund window**: a guest has 30 days to ask for one, and the link is the only way back to the order.\n\nThe length is in `confirm-order.ts`, as `LINK_DAYS`.");
 answers.gh_login_get = { enabled: true, available: true, command: "gh auth token --hostname github.com", host: "api.github.com" };
@@ -148,6 +151,7 @@ const [{ createRoot }, { MemoryRouter }, { useChatStore }, { EMPTY_SESSION }, { 
   ]);
 const { setSingleUse } = await import("@thock/chat/features/chat/single-use");
 const { newPastedText } = await import("@thock/chat/features/chat/pasted-text");
+const { useCodexSignIn } = await import("@thock/chat/features/chat/codex-sign-in");
 const { askSideQuestion } = await import("@thock/chat/features/chat/side-question");
 
 const workspace = (id: string, name: string, extra: object = {}) => ({
@@ -329,6 +333,19 @@ setTimeout(() => {
     ["Then add the same link to the invoice email", "Check that the page reads well on a phone, and that the button is not cut", "Write the note for the release"]
       .forEach((text) => store.queueMessage(text, [], active, undefined, "queue"));
     if (q.has("draft")) store.setDraft(key, "And tell Ada when it is ready");
+  }
+  if (q.has("codex")) {
+    if (!q.get("route")) {
+      const codex = { engine: "codex", sessionId: "s2", workspacePath: active.workspacePath };
+      const codexKey = sessionKey(codex.engine, codex.sessionId, codex.workspacePath);
+      useChatStore.setState((s) => ({ active: codex, activeEngine: "codex", openTabs: [codex], bySession: { ...s.bySession, [codexKey]: { ...EMPTY_SESSION, messages: messages.slice(0, 1), error: "AuthRequired: unexpected status 401 Unauthorized: Missing bearer or basic authentication in header" } } }) as never);
+    }
+    const url = "https://auth.example/authorize";
+    const phase = ({
+      waiting: { name: "waiting", jobId: "j", url, code: null }, code: { name: "waiting", jobId: "j", url, code: "ABCD-12345" },
+      done: { name: "done" }, failed: { name: "failed", reason: "The sign-in was not completed in time.", deviceCode: false },
+    } as Record<string, never>)[q.get("codex")!];
+    if (phase) setTimeout(() => useCodexSignIn.setState({ phase, account: { kind: "chatgpt", plan: "plus", needsOpenai: true } }), 600);
   }
   // ?btw two questions aside, one still waiting (?btw=one: only the answer).
   if (q.has("btw")) {

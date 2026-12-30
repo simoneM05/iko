@@ -1567,6 +1567,16 @@ export interface ArtifactPublished {
   remembered: boolean;
 }
 
+/** What Codex is signed in with, as its own CLI says. */
+export interface CodexAccount {
+  /** null: nobody is signed in. */
+  kind: "chatgpt" | "apiKey" | "other" | null;
+  /** ChatGPT plan ("plus", "pro", …). */
+  plan: string | null;
+  /** False when Codex's config points to a provider without OpenAI sign-in. */
+  needsOpenai: boolean;
+}
+
 /** An HTML page made in a conversation (crates/thock-files/src/artifacts.rs). */
 export interface Artifact {
   path: string;
@@ -2372,6 +2382,12 @@ export const ipc = {
   artifactPublish: (jobId: string, path: string, asNew: boolean) =>
     invoke<ArtifactPublished>("artifact_publish", { jobId, path, asNew }),
   artifactCancel: (jobId: string) => invoke<void>("artifact_cancel", { jobId }),
+  // Sign-in to Codex with the ChatGPT subscription (desktop only).
+  codexAccount: () => invoke<CodexAccount>("codex_account"),
+  /** null: called off. The page to open comes with `listenCodexLogin`. */
+  codexLogin: (jobId: string, deviceCode: boolean) =>
+    invoke<CodexAccount | null>("codex_login", { jobId, deviceCode }),
+  codexLoginCancel: (jobId: string) => invoke<void>("codex_login_cancel", { jobId }),
   // Artifact list and versions (desktop only, like the preview protocol).
   artifactList: () => invoke<Artifact[]>("artifact_list"),
   /** `made`: an agent wrote the whole page in the chat. */

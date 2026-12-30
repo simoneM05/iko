@@ -31,6 +31,8 @@ import { useComposerActions } from "./use-composer-actions";
 import { filterEngineOptions, lockEngineOptions, orderEngineOptions } from "./engine-options";
 import { useCliNavOrder } from "@thock/ipc/cli-nav-order";
 import { ErrorBanner } from "./ErrorBanner";
+import { AuthRequiredCard } from "./AuthRequiredCard";
+import { signInRefusal } from "../sign-in-refusal";
 import { SideQuestionPanel } from "./SideQuestionPanel";
 import { useBranchSwitcher } from "./use-branch-switcher";
 import { useComposerImages } from "./use-composer-images";
@@ -217,9 +219,19 @@ function ConversationBody({
   // Before the first message ConversationWelcome says where the new
   // conversation runs, or what is missing (no project yet).
   const showTimeline = Boolean(active && hasSession);
+  const refusal = signInRefusal(sessionError);
   return (
     <>
-      {showTimeline && sessionError && (
+      {showTimeline && active && refusal !== null && (
+        <AuthRequiredCard
+          className="mx-4 mt-3"
+          engine={active.engine}
+          text={refusal}
+          onDismiss={onDismissError}
+          onResend={() => void useChatStore.getState().resendLastUser(key)}
+        />
+      )}
+      {showTimeline && sessionError && refusal === null && (
         <ErrorBanner className="mx-4 mt-3" message={sessionError} onDismiss={onDismissError} />
       )}
       <div className="relative flex min-h-0 flex-1 flex-col">
