@@ -211,7 +211,7 @@ function Harness() {
       </div>
       <div data-testid="row" className="mt-6">
         <AgentThinking
-          label={i18n.t("chat.thinking")}
+          label={i18n.t("chat.live.model_writing")}
           startedAt={session?.turnStartedAt ?? undefined}
           durationFormatter={(d) => i18n.t("chat.metaDuration", { duration: d })}
           usage="↑12.3k ↓412"

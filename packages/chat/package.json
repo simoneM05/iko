@@ -200,6 +200,8 @@
     "./features/chat/pending-interactions": "./src/features/chat/pending-interactions.ts",
     "./features/chat/prompt-history": "./src/features/chat/prompt-history.ts",
     "./features/chat/response-check": "./src/features/chat/response-check.ts",
+    "./features/chat/live-phase": "./src/features/chat/live-phase.ts",
+    "./features/chat/components/LiveLine": "./src/features/chat/components/LiveLine.tsx",
     "./features/chat/run-activity": "./src/features/chat/run-activity.ts",
     "./features/chat/session-owner": "./src/features/chat/session-owner.ts",
     "./features/chat/chat-color": "./src/features/chat/chat-color.ts",

@@ -156,14 +156,32 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
 
 export type RunStatus = "working" | "waiting" | "done" | "error" | "idle" | "unseen";
 
-const STATUS_CLASS: Record<Exclude<RunStatus, "idle" | "unseen">, string> = {
-  working: "text-working animate-spin",
-  waiting: "text-waiting k-pulse",
+const STATUS_CLASS: Record<Exclude<RunStatus, "idle" | "unseen" | "working">, string> = {
+  waiting: "text-waiting",
   done: "text-done",
   error: "text-error",
 };
 
-/** Status shape + colour (never colour alone): spinner, raised hand, check,
+const WORKING_GRID = [0.55, 0.3, 0.15, 0.85, 0.55, 0.3, 1, 0.85, 0.55];
+
+/** "At work", said the same way wherever a chat or an agent is listed: the grid
+ *  of the live line of the chat (`AgentThinking`), small and still. Only that
+ *  line moves, so many chats at work do not make a screen full of spinners. */
+export function WorkingMark({ label }: { label?: string }) {
+  return (
+    <span
+      data-working=""
+      className="inline-grid size-3.5 shrink-0 grid-cols-[repeat(3,3px)] place-content-center gap-px text-working"
+      aria-label={label}
+      aria-hidden={label ? undefined : true}
+      role={label ? "img" : undefined}
+    >
+      {WORKING_GRID.map((opacity, dot) => <span key={dot} className="size-[3px] rounded-[1px] bg-current" style={{ opacity }} />)}
+    </span>
+  );
+}
+
+/** Status shape + colour (never colour alone): the working grid, raised hand, check,
  *  cross. Idle is an empty slot so titles stay aligned; unseen is a dot. */
 export function StatusMark({ status, label }: { status: RunStatus; label?: string }) {
   if (status === "idle") return <span className="inline-block size-3.5 shrink-0" aria-hidden />;
@@ -174,6 +192,7 @@ export function StatusMark({ status, label }: { status: RunStatus; label?: strin
       </span>
     );
   }
+  if (status === "working") return <WorkingMark label={label} />;
   return <Icon name={status} size="inline" className={STATUS_CLASS[status]} label={label} />;
 }
 

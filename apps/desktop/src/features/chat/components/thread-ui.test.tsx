@@ -74,7 +74,7 @@ describe("agents of a turn", () => {
   it("does not claim that an old agent of the history still works", async () => {
     await render(<AgentRows items={[{ ...CALL, result: "All good" }]} live={false} />);
     expect(container.textContent).toContain("All good");
-    expect(container.querySelector(".animate-spin")).toBeNull();
+    expect(container.querySelector("[data-working]")).toBeNull();
   });
 
   const panel = () => {
@@ -171,7 +171,7 @@ describe("agents and commands above the composer", () => {
 
 describe("head of a thread", () => {
   const head = (props: Partial<Parameters<typeof ThreadHead>[0]> = {}) => render(
-    <ThreadHead turnKey={1} steps={4} tools={7} agents={0} live={false} since={null} duration={240_000} folded onFold={onFold} {...props} />,
+    <ThreadHead turnKey={1} steps={4} tools={7} agents={0} live={false} duration={240_000} folded onFold={onFold} {...props} />,
   );
   const onFold = vi.fn();
   beforeEach(() => { onFold.mockClear(); setUiPref("toolRows", "folded"); });

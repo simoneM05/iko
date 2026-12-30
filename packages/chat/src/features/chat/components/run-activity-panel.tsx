@@ -13,10 +13,20 @@ import {
 } from "../run-activity";
 import { useRunActivity, type RunActivityState } from "../use-run-activity";
 import { formatDuration } from "./format-duration";
+import { ResponseCheckBadge } from "./response-check-badge";
+import type { ResponseCheckState } from "../response-check";
 import { useTimelineVisible } from "./timeline-visibility";
 
+/** What the running reply uses, as the chat knows it. */
+export interface RunFacts {
+  model: string | null;
+  effort: string | null;
+  usage: string | null;
+  check?: ResponseCheckState | null;
+}
+
 /**
- * The streaming tail's status line ("Responding · 15m35s · …") as a press
+ * The streaming tail's status line ("Writing · 15m35s") as a press
  * target: clicking it opens a panel saying what the run is doing right now —
  * waiting on the provider, the model thinking or writing, a local tool or
  * subagents running, a provider retry and its cause — and when the CLI last
@@ -31,10 +41,12 @@ import { useTimelineVisible } from "./timeline-visibility";
  */
 export function RunActivityTrigger({
   sessionKey,
+  facts,
   className,
   children,
 }: {
   sessionKey: string | null;
+  facts?: RunFacts;
   className?: string;
   children: ReactNode;
 }) {
@@ -73,7 +85,7 @@ export function RunActivityTrigger({
         </div>
       </PopoverTrigger>
       <DropdownPopover aria-label={t("chat.runActivity.title")} placement="top start" offset={6} className="w-[440px] p-2.5">
-          <RunActivityBody activity={activity} />
+          <RunActivityBody activity={activity} facts={facts} />
         </DropdownPopover>
     </Popover>
   );
@@ -93,7 +105,7 @@ function clock(ms: number): string {
   });
 }
 
-export function RunActivityBody({ activity }: { activity: RunActivityState }) {
+export function RunActivityBody({ activity, facts }: { activity: RunActivityState; facts?: RunFacts }) {
   const { t } = useTranslation();
   const { snapshot, loaded, failed } = activity;
   return (
@@ -109,6 +121,18 @@ export function RunActivityBody({ activity }: { activity: RunActivityState }) {
         </div>
       ) : (
         <SnapshotView snapshot={snapshot} stale={failed} />
+      )}
+      {facts && (facts.model || facts.effort || facts.usage) && (
+        <dl className="m-0 flex flex-col gap-1">
+          {facts.model && (
+            <FactRow
+              label={t("chat.runActivity.model")}
+              value={<span className="inline-flex items-center gap-1.5">{facts.model}<ResponseCheckBadge check={facts.check} /></span>}
+            />
+          )}
+          {facts.effort && <FactRow label={t("chat.runActivity.effort")} value={facts.effort} />}
+          {facts.usage && <FactRow label={t("chat.runActivity.tokens")} value={facts.usage} />}
+        </dl>
       )}
     </div>
   );
@@ -229,7 +253,7 @@ function PhaseView({ snapshot, phase }: { snapshot: RunActivitySnapshot; phase: 
   );
 }
 
-function FactRow({ label, value, warn }: { label: string; value: string; warn?: boolean }) {
+function FactRow({ label, value, warn }: { label: string; value: ReactNode; warn?: boolean }) {
   return (
     <div className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4">
       <dt className="whitespace-nowrap text-text-tertiary">{label}</dt>

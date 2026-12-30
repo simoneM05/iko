@@ -124,7 +124,7 @@ function Harness() {
         states,
         leakedCompact,
         leakedResume,
-        thinking: (root.textContent ?? "").includes(i18n.t("chat.thinking")),
+        thinking: (root.textContent ?? "").includes(i18n.t("chat.live.waiting_model")),
         pass: states.join() === EXPECTED_STATES[mode].join() && !leakedCompact && !leakedResume,
       };
       // The virtualizer mounts its rows a frame or two after the first paint,

@@ -20,7 +20,7 @@ import { cx } from "../../../utils/cx";
  */
 
 export type AgentThinkingVariant = "wave" | "spin" | "stars" | "infinity";
-export type AgentThinkingTone = "subtle" | "default" | "primary" | "accent";
+export type AgentThinkingTone = "subtle" | "default" | "primary" | "accent" | "warning";
 
 export interface AgentThinkingProps {
   variant?: AgentThinkingVariant;
@@ -56,6 +56,8 @@ export interface AgentThinkingProps {
   retryDetail?: string | null;
   /** Pause visual animations and elapsed timer (e.g. hidden keep-alive tab). */
   paused?: boolean;
+  /** Nobody is working right now: the indicator stands still, the time goes on. */
+  still?: boolean;
   /** Extra meta-row content rendered right after the effort label. A slot
    *  on purpose: the data and its own hover card belong to feature code. */
   metaExtra?: ReactNode;
@@ -66,6 +68,7 @@ const TONE_COLORS: Record<AgentThinkingTone, string> = {
   default: "var(--color-text-secondary)",
   primary: "var(--color-text-primary)",
   accent: "var(--color-blue-500)",
+  warning: "var(--color-text-warning-primary)",
 };
 
 const VARIANT_TONE: Record<AgentThinkingVariant, AgentThinkingTone> = {
@@ -401,14 +404,14 @@ export function AgentThinking({
   retry,
   retryDetail,
   paused = false,
+  still = false,
   metaExtra,
 }: AgentThinkingProps) {
   const color = TONE_COLORS[tone ?? VARIANT_TONE[variant]];
-  const animated = !retry && !paused;
+  const animated = !retry && !paused && !still;
 
   return (
     <div
-      role="status"
       className={cx(
         "flex items-center gap-2.5",
         !animated && "bui-agent-thinking-static",
@@ -417,8 +420,9 @@ export function AgentThinking({
       style={{ color, "--bui-agent-thinking-tone": color } as CSSProperties}
     >
       <VariantIndicator variant={variant} animated={animated} />
+      {/* Only the words are announced: the time next to them never stops. */}
       <span
-        aria-label={label}
+        role="status"
         className={cx("text-body-medium", shimmer && animated && "bui-agent-thinking-label")}
       >
         {label}
