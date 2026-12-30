@@ -10,6 +10,7 @@
 // ?thread a finished job with commands and agents, ?thread=live the same one
 // while it works, ?grow writes a long answer in it, line by line (the view must
 // stay on the last one), ?commands with every command in sight,
+// ?asks the card an agent asks the user with (?asks=file, ?asks=show other questions),
 // ?route=/settings?page=mcp the MCP page with invented servers,
 // ?click=A|B presses the buttons whose name starts with A, then B.
 const q = new URLSearchParams(location.search);
@@ -153,6 +154,7 @@ const { setSingleUse } = await import("@thock/chat/features/chat/single-use");
 const { newPastedText } = await import("@thock/chat/features/chat/pasted-text");
 const { useCodexSignIn } = await import("@thock/chat/features/chat/codex-sign-in");
 const { askSideQuestion } = await import("@thock/chat/features/chat/side-question");
+const { raise } = await import("@thock/workbench/features/agent-requests");
 
 const workspace = (id: string, name: string, extra: object = {}) => ({
   id, name, path: `/home/ada/${name}`, lastOpenedAt: now, sortOrder: null, groupId: null, ...extra,
@@ -333,6 +335,15 @@ setTimeout(() => {
     ["Then add the same link to the invoice email", "Check that the page reads well on a phone, and that the button is not cut", "Write the note for the release"]
       .forEach((text) => store.queueMessage(text, [], active, undefined, "queue"));
     if (q.has("draft")) store.setDraft(key, "And tell Ada when it is ready");
+  }
+  if (q.has("asks")) {
+    const here = active.workspacePath;
+    const wanted = ({
+      file: { kind: "file", path: "/home/ada/reports/orders-2026.html", publish: true },
+      show: { kind: "show", what: "file", name: "/home/ada/storefront/src/checkout/ExpiredLink.tsx" },
+    } as const)[q.get("asks") as "file"] ?? ({ kind: "switch", off: "read" } as const);
+    raise(here, wanted, { yes: () => {} });
+    raise(here, { kind: "site", site: "https://shop.example", uses: true }, { yes: () => {} });
   }
   if (q.has("codex")) {
     if (!q.get("route")) {

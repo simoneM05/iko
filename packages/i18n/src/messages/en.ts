@@ -844,6 +844,7 @@ export const en = {
       from: "It works in “{{project}}”.",
       readOff: "An agent wants to read a page, and you turned that off.",
       useOff: "An agent wants to use a page, and you turned that off.",
+      bothOff: "An agent wants to read and use a page, and you turned both off.",
       offNote: "Turning it on allows no site by itself: each one is asked.",
       turnOn: "Turn on",
       notNow: "Not now",

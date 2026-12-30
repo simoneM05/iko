@@ -2,14 +2,14 @@ import { isArtifactPage, useArtifacts } from "@thock/chat/features/chat/artifact
 import { parseDraftSessionKey } from "@thock/chat/features/chat/store/persistence";
 import { useFilesStore } from "@thock/files/features/files/store";
 import { ipc } from "@thock/ipc";
-import { raise, settle, useAgentRequests, waitForAnswer, whenAllowedLater, type Wanted } from "@thock/workbench/features/agent-requests";
+import { raise, settle, useAgentRequests, waitForAnswer, whenAllowedLater, type Switch, type Wanted } from "@thock/workbench/features/agent-requests";
 import { PAGE_ACTIONS, useReaders, viewOfTab } from "@thock/workbench/features/site/readers";
 import { activeTab, browsedProject, tabsOf, useSites } from "@thock/workbench/features/site/store";
 import { isWebPage, webPagesOpenHere } from "@thock/workbench/features/site/web-page";
 import { sessionKey, workbenchSession } from "@thock/workbench/session";
 import { readUiMode, type PaneId } from "../../shell/layout-state";
 import { usePanelsStore } from "../../shell/pane/use-panels";
-import { goToProject, wakeChat } from "./agent-chats";
+import { goToProject, notifyRequest, wakeChat } from "./agent-chats";
 
 /**
  * What an agent asks of the window (thock-agents `app_control.rs`; the path of
@@ -28,7 +28,7 @@ const textOf = (value: unknown) => (typeof value === "string" ? value : "");
  *  all, and what follows in the page may take 17 (`site_act.rs`). */
 export const ANSWER_WAIT_MS = 35_000;
 
-/** Only the user can let this go on: the question is on screen. */
+/** Only the user can let this go on: a card asks them. */
 class NeedsUser extends Error {
   constructor(message: string, readonly request: string, readonly kind: Wanted["kind"], /** For the agent, once allowed: "The user has now allowed you to …". */ readonly to: string) {
     super(message);
@@ -46,14 +46,15 @@ export async function answerAgent(args: Record<string, unknown>): Promise<string
       return controlApp(args, allowed);
     } catch (cause) {
       if (!(cause instanceof NeedsUser)) throw cause;
-      const said = await waitForAnswer(cause.request, until - Date.now());
-      if (said === "denied") throw new Error("The user said no: nothing was done. Do not ask again or go around it.");
+      const said = await waitForAnswer(cause.request, until - Date.now(), from);
+      if (said === "denied") throw new Error(SAID_NO);
+      if (said === "dropped") throw new Error("Nothing was done, and the question is gone: the user changed something in Iko meanwhile. Tell them, and try again only if they want it.");
       if (said === "allowed") {
         allowed.add(cause.kind);
         continue;
       }
       if (from) whenAllowedLater(cause.request, from, () => wakeChat(from, `The user has now allowed you to ${cause.to}. Go on from there.`));
-      throw new Error(`${cause.message} The question is on screen. Tell them and end your turn: ${from ? "Iko starts you again when they allow it." : "ask them to write to you after they answer."}`);
+      throw new Error(`${cause.message} Iko asks them over the message field of the chat. Tell them and end your turn: ${from ? "Iko starts you again when they allow it." : "ask them to write to you after they answer."}`);
     }
   }
 }
@@ -65,6 +66,16 @@ function askingChat(workspace: string): string | null {
   return key && !another && !parseDraftSessionKey(key) ? key : null;
 }
 
+/** Who is elsewhere hears of a question as of any other of an agent. */
+useAgentRequests.subscribe(({ open }, before) => {
+  for (const request of open) {
+    if (request.wanted.kind === "show" || before.open.includes(request)) continue;
+    const { active } = workbenchSession();
+    const key = askingChat(request.project) ?? (active && sessionKey(active.engine, active.sessionId, active.workspacePath));
+    if (key) notifyRequest(key, request);
+  }
+});
+
 /** The same question shows in the Browser panel: whoever is answered first. */
 useReaders.subscribe(({ byProject, uses }) => {
   for (const { id, project, wanted } of useAgentRequests.getState().open) {
@@ -74,20 +85,23 @@ useReaders.subscribe(({ byProject, uses }) => {
   }
 });
 
-const NO_AGAIN = "Do not ask again or go around it.";
+const SAID_NO = "The user said no: nothing was done. Do not ask again or go around it.";
 
 function needs(project: string, wanted: Wanted, yes: () => unknown, message: string, to: string, no?: () => unknown): never {
   const request = raise(project, wanted, { yes, no });
-  if (!request) throw new Error(`The user said no: nothing was done. ${NO_AGAIN}`);
+  if (!request) throw new Error(SAID_NO);
   throw new NeedsUser(message, request, wanted.kind, to);
 }
 
 /** `allowed`: what the user said yes to during this call. */
 export function controlApp(args: Record<string, unknown>, allowed: ReadonlySet<Wanted["kind"]> = new Set()): string | PageToRead {
+  if (readUiMode() === "classic" && args.tool === "ask_file") {
+    throw new Error("That file is outside the projects open in Iko, and its classic interface cannot ask the user to allow it. Put a copy in the project, or tell the user.");
+  }
   if (readUiMode() === "classic") throw new Error("Iko's classic interface has no panels to show this in.");
   const workspace = String(args.workspace ?? "");
   const onScreen = workbenchSession().active?.workspacePath === workspace;
-  if (args.off && !allowed.has("switch")) switchOn(workspace, args.off === "use");
+  if (args.off && !allowed.has("switch")) switchOn(workspace, args.off === "both" || args.off === "use" ? args.off : "read");
   switch (args.tool) {
     case "ask_file":
       return allowed.has("file") ? "allowed" : fileOutside(textOf(args.path), args.publish === true, workspace);
@@ -141,13 +155,14 @@ export function controlApp(args: Record<string, unknown>, allowed: ReadonlySet<W
   }
 }
 
-function switchOn(workspace: string, uses: boolean): never {
+function switchOn(workspace: string, off: Switch | "both"): never {
+  // Only what the question names.
   const yes = async () => {
-    // Using a page needs the reading too.
-    await ipc.setAppReadPages(true);
-    if (uses) await ipc.setAppUsePages(true);
+    if (off !== "use") await ipc.setAppReadPages(true);
+    if (off !== "read") await ipc.setAppUsePages(true);
   };
-  needs(workspace, { kind: "switch", uses }, yes, `Nothing was done: the user has turned ${uses ? "using" : "reading"} pages off and has to turn it on first.`, `${uses ? "use" : "read"} pages`);
+  const [turnedOff, to] = { read: ["reading pages", "read pages"], use: ["using pages", "use pages"], both: ["reading and using pages", "read and use pages"] }[off];
+  needs(workspace, { kind: "switch", off }, yes, `Nothing was done: the user has turned ${turnedOff} off and has to turn it on first.`, to);
 }
 
 function fileOutside(path: string, publish: boolean, workspace: string): never {
@@ -277,10 +292,18 @@ function pageToUse(workspace: string, wanted: unknown): PageToRead {
   return { view, origin };
 }
 
+/** The way to have a local site as a page Iko can read: a name of its own. */
+function orByName(url: string): string {
+  if (!webPagesOpenHere()) return "";
+  const at = new URL(url);
+  at.hostname = "app.localhost";
+  return `, or open ${withoutQuery(at.href)} (any name before .localhost), which Iko can read and use if the site accepts that name`;
+}
+
 function webPageInFront(workspace: string, instead: string) {
   const tab = activeTab(tabsOf(useSites.getState(), workspace));
   if (!tab?.url) throw new Error("No page is open in this project's Browser panel.");
-  if (!isWebPage(tab.url)) throw new Error(`${withoutQuery(tab.url)} is served by this computer: ${instead} with your own tools.`);
+  if (!isWebPage(tab.url)) throw new Error(`${withoutQuery(tab.url)} is served by this computer: ${instead} with your own tools${orByName(tab.url)}.`);
   return { url: tab.url, tab: tab.id, origin: new URL(tab.url).origin };
 }
 

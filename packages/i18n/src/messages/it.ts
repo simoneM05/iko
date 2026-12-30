@@ -845,6 +845,7 @@ export const it: Messages = {
       from: "Lavora in “{{project}}”.",
       readOff: "Un agente vuole leggere una pagina, ma l'hai disattivato.",
       useOff: "Un agente vuole usare una pagina, ma l'hai disattivato.",
+      bothOff: "Un agente vuole leggere e usare una pagina, ma hai disattivato entrambe le cose.",
       offNote: "Attivarlo non consente nessun sito da solo: ognuno viene chiesto.",
       turnOn: "Attiva",
       notNow: "Non ora",
@@ -855,7 +856,7 @@ export const it: Messages = {
       show: "Un agente di “{{project}}” vuole mostrarti: {{name}}.",
       open: "Apri",
       panel: { browser: "il browser", artifacts: "gli artifact", files: "i file", changes: "le modifiche", tasks: "le attività" },
-      more_one: "un'altra",
+      more_one: "{{count}} altra",
       more_other: "altre {{count}}",
     },
     arrived: {

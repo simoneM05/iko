@@ -2,6 +2,7 @@ import { grantCited, hopOf, moveChatGrants, noteTurn } from "../handoff/chat-gra
 import type { Delivery } from "../handoff/message-chat";
 import { migrateSingleUse } from "../single-use";
 import { migrateSideQuestions } from "../side-question-threads";
+import { forgetRefusals } from "@thock/workbench/features/agent-requests";
 import { carryLook } from "@thock/workbench/looking";
 import { ipc, type Message } from "@thock/ipc";
 import { errorText } from "@thock/ipc/errors";
@@ -754,7 +755,10 @@ export function createMessagingActions(
     const key = sessionKey(tab.engine, tab.sessionId, tab.workspacePath);
     launching.add(key);
     noteTurn(key, options?.hop ?? 0, options?.auto);
-    if (options?.hop === undefined && !options?.auto) grantCitedIn(prompt, key, tab);
+    if (options?.hop === undefined && !options?.auto) {
+      grantCitedIn(prompt, key, tab);
+      forgetRefusals(tab.workspacePath);
+    }
     try {
       const asked = compactRequest(prompt, images, tab.workspacePath);
       if (asked) await sendCompaction(tab, "manual", asked.keep, asked.attached);

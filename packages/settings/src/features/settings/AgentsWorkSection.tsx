@@ -16,6 +16,7 @@ import type { ComposerPermission } from "@thock/chat/components/application/ai-c
 import { COMPOSER_PERMISSIONS } from "@thock/chat/components/application/ai-chat/composer-permissions";
 import { useChatStore } from "@thock/chat/features/chat/store";
 import { ChoiceCards, ChoiceText, PrefCard, PrefGroup, PrefPage, SegmentRow, SelectRow, SwitchRow } from "./pref-rows";
+import { switchesAre } from "@thock/workbench/features/agent-requests";
 import { useReaders } from "@thock/workbench/features/site/readers";
 
 /** How each permission mode is drawn, from the most careful to the freest. */
@@ -172,6 +173,8 @@ function AppControlRows() {
     put(next);
     try {
       await { app: ipc.setAppControl, pages: ipc.setAppReadPages, uses: ipc.setAppUsePages }[of](next);
+      const now = { ...stored, [of]: next };
+      switchesAre({ app: now.app === true, read: now.pages === true, use: now.uses === true });
       if (next) return;
       const { forget, forgetUses } = useReaders.getState();
       (of === "uses" ? forgetUses : forget)();

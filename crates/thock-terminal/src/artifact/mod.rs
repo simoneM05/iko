@@ -37,7 +37,7 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use serde_json::Value;
 
-pub use source::{check, MAX_READABLE_BYTES};
+pub use source::{check, check_outside, MAX_READABLE_BYTES};
 
 pub const PROGRESS_EVENT: &str = "artifact://progress";
 

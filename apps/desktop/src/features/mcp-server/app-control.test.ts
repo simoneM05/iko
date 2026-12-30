@@ -24,7 +24,8 @@ vi.mock("@thock/workbench/session", async (original) => ({
 }));
 const goTo = vi.hoisted(() => vi.fn(async () => {}));
 const wake = vi.hoisted(() => vi.fn());
-vi.mock("./agent-chats", () => ({ goToProject: goTo, wakeChat: wake }));
+const notify = vi.hoisted(() => vi.fn());
+vi.mock("./agent-chats", () => ({ goToProject: goTo, wakeChat: wake, notifyRequest: notify }));
 vi.mock("@thock/files/features/files/store", () => ({
   useFilesStore: { getState: () => ({ openFile, activeFilePath: "/w/a.ts" }) },
 }));
@@ -37,7 +38,7 @@ import { setViewOfTab, useReaders } from "@thock/workbench/features/site/readers
 import { hasUnseen, tabsOf, useSites } from "@thock/workbench/features/site/store";
 import { usePanelsStore } from "../../shell/pane/use-panels";
 import { ipc } from "@thock/ipc";
-import { answerRequest, resetAgentRequests, useAgentRequests } from "@thock/workbench/features/agent-requests";
+import { answerRequest, dropOffers, forgetRefusals, resetAgentRequests, switchesAre, useAgentRequests } from "@thock/workbench/features/agent-requests";
 import { ANSWER_WAIT_MS, answerAgent, controlApp } from "./app-control";
 
 const ask = (tool: string, args: object = {}, workspace = "/w") => controlApp({ tool, workspace, ...args });
@@ -59,6 +60,7 @@ beforeEach(() => {
   resetAgentRequests();
   goTo.mockClear();
   wake.mockClear();
+  notify.mockClear();
 });
 
 describe("open_page", () => {
@@ -324,7 +326,7 @@ describe("a call that needs the user", () => {
   it("reading turned off is a question, and the site one of its own", async () => {
     const on = vi.spyOn(ipc, "setAppReadPages").mockResolvedValue();
     const first = call("read_page", { off: "read" });
-    expect(questions()).toMatchObject([{ wanted: { kind: "switch", uses: false } }]);
+    expect(questions()).toMatchObject([{ wanted: { kind: "switch", off: "read" } }]);
     expect(on).not.toHaveBeenCalled();
     await answer(true);
     expect(on).toHaveBeenCalledWith(true);
@@ -332,6 +334,88 @@ describe("a call that needs the user", () => {
     expect(questions()).toMatchObject([{ wanted: { kind: "site", site } }]);
     await answer(true);
     await expect(first).resolves.toEqual({ view: 41, origin: site });
+  });
+
+  it("turns on only what is off, and one switch refused is not asked with the other", async () => {
+    const read = vi.spyOn(ipc, "setAppReadPages").mockResolvedValue();
+    const use = vi.spyOn(ipc, "setAppUsePages").mockResolvedValue();
+    void call("use_page", { action: "click", off: "use" });
+    await answer(true);
+    expect([read.mock.calls.length, use.mock.calls.length]).toEqual([0, 1]);
+    resetAgentRequests();
+    const first = call("read_page", { off: "read" });
+    const both = call("use_page", { action: "click", off: "both" });
+    expect(questions()).toHaveLength(2);
+    await answer(false);
+    await expect(first).rejects.toThrow("Do not ask again");
+    await expect(both).rejects.toThrow("Do not ask again");
+    await expect(call("use_page", { action: "click", off: "both" })).rejects.toThrow("Do not ask again");
+    expect(questions()).toEqual([]);
+  });
+
+  it("what is changed in the settings answers the question, or takes it away", async () => {
+    const first = call("read_page", { off: "read" });
+    switchesAre({ app: true, read: true, use: false });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(questions()).toMatchObject([{ wanted: { kind: "site" } }]);
+    switchesAre({ app: false, read: true, use: true });
+    await expect(first).rejects.toThrow("the question is gone");
+    expect(questions()).toEqual([]);
+  });
+
+  it("a question taken away promises nothing", async () => {
+    const first = call("read_page");
+    useReaders.getState().forget();
+    await expect(first).rejects.toThrow("the question is gone");
+    expect(wake).not.toHaveBeenCalled();
+  });
+
+  it("a no lasts until the user writes in that project", async () => {
+    const first = call("ask_file", { path: "/tmp/p.html" });
+    await answer(false);
+    await expect(first).rejects.toThrow("Do not ask again");
+    forgetRefusals("/other");
+    await expect(call("ask_file", { path: "/tmp/p.html" })).rejects.toThrow("Do not ask again");
+    forgetRefusals("/w");
+    void call("ask_file", { path: "/tmp/p.html" });
+    expect(questions()).toHaveLength(1);
+  });
+
+  it("two projects that want the same file get one question, and the chat that stopped waiting is woken", async () => {
+    vi.spyOn(ipc, "allowAgentFile").mockResolvedValue();
+    session.streamingByKey = { "claude:s1": true, "claude:o": true };
+    const first = call("ask_file", { path: "/tmp/p.html" });
+    await vi.advanceTimersByTimeAsync(ANSWER_WAIT_MS);
+    await expect(first).rejects.toThrow("Iko starts you again");
+    const second = answerAgent({ tool: "ask_file", workspace: "/other", path: "/tmp/p.html" });
+    expect(questions()).toHaveLength(1);
+    await answer(true);
+    await expect(second).resolves.toBe("allowed");
+    expect(wake.mock.calls.map(([key]) => key)).toEqual(["claude:s1"]);
+  });
+
+  it("tells the user of a question, once, and not of what it only wants to show", async () => {
+    void call("read_page");
+    void call("read_page");
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(notify.mock.calls[0]).toMatchObject(["claude:s1", { wanted: { kind: "site" } }]);
+    ask("open_file", { path: "/other/a.ts" }, "/other");
+    expect(notify).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers one thing of a project, the last, until the user goes there", () => {
+    ask("open_file", { path: "/other/a.ts" }, "/other");
+    ask("open_file", { path: "/other/b.ts" }, "/other");
+    expect(questions()).toMatchObject([{ wanted: { kind: "show", name: "/other/b.ts" } }]);
+    dropOffers("/w");
+    expect(questions()).toHaveLength(1);
+    dropOffers("/other");
+    expect(questions()).toEqual([]);
+  });
+
+  it("the classic interface says what to do with a file outside", async () => {
+    localStorage.setItem("thock.ui", "classic");
+    await expect(call("ask_file", { path: "/tmp/p.html" })).rejects.toThrow("Put a copy in the project");
   });
 
   it("a switch that cannot be saved leaves the question open", async () => {
@@ -415,8 +499,13 @@ describe.each(["read_page", "page_image"])("%s", (tool) => {
   it("has nothing to give without a page, and leaves the sites of this computer to the agent", () => {
     expect(() => ask(tool)).toThrow("No page is open");
     useSites.getState().open("http://localhost:5173/", "/w");
-    expect(() => ask(tool)).toThrow("read it with your own tools");
+    expect(() => ask(tool)).toThrow("read it with your own tools, or open http://app.localhost:5173/ (any name");
     expect(useReaders.getState().byProject).toEqual({});
+  });
+
+  it("reads a site of this computer that has a name of its own", () => {
+    useSites.getState().open("http://shop.localhost:5173/cart", "/w");
+    expect(() => ask(tool)).toThrow("has to allow http://shop.localhost:5173 first");
   });
 });
 

@@ -1,7 +1,9 @@
 import { hopOf } from "@thock/chat/features/chat/handoff/chat-grants";
 import { wakeMessage } from "@thock/chat/features/chat/handoff/agent-message";
+import { notifyAgentRequest } from "@thock/chat/features/chat/notifications";
 import { useChatStore } from "@thock/chat/features/chat/store";
 import { sessionKey } from "@thock/chat/features/chat/store/persistence";
+import { useAgentRequests, type AgentRequest } from "@thock/workbench/features/agent-requests";
 import { reportActionError } from "@thock/workbench/session";
 
 /** What app-control.ts does with the chats: go to one, start one again. */
@@ -28,4 +30,9 @@ export function wakeChat(key: string, text: string): void {
   void useChatStore.getState().sendFromChat(target, wakeMessage(text), hopOf(key), false, true).then((done) => {
     if (done.state === "failed") reportActionError(done.error);
   });
+}
+
+/** A notice, while the card waits, for who does not have the chat in front. */
+export function notifyRequest(key: string, request: AgentRequest): void {
+  void notifyAgentRequest(key, request, () => !useAgentRequests.getState().open.includes(request));
 }

@@ -37,6 +37,15 @@ fn extension(path: &Path) -> Option<String> {
 /// extension is the one of the real file, so a `page.html` symlink to a
 /// private key is refused.
 pub fn check(path: &Path) -> Result<u64, PublishError> {
+    check_with(path, embedded_in)
+}
+
+/// The same for a file the user has not allowed yet: nothing of it is read.
+pub fn check_outside(path: &Path) -> Result<(), PublishError> {
+    check_with(path, |_| Vec::new()).map(|_| ())
+}
+
+fn check_with(path: &Path, embedded: fn(&Path) -> Vec<Embedded>) -> Result<u64, PublishError> {
     if extension(path).is_none() {
         return Err(PublishError::InvalidFile("type".into()));
     }
@@ -44,12 +53,12 @@ pub fn check(path: &Path) -> Result<u64, PublishError> {
     if !meta.is_file() {
         return Err(PublishError::InvalidFile("type".into()));
     }
-    check_size(path, meta.len())?;
+    check_size(path, meta.len(), embedded)?;
     Ok(meta.len())
 }
 
-fn check_size(path: &Path, len: u64) -> Result<(), PublishError> {
-    let too_large = |limit| TooLarge { bytes: len, limit, embedded: embedded_in(path) };
+fn check_size(path: &Path, len: u64, embedded: fn(&Path) -> Vec<Embedded>) -> Result<(), PublishError> {
+    let too_large = |limit| TooLarge { bytes: len, limit, embedded: embedded(path) };
     match len {
         0 => Err(PublishError::InvalidFile("empty".into())),
         n if n > MAX_PAGE_BYTES => Err(PublishError::FileTooLarge(Some(too_large(MAX_PAGE_BYTES)))),
@@ -105,7 +114,7 @@ pub fn load(path: &Path) -> Result<Source, PublishError> {
     file.take(MAX_READABLE_BYTES + 1)
         .read_to_end(&mut bytes)
         .map_err(|e| PublishError::InvalidFile(e.to_string()))?;
-    check_size(path, bytes.len() as u64)?;
+    check_size(path, bytes.len() as u64, embedded_in)?;
     let text =
         std::str::from_utf8(&bytes).map_err(|_| PublishError::InvalidFile("encoding".into()))?;
     if text.contains('\u{FFFD}') {
@@ -239,6 +248,19 @@ mod tests {
         std::fs::File::create(&huge).unwrap().set_len(MAX_PAGE_BYTES + 1).unwrap();
         assert!(matches!(load(&huge).unwrap_err(), PublishError::FileTooLarge(Some(size)) if size.limit == MAX_PAGE_BYTES));
         assert_eq!(load(&write("My Page.HTM", b"<p>")).unwrap().staged_name, "My-Page.htm");
+    }
+
+    #[test]
+    fn a_file_not_allowed_yet_is_measured_and_not_read() {
+        let dir = Scratch::new();
+        let path = dir.0.join("a.html");
+        std::fs::write(&path, format!("<img src=\"data:image/png;base64,{}\">", "A".repeat(MAX_READABLE_BYTES as usize))).unwrap();
+        let named = |checked: Result<(), PublishError>| match checked.unwrap_err() {
+            PublishError::FileTooLargeToRead(size) => size.embedded.len(),
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(named(check(&path).map(|_| ())), 1);
+        assert_eq!(named(check_outside(&path)), 0);
     }
 
     #[test]

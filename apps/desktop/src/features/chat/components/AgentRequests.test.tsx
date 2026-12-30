@@ -7,13 +7,14 @@ import { AgentRequests } from "@thock/chat/features/chat/components/AgentRequest
 import { useChatStore } from "@thock/chat/features/chat/store";
 import type { ActiveSession } from "@thock/chat/features/chat/store/persistence";
 import { raise, resetAgentRequests, type Wanted } from "@thock/workbench/features/agent-requests";
-import { useSites } from "@thock/workbench/features/site/store";
+import { tabsOf, useSites } from "@thock/workbench/features/site/store";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const here = { engine: "codex", sessionId: "s1", workspacePath: "/w" } as ActiveSession;
 const site: Wanted = { kind: "site", site: "https://example.com", uses: false };
 const ask = (wanted: Wanted, yes: () => unknown = () => {}, project = "/w") => act(() => void raise(project, wanted, { yes }));
+const pageOf = (url: string) => ({ "/w": { ...tabsOf(useSites.getState(), "/w"), list: [{ id: 1, url }], active: 1 } }) as unknown as ReturnType<typeof useSites.getState>["byProject"];
 let root: Root;
 let container: HTMLDivElement;
 const show = (session: ActiveSession) => act(() => root.render(<AgentRequests session={session} />));
@@ -26,7 +27,7 @@ beforeEach(async () => {
   await i18n.changeLanguage("en");
   vi.useFakeTimers();
   resetAgentRequests();
-  useSites.setState({ shown: null });
+  useSites.setState({ shown: null, byProject: {} });
   useChatStore.setState({ active: here });
   container = document.createElement("div");
   document.body.appendChild(container);
@@ -69,9 +70,20 @@ it("says which project it is from, and offers to go there", () => {
   expect(button("Open")).toBeTruthy();
 });
 
+it("a question comes before what is only to be seen, and going to the project ends the offer", () => {
+  show(here);
+  ask({ kind: "show", what: "file", name: "/shop/a.ts" }, undefined, "/shop");
+  ask({ kind: "file", path: "/tmp/p.html", publish: false });
+  expect(cards()[0].textContent).toContain("/tmp/p.html");
+  const there = { ...here, sessionId: "s9", workspacePath: "/shop" };
+  act(() => useChatStore.setState({ active: there }));
+  show(there);
+  expect(cards()[0].textContent).not.toContain("1 more");
+});
+
 it("stays with the reason when the yes could not be done", async () => {
   show(here);
-  ask({ kind: "switch", uses: false }, () => Promise.reject(new Error("disk full")));
+  ask({ kind: "switch", off: "read" }, () => Promise.reject(new Error("disk full")));
   later();
   await press("Turn on");
   expect(container.querySelector("[role=alert]")!.textContent).toContain("disk full");
@@ -84,6 +96,11 @@ it("shows only in the conversation in front, and not what the Browser panel asks
   expect(cards()).toEqual([]);
   show(here);
   expect(cards()).toHaveLength(1);
-  act(() => useSites.setState({ shown: "/w" }));
+  act(() => {
+    useSites.setState({ shown: "/w", byProject: pageOf("https://other.example/") });
+  });
+  // The panel is on another page, where nobody asks for this one.
+  expect(cards()).toHaveLength(1);
+  act(() => useSites.setState({ byProject: pageOf("https://example.com/a") }));
   expect(cards()).toEqual([]);
 });
