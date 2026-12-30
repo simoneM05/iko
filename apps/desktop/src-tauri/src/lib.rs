@@ -506,6 +506,7 @@ pub fn run() {
             app_link::app_control_set,
             app_link::app_read_pages_set,
             app_link::app_use_pages_set,
+            app_link::app_file_allow,
             site_act::site_act_stop,
             companion_overlay::companion_set_shown,
             companion_overlay::companion_set_hit_areas,

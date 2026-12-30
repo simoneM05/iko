@@ -190,6 +190,7 @@
     "./features/chat/new-chat-cue": "./src/features/chat/new-chat-cue.ts",
     "./features/chat/fork": "./src/features/chat/fork.ts",
     "./features/chat/arrivals": "./src/features/chat/arrivals.ts",
+    "./features/chat/components/AgentRequests": "./src/features/chat/components/AgentRequests.tsx",
     "./features/chat/components/ArrivalLine": "./src/features/chat/components/ArrivalLine.tsx",
     "./features/chat/internal-rows": "./src/features/chat/internal-rows.ts",
     "./features/chat/model-display-name": "./src/features/chat/model-display-name.ts",

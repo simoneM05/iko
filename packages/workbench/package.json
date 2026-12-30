@@ -5,6 +5,7 @@
   "type": "module",
   "description": "Banco di lavoro: contesto workspace/sessione esposto ai domini (session.ts, collegato dalla chat), registro delle superfici del centro, scorciatoie (store, azioni, dispatcher, runtime), preferenze di interfaccia (barra del titolo, caratteri, tipografia), pagina e pannello delle note di rilascio, catalogo dei provider dei motori (providers.ts), pulsanti della finestra. Livello 3: dipende da @thock/ipc, @thock/ui (e @thock/themes).",
   "exports": {
+    "./features/agent-requests": "./src/features/agent-requests.ts",
     "./components/application/window-controls": "./src/components/application/window-controls.tsx",
     "./features/chat/center-surfaces": "./src/features/chat/center-surfaces.ts",
     "./features/select/PickBox": "./src/features/select/PickBox.tsx",

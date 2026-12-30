@@ -218,10 +218,40 @@ pub fn look_at(dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// What the user allowed for a single file outside the projects.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum FileUse {
+    /// Shown in the window.
+    Open,
+    /// Put on the user's claude.ai.
+    Publish,
+}
+
+/// Files an agent asked for and the user allowed, one at a time. In memory
+/// only, by their real path; never handed to the engines.
+static ALLOWED_FILES: parking_lot::Mutex<std::collections::BTreeSet<(PathBuf, FileUse)>> =
+    parking_lot::Mutex::new(std::collections::BTreeSet::new());
+
+/// `file` is canonical. The caller has the user's yes for it.
+pub fn allow_file(file: PathBuf, what: FileUse) {
+    ALLOWED_FILES.lock().insert((file, what));
+}
+
+pub fn is_file_allowed(file: &Path, what: FileUse) -> bool {
+    ALLOWED_FILES.lock().contains(&(file.to_path_buf(), what))
+}
+
+/// The folders looked at and the single files, for what the window asks.
+fn window_only() -> Vec<PathBuf> {
+    let mut all: Vec<PathBuf> = LOOKED_AT.lock().iter().cloned().collect();
+    all.extend(ALLOWED_FILES.lock().iter().filter(|(_, what)| *what == FileUse::Open).map(|(file, _)| file.clone()));
+    all
+}
+
 /// Whether only a choice in the desktop window opens `path`. The web dispatch
 /// refuses these: it runs the same commands as the window.
 pub fn only_looked_at(path: &str, db: &crate::db::Db) -> bool {
-    let looked: Vec<PathBuf> = LOOKED_AT.lock().iter().cloned().collect();
+    let looked = window_only();
     if looked.is_empty() || path.trim().is_empty() {
         return false;
     }
@@ -252,11 +282,11 @@ fn registered_roots(db: &crate::db::Db) -> Vec<PathBuf> {
 /// For what the desktop window asks. Agents and the web go through
 /// `ensure_registered` and `only_looked_at`.
 pub fn ensure_allowed(path: &str, db: &crate::db::Db) -> Result<PathBuf, String> {
-    let looked = LOOKED_AT.lock().iter().cloned().collect();
-    ensure_inside(path, db, looked)
+    ensure_inside(path, db, window_only())
 }
 
-/// Like `ensure_allowed`, without the worktrees the user only looks at.
+/// Like `ensure_allowed`, without the worktrees the user only looks at and the
+/// single files.
 pub fn ensure_registered(path: &str, db: &crate::db::Db) -> Result<PathBuf, String> {
     ensure_inside(path, db, Vec::new())
 }
@@ -1395,6 +1425,30 @@ mod tests {
         assert!(only_looked_at(&dir.join("tree-2/../tree/a.txt").to_string_lossy(), &db));
         assert!(!only_looked_at(&at("tree-2"), &db));
         // The engines are handed the granted folders: this one is not there.
+        assert!(db.granted_roots().unwrap().is_empty());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_file_allowed_alone_opens_only_itself_and_only_for_that() {
+        let dir = std::env::temp_dir().join(format!("thock-files-one-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let real = canonicalize_lenient(&dir).unwrap();
+        for name in ["a.txt", "b.txt", "c.txt"] {
+            std::fs::write(dir.join(name), "x").unwrap();
+        }
+        let db = crate::db::Db::open_at(&dir.join("test.db")).unwrap();
+        let at = |name: &str| dir.join(name).to_string_lossy().into_owned();
+        allow_file(real.join("a.txt"), FileUse::Open);
+        allow_file(real.join("c.txt"), FileUse::Publish);
+        assert!(ensure_allowed(&at("a.txt"), &db).is_ok());
+        assert!(ensure_allowed(&at("b.txt"), &db).is_err());
+        assert!(!is_file_allowed(&real.join("a.txt"), FileUse::Publish));
+        // Allowed to be published, not to be opened.
+        assert!(ensure_allowed(&at("c.txt"), &db).is_err());
+        // Agents and the web stay out.
+        assert!(ensure_registered(&at("a.txt"), &db).is_err());
+        assert!(only_looked_at(&at("a.txt"), &db));
         assert!(db.granted_roots().unwrap().is_empty());
         std::fs::remove_dir_all(&dir).unwrap();
     }

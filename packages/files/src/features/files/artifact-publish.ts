@@ -23,6 +23,15 @@ export interface ArtifactError {
    *  plain-text failures (access refused, IPC). */
   code: string;
   detail: string;
+  /** With a file that is too large: what in it weighs the most. */
+  size?: TooLarge;
+}
+
+/** `TooLarge` there. */
+export interface TooLarge {
+  bytes: number;
+  limit: number;
+  embedded: { mime: string; line: number; bytes: number }[];
 }
 
 export type ArtifactPublishState =
@@ -46,7 +55,8 @@ interface ArtifactPublishStore {
 function toError(error: unknown): ArtifactError {
   if (typeof error === "object" && error !== null && "code" in error) {
     const { code, detail } = error as { code: unknown; detail?: unknown };
-    return { code: String(code), detail: typeof detail === "string" ? detail : "" };
+    const size = typeof detail === "object" && detail !== null && "embedded" in detail ? (detail as TooLarge) : undefined;
+    return { code: String(code), detail: typeof detail === "string" ? detail : "", size };
   }
   return { code: "other", detail: errorText(error) };
 }

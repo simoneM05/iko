@@ -7,7 +7,7 @@ import { Button, Icon, kx } from "@thock/ui/kit/primitives";
 import { arrivalOf, arrivalPreview, type Arrival } from "../arrivals";
 import { ChatMarkdown } from "./ChatMarkdown";
 
-const ICON = { chat: "conversation", agent: "agent", agent_message: "agent", command: "toolRun", monitor: "preview", other: "reminder" } as const;
+const ICON = { chat: "conversation", iko: "check", agent: "agent", agent_message: "agent", command: "toolRun", monitor: "preview", other: "reminder" } as const;
 
 /** Who writes or what ended, in one sentence. */
 function titleKey({ kind, status }: Arrival, named: boolean): string {

@@ -841,8 +841,27 @@ export const it: Messages = {
     queueTotal_other: "{{count}} in coda",
     queueEdit: "Modifica il messaggio",
     queueClear: "Cancella tutto",
+    agentAsk: {
+      from: "Lavora in “{{project}}”.",
+      readOff: "Un agente vuole leggere una pagina, ma l'hai disattivato.",
+      useOff: "Un agente vuole usare una pagina, ma l'hai disattivato.",
+      bothOff: "Un agente vuole leggere e usare una pagina, ma hai disattivato entrambe le cose.",
+      offNote: "Attivarlo non consente nessun sito da solo: ognuno viene chiesto.",
+      turnOn: "Attiva",
+      notNow: "Non ora",
+      openFile: "Un agente vuole aprire {{path}}, fuori dai tuoi progetti.",
+      openFileNote: "Solo questo file, finché non chiudi Iko.",
+      publishFile: "Un agente vuole pubblicare {{path}}, fuori dai tuoi progetti.",
+      publishFileNote: "Va sul tuo claude.ai, privato finché non lo condividi. Solo questo file, finché non chiudi Iko.",
+      show: "Un agente di “{{project}}” vuole mostrarti: {{name}}.",
+      open: "Apri",
+      panel: { browser: "il browser", artifacts: "gli artifact", files: "i file", changes: "le modifiche", tasks: "le attività" },
+      more_one: "{{count}} altra",
+      more_other: "altre {{count}}",
+    },
     arrived: {
       named: {
+        iko: "Hai dato il permesso: l'agente continua",
         chat: "Dalla chat “{{name}}”",
         agentDone: "L'agente “{{name}}” ha finito",
         agentFailed: "L'agente “{{name}}” non è riuscito",
@@ -2764,6 +2783,8 @@ export const it: Messages = {
         encoding: "Il file non è un testo UTF-8 valido.",
         moved: "Il file ha cambiato posizione dopo la conferma. Riprova.",
       },
+      heaviest: "Cosa pesa di più:",
+      embedded: "{{mime}}, riga {{line}}: {{size}}",
       errors: {
         claudeNotFound: "Claude Code non è installato, o Iko non lo trova.",
         unknownCli:

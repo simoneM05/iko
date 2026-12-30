@@ -32,6 +32,32 @@ export function changelogEntryFor(version: string): ChangelogEntry | undefined {
 
 export const CHANGELOG_DATA: ChangelogEntry[] = [
   {
+    version: "0.7.22",
+    date: "2026-12-30",
+    content: {
+      en: `# Agents ask, and go on
+
+An agent that needs your permission no longer stops, or sends you to the settings: it asks you, there and then.
+
+## Agents ask instead of giving up
+
+![A card above the message box where an agent asks to publish a file outside the project](/release-notes/0.7.22/asks.webp)
+
+When an agent needs your permission, a card above the message box asks you, and the agent goes on after your yes. It asks to read or use a site, to turn on something you had turned off, or to open a file outside your projects.
+
+If you answer later, Iko tells the agent and it picks the work up again. A no holds until you write in that project again. It works with every engine that has Iko's tools.
+
+## See what makes a page too heavy
+
+A page too heavy to publish as an artifact now comes with the list of what weighs the most. The agent gets the same list, so it knows what to make lighter.
+
+## Improvements
+
+- **Another project:** when an agent wants to show you something of a project you are not looking at, the card has the button that takes you there.
+- **Local sites:** an agent now learns how to open a site of your computer so that it can read and use it in Iko's Browser: with a name such as \`http://shop.localhost:5173\`. On Linux.`,
+    },
+  },
+  {
     version: "0.7.21",
     date: "2026-12-30",
     content: {
@@ -619,33 +645,23 @@ The first answer takes longer, because the model has to load. How fast it writes
     content: {
       en: `# Artifacts live in the chat
 
-![A page drawn inside the answer, with its three versions in a row under it](/release-notes/0.6.0/hero.webp)
-
 Ask for a page and you see it being drawn in the answer, live from the first lines. Click it and it fills the conversation, with the message box still there to ask for changes. Ask about something else and it goes back to its place, so you can read the reply.
 
 Its versions are in a row under it, each named by what you asked. Pick one to go back to it.
 
 ## Your site, beside the chat
 
-![A shop running on this computer, open next to the conversation that works on it](/release-notes/0.6.0/browser.webp)
-
 When the agent starts a site on your computer, its address appears above the message box. Click it and the site opens beside the chat, with reload and a phone-width view. Only sites of this computer open here.
 
 ## Panels you can place
-
-![The Git panel moved and resized over the conversation](/release-notes/0.6.0/panels.webp)
 
 Tasks, Git, Terminal and Files stay open while you click elsewhere. Drag them by the header, resize them from any side, or put them beside the chat. Each one remembers its place.
 
 ## Settings, redrawn
 
-![Usage: when Claude's five hours run out, drawn as a curve, with a tile for each limit](/release-notes/0.6.0/usage.webp)
-
 Every settings page has a new look: tiles you can read at a glance, which open into their details. Usage now tells you when a limit runs out at the pace you are going, and how long you would wait.
 
 ## Your engines and agents at a glance
-
-![Engines: the one new chats start with on top, the others below with what is left of their plan](/release-notes/0.6.0/engines.webp)
 
 Each engine shows what is left of its plan, or what it cost this month. Your agents have a page with their faces: open one to talk to it, change its look or see what it remembers.
 

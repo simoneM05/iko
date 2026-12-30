@@ -7,7 +7,9 @@
 //! not begin with a call that has the secret (a browser speaks HTTP) is closed
 //! without an answer.
 
+use crate::files::FileUse;
 use crate::settings::AppSettings;
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -15,7 +17,7 @@ use std::time::Duration;
 use serde_json::{json, Value};
 use tauri::{Emitter, Manager};
 use thock_agents::app_control::{link_path, Answer, Call, Link, Picture, MAX_LINE};
-use thock_terminal::artifact::{PublishError, Published, Timeouts};
+use thock_terminal::artifact::{PublishError, Published, Timeouts, TooLarge};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::oneshot;
@@ -24,8 +26,13 @@ use tokio::sync::oneshot;
 const CALL_TIMEOUT: Duration = Duration::from_secs(5);
 /// Less than `app_control` waits for.
 const WINDOW_TIMEOUT: Duration = Duration::from_secs(20);
-/// Shorter, because what follows in the page takes its time too.
-const USE_TIMEOUT: Duration = Duration::from_secs(10);
+/// For what may need the user's yes: a little more than the window waits for
+/// it (`ANSWER_WAIT_MS` in app-control.ts).
+const ASK_TIMEOUT: Duration = Duration::from_secs(40);
+
+/// Files outside the projects an agent asked for since Iko started: the user can allow these and
+/// no other (`app_file_allow`).
+static ASKED_FILES: parking_lot::Mutex<BTreeSet<(PathBuf, FileUse)>> = parking_lot::Mutex::new(BTreeSet::new());
 
 /// One listener for the life of the app, from the first time it is wanted.
 static STARTED: AtomicBool = AtomicBool::new(false);
@@ -34,9 +41,8 @@ fn is_on() -> bool {
     crate::settings::read_settings().is_ok_and(|settings| settings.app_control == Some(true))
 }
 
-/// Reading a page needs the user's yes for its site, asked in the Browser panel
-/// (`readers.ts`). Who never chose gets that question; who turned the reading
-/// off gets none.
+/// Reading a page needs the user's yes for its site (`readers.ts`). Who turned
+/// the reading off is asked for that first, once.
 fn reads_pages(settings: &AppSettings) -> bool {
     settings.app_control == Some(true) && settings.app_read_pages != Some(false)
 }
@@ -45,6 +51,16 @@ fn reads_pages(settings: &AppSettings) -> bool {
 /// a yes of its own for the site.
 fn uses_pages(settings: &AppSettings) -> bool {
     reads_pages(settings) && settings.app_use_pages != Some(false)
+}
+
+/// What the user has to turn on before a page is used.
+fn off_to_use(settings: &AppSettings) -> Option<&'static str> {
+    match (reads_pages(settings), settings.app_use_pages != Some(false)) {
+        (true, true) => None,
+        (false, true) => Some("read"),
+        (true, false) => Some("use"),
+        (false, false) => Some("both"),
+    }
 }
 
 fn may(allows: fn(&AppSettings) -> bool) -> bool {
@@ -77,6 +93,26 @@ pub fn app_use_pages_set(app: tauri::AppHandle, on: bool) -> Result<(), String> 
     save(|settings| settings.app_use_pages = Some(on))?;
     let _ = app.emit("settings://changed", ());
     Ok(())
+}
+
+/// The user's yes to one file an agent asked for, until Iko closes. Desktop only,
+/// like `app_control_set`.
+#[tauri::command]
+pub fn app_file_allow(path: String, publish: bool) -> Result<(), String> {
+    let asked = (PathBuf::from(&path), use_of(publish));
+    // Two projects can ask for the same file, and one yes is for both.
+    if crate::files::is_file_allowed(&asked.0, asked.1) {
+        return Ok(());
+    }
+    if !ASKED_FILES.lock().remove(&asked) {
+        return Err(format!("no agent asked for {path}"));
+    }
+    crate::files::allow_file(asked.0, asked.1);
+    Ok(())
+}
+
+fn use_of(publish: bool) -> FileUse {
+    if publish { FileUse::Publish } else { FileUse::Open }
 }
 
 fn save(change: impl FnOnce(&mut AppSettings)) -> Result<(), String> {
@@ -193,8 +229,11 @@ async fn run(app: &tauri::AppHandle, call: Call, gone: oneshot::Receiver<()>) ->
         "open_page" => args["url"] = call.args["url"].clone(),
         "open_file" => {
             let db = app.state::<std::sync::Arc<crate::db::Db>>();
-            let written = call.args["path"].as_str().unwrap_or_default();
-            args["path"] = json!(file_to_show(&db, Path::new(&call.workspace), written)?);
+            let (workspace, written) = (Path::new(&call.workspace), call.args["path"].as_str().unwrap_or_default());
+            if let Some(file) = file_outside(&db, workspace, written, FileUse::Open) {
+                ask_for_file(app, &call.workspace, file, FileUse::Open).await?;
+            }
+            args["path"] = json!(file_to_show(&db, workspace, written)?);
             args["line"] = call.args["line"].clone();
         }
         "show_panel" => args["panel"] = call.args["panel"].clone(),
@@ -203,22 +242,34 @@ async fn run(app: &tauri::AppHandle, call: Call, gone: oneshot::Receiver<()>) ->
             args["message"] = call.args["message"].clone();
         }
         "reload_page" | "status" => {}
-        "read_page" | "page_image" if !may(reads_pages) => {
-            return Err("The user turned this off. If it would help, tell them where: Settings, General, Agents at work, \"Let agents read pages\".".into());
-        }
-        "read_page" | "page_image" => {}
-        "use_page" if !may(uses_pages) => {
-            return Err("The user turned this off. If it would help, tell them where: Settings, General, Agents at work, \"Let agents use pages\".".into());
+        // Turned off: the window asks the user, and it is looked at again after.
+        "read_page" | "page_image" => {
+            if !may(reads_pages) {
+                args["off"] = json!("read");
+            }
         }
         // The window shows what is being done, so it is told: never the text.
-        "use_page" => args["action"] = call.args["action"].clone(),
+        "use_page" => {
+            args["action"] = call.args["action"].clone();
+            if let Some(off) = crate::settings::read_settings().ok().and_then(|settings| off_to_use(&settings)) {
+                args["off"] = json!(off);
+            }
+        }
         other => return Err(format!("unknown tool: {other}")),
     }
     let action = if call.tool == "use_page" { Some(crate::site_act::Action::parse(&call.args)?) } else { None };
     // Before the window is asked: a Stop pressed meanwhile counts.
     let stops = crate::site_act::stops();
-    let patience = if action.is_some() { USE_TIMEOUT } else { WINDOW_TIMEOUT };
+    let needed: Option<fn(&AppSettings) -> bool> = match call.tool.as_str() {
+        "read_page" | "page_image" => Some(reads_pages),
+        "use_page" => Some(uses_pages),
+        _ => None,
+    };
+    let patience = if needed.is_some() { ASK_TIMEOUT } else { WINDOW_TIMEOUT };
     let answer = crate::mcp_server::ask_window(app, "app_control", args, patience).await?;
+    if needed.is_some_and(|allows| !may(allows)) {
+        return Err(TURNED_OFF.into());
+    }
     if let Some(action) = action {
         return tokio::select! {
             done = crate::site_act::act(app, allowed(answer)?, action, stops) => done.map(Said::from),
@@ -247,19 +298,53 @@ async fn run(app: &tauri::AppHandle, call: Call, gone: oneshot::Receiver<()>) ->
 
 const TURNED_OFF: &str = "The user turned these tools off in Iko's settings.";
 
-async fn publish(app: &tauri::AppHandle, call: &Call, gone: oneshot::Receiver<()>) -> Result<String, String> {
-    let file = || {
-        let db = app.state::<std::sync::Arc<crate::db::Db>>();
-        let written = call.args["path"].as_str().unwrap_or_default();
-        open_file_of(&db, Path::new(&call.workspace), written).map(|(_, real)| real)
+/// The user's answer in the window; Ok is a yes, already kept.
+async fn ask_for_file(app: &tauri::AppHandle, workspace: &str, file: PathBuf, what: FileUse) -> Result<(), String> {
+    if !reads_as_written(&file) {
+        return Err("The name of that file, or of a folder it is in, has characters that do not show, so Iko does not ask the user for it. Copy it into the project with a plain name.".into());
+    }
+    let args = json!({ "tool": "ask_file", "workspace": workspace, "path": file, "publish": what == FileUse::Publish });
+    ASKED_FILES.lock().insert((file, what));
+    crate::mcp_server::ask_window(app, "app_control", args, ASK_TIMEOUT).await.map(|_| ())
+}
+
+/// The user decides by the path they read: nothing in it may hide or turn round
+/// a part of it.
+fn reads_as_written(file: &Path) -> bool {
+    let hides = |c: char| {
+        c.is_control()
+            || matches!(c, '\u{00AD}' | '\u{034F}' | '\u{061C}' | '\u{115F}' | '\u{1160}' | '\u{17B4}' | '\u{17B5}' | '\u{180B}'..='\u{180F}' | '\u{200B}'..='\u{200F}' | '\u{2028}'..='\u{202E}' | '\u{2060}'..='\u{206F}' | '\u{3164}' | '\u{FE00}'..='\u{FE0F}' | '\u{FEFF}' | '\u{FFA0}' | '\u{FFF9}'..='\u{FFFB}' | '\u{E0000}'..='\u{E0FFF}')
     };
+    file.to_str().is_some_and(|path| !path.chars().any(hides))
+}
+
+/// Before the user's yes, no more than that it cannot be done: its size and
+/// what is in it are of a file the agent may not see.
+fn why_not_asked(error: &PublishError) -> String {
+    let limit = match error {
+        PublishError::FileTooLarge(Some(size)) | PublishError::FileTooLargeToRead(size) => size.limit,
+        other => return why_not_published(other),
+    };
+    format!("Not published: the file is larger than the limit of {} KB. Copy it into the project and publish the copy to learn what weighs the most.", limit / 1024)
+}
+
+async fn publish(app: &tauri::AppHandle, call: &Call, gone: oneshot::Receiver<()>) -> Result<String, String> {
+    let began = std::time::Instant::now();
+    let db = app.state::<std::sync::Arc<crate::db::Db>>();
+    let (workspace, written) = (Path::new(&call.workspace), call.args["path"].as_str().unwrap_or_default());
+    let file = || open_file_of(&db, workspace, written, FileUse::Publish).map(|(_, real)| real);
+    if let Some(outside) = file_outside(&db, workspace, written, FileUse::Publish) {
+        // Nobody is asked for a page that could not be published.
+        thock_terminal::artifact::check_outside(&outside).map_err(|error| why_not_asked(&error))?;
+        ask_for_file(app, &call.workspace, outside, FileUse::Publish).await?;
+    }
     file()?;
     // Again when its turn comes: the wait is long enough to change them.
     let still = || if is_on() { file().map_err(PublishError::Failed) } else { Err(PublishError::Failed(TURNED_OFF.into())) };
     let job = uuid::Uuid::new_v4().to_string();
     let as_new = call.args["as_new"].as_bool().unwrap_or(false);
     let publisher = app.state::<crate::artifact::ArtifactState>();
-    let ticket = publisher.0.enter(&job, Timeouts::default());
+    let ticket = publisher.0.enter(&job, time_left(began.elapsed()));
     let mut run = std::pin::pin!(crate::artifact::publish_file(app, ticket, as_new, still));
     let done = tokio::select! {
         done = &mut run => done,
@@ -270,6 +355,12 @@ async fn publish(app: &tauri::AppHandle, call: &Call, gone: oneshot::Receiver<()
     };
     let page = done.map_err(|error| why_not_published(&error))?;
     Ok(published(&page))
+}
+
+/// The agent waits for the user and for the page together.
+fn time_left(waited: Duration) -> Timeouts {
+    let limits = Timeouts::default();
+    Timeouts { whole: limits.whole.saturating_sub(waited), ..limits }
 }
 
 /// The address and the title close together, as the chat looks for them
@@ -301,8 +392,8 @@ fn why_not_published(error: &PublishError) -> String {
             "encoding" => "the file is not UTF-8 text.".into(),
             other => format!("the file cannot be read: {other}"),
         },
-        PublishError::FileTooLarge => "the file is larger than claude.ai accepts.".into(),
-        PublishError::FileTooLargeToRead => "the file is too large for Claude Code to read. Make it smaller, for example with lighter images.".into(),
+        PublishError::FileTooLarge(size) => format!("the file is larger than claude.ai accepts.{}", size.as_ref().map(what_to_cut).unwrap_or_default()),
+        PublishError::FileTooLargeToRead(size) => format!("the file is too large for Claude Code, which has to read all of it.{}", what_to_cut(size)),
         PublishError::PermissionDenied(what) => format!("Claude Code asked for or refused a permission: {what}"),
         PublishError::Timeout => "it took too long. The page may be there all the same: the user can look on claude.ai before trying again.".into(),
         PublishError::UrlNotFound => "Claude Code finished without giving the link. The page may be there all the same: the user can look on claude.ai.".into(),
@@ -315,28 +406,62 @@ fn why_not_published(error: &PublishError) -> String {
     format!("Not published: {reason}")
 }
 
+/// Numbers to act on, not "make it smaller".
+fn what_to_cut(size: &TooLarge) -> String {
+    let kb = |bytes: u64| bytes.div_ceil(1024);
+    let mut said = format!(" It is {} KB and the limit is {} KB.", kb(size.bytes), kb(size.limit));
+    if size.embedded.is_empty() {
+        said += " Nothing heavy is embedded in it: shorten the text or the data, or split the page.";
+    } else {
+        let heaviest: Vec<String> = size.embedded.iter().map(|e| format!("{} on line {}, {} KB", e.mime, e.line, kb(e.bytes))).collect();
+        said += &format!(
+            " The heaviest things embedded in it: {}. Make those smaller (images: fewer pixels, WebP or JPEG; drawings: SVG) in a copy next to it, and publish the copy.",
+            heaviest.join("; ")
+        );
+    }
+    said
+}
+
 fn allowed(answer: Value) -> Result<crate::site_read::Allowed, String> {
     serde_json::from_value(answer).map_err(|error| format!("Iko did not say which page: {error}"))
 }
 
-/// The file as the window opens it. Outside the projects and the allowed
-/// folders it is refused here, so an agent never raises the question for more
-/// access by itself.
+/// The file as the window opens it.
 fn file_to_show(db: &crate::db::Db, workspace: &Path, written: &str) -> Result<PathBuf, String> {
-    let (path, real) = open_file_of(db, workspace, written)?;
+    let (path, real) = open_file_of(db, workspace, written, FileUse::Open)?;
+    // Allowed alone: that file, not a link to it that can move.
+    if crate::files::is_file_allowed(&real, FileUse::Open) {
+        return Ok(real);
+    }
     // As the project's tree names it, unless ".." has to be walked.
     let walks = path.components().any(|part| matches!(part, std::path::Component::ParentDir | std::path::Component::CurDir));
     Ok(if walks { real } else { path })
 }
 
-/// A file the app may read already: its path as written, and with links resolved.
-fn open_file_of(db: &crate::db::Db, workspace: &Path, written: &str) -> Result<(PathBuf, PathBuf), String> {
+/// A file the user has to allow first, with links resolved: outside the projects
+/// and the allowed folders. None also when there is no such file.
+fn file_outside(db: &crate::db::Db, workspace: &Path, written: &str, what: FileUse) -> Option<PathBuf> {
+    if written.trim().is_empty() || open_file_of(db, workspace, written, what).is_ok() {
+        return None;
+    }
+    let path = workspace.join(written);
+    if crate::files::ensure_registered(&path.to_string_lossy(), db).is_ok() {
+        return None;
+    }
+    thock_core::paths::canonicalize_lenient(&path).ok().filter(|real| real.is_file())
+}
+
+/// A file the app may read already, or one allowed alone for this: its path as
+/// written, and with links resolved.
+fn open_file_of(db: &crate::db::Db, workspace: &Path, written: &str, what: FileUse) -> Result<(PathBuf, PathBuf), String> {
     if written.trim().is_empty() {
         return Err("path is empty".into());
     }
     let path = workspace.join(written);
+    let alone = || thock_core::paths::canonicalize_lenient(&path).ok().filter(|real| crate::files::is_file_allowed(real, what));
     let real = crate::files::ensure_registered(&path.to_string_lossy(), db)
-        .map_err(|_| format!("{written} is outside the projects and folders open in Iko: the user has to open that folder first"))?;
+        .or_else(|error| alone().ok_or(error))
+        .map_err(|_| format!("{written} is not a file in the projects and folders open in Iko"))?;
     if !real.is_file() {
         return Err(format!("{written} is not a file"));
     }
@@ -367,6 +492,26 @@ mod tests {
         ] {
             let all = settings(app, read, using);
             assert_eq!((reads_pages(&all), uses_pages(&all)), (reads, uses), "{app:?} {read:?} {using:?}");
+            assert_eq!(off_to_use(&all).is_none(), uses);
+        }
+    }
+
+    #[test]
+    fn the_question_names_what_is_off_and_nothing_else() {
+        for (read, using, off) in [(None, Some(false), "use"), (Some(false), None, "read"), (Some(false), Some(false), "both")] {
+            let mut all = AppSettings::default();
+            (all.app_control, all.app_read_pages, all.app_use_pages) = (Some(true), read, using);
+            assert_eq!(off_to_use(&all), Some(off));
+        }
+    }
+
+    #[test]
+    fn a_path_that_does_not_read_as_written_is_not_asked_for() {
+        for plain in ["/home/me/Città/page 1.html", "/tmp/日本.html", "/tmp/عربي.md"] {
+            assert!(reads_as_written(Path::new(plain)), "{plain}");
+        }
+        for hidden in ["/tmp/a\nb.html", "/tmp/\u{202E}lmth.a", "/tmp/a\u{200B}.html", "/tmp/a\u{2028}b.md", "/tmp/a\u{2067}b.md", "/tmp/a\u{E0041}.md"] {
+            assert!(!reads_as_written(Path::new(hidden)), "{hidden:?}");
         }
     }
 
@@ -453,6 +598,70 @@ mod tests {
     }
 
     #[test]
+    fn a_page_too_heavy_says_what_to_cut() {
+        let size = TooLarge {
+            bytes: 900 * 1024,
+            limit: 400 * 1024,
+            embedded: vec![thock_terminal::artifact::Embedded { mime: "image/png".into(), line: 12, bytes: 700 * 1024 }],
+        };
+        let said = why_not_published(&PublishError::FileTooLargeToRead(size.clone()));
+        for part in ["900 KB", "400 KB", "image/png on line 12, 700 KB"] {
+            assert!(said.contains(part), "{said}");
+        }
+        let said = why_not_published(&PublishError::FileTooLarge(Some(TooLarge { embedded: vec![], ..size })));
+        assert!(said.contains("split the page"), "{said}");
+        assert!(why_not_published(&PublishError::FileTooLarge(None)).contains("claude.ai accepts"));
+    }
+
+    #[test]
+    fn before_the_yes_a_heavy_file_outside_tells_only_the_limit() {
+        let size = TooLarge { bytes: 900 * 1024, limit: 400 * 1024, embedded: vec![] };
+        for error in [PublishError::FileTooLargeToRead(size.clone()), PublishError::FileTooLarge(Some(size))] {
+            let said = why_not_asked(&error);
+            assert!(said.contains("400 KB") && !said.contains("900"), "{said}");
+        }
+        assert!(why_not_asked(&PublishError::InvalidFile("type".into())).contains(".html"));
+    }
+
+    #[test]
+    fn the_wait_for_the_user_is_taken_from_the_publishing() {
+        let whole = Timeouts::default().whole;
+        assert_eq!(time_left(ASK_TIMEOUT).whole, whole - ASK_TIMEOUT);
+        assert_eq!(time_left(whole * 2).whole, Duration::ZERO);
+    }
+
+    /// The window is told a path; only one an agent asked for can be allowed.
+    #[test]
+    fn a_file_outside_opens_after_a_yes_for_it_and_for_nothing_else() {
+        let root = thock_core::paths::canonicalize_lenient(&std::env::temp_dir()).unwrap().join(format!("iko-app-link-{}", uuid::Uuid::new_v4()));
+        let project = root.join("project");
+        std::fs::create_dir_all(&project).unwrap();
+        for name in ["a.html", "b.html", "project/in.html"] {
+            std::fs::write(root.join(name), "<p>").unwrap();
+        }
+        let db = crate::db::Db::open_at(&root.join("test.db")).unwrap();
+        crate::files::grant_root_in(&db, &project.to_string_lossy()).unwrap();
+        let file = root.join("a.html");
+        let text = file.to_string_lossy().into_owned();
+
+        assert_eq!(file_outside(&db, &project, "../a.html", FileUse::Publish), Some(file.clone()));
+        for never in ["in.html", "missing.html", "../missing.html", "..", ""] {
+            assert_eq!(file_outside(&db, &project, never, FileUse::Publish), None, "{never}");
+        }
+        assert!(app_file_allow(text.clone(), true).is_err());
+        ASKED_FILES.lock().insert((file.clone(), FileUse::Publish));
+        assert!(app_file_allow(text.clone(), false).is_err());
+        assert!(app_file_allow(root.join("b.html").to_string_lossy().into_owned(), true).is_err());
+        app_file_allow(text.clone(), true).unwrap();
+        // The card of another project for the same file.
+        app_file_allow(text, true).unwrap();
+        assert_eq!(open_file_of(&db, &project, "../a.html", FileUse::Publish).unwrap().1, file);
+        assert!(file_to_show(&db, &project, "../a.html").is_err());
+        assert_eq!(file_outside(&db, &project, "../a.html", FileUse::Publish), None);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
     fn a_file_is_shown_only_from_an_open_project() {
         let root = std::env::temp_dir().join(format!("iko-app-link-{}", uuid::Uuid::new_v4()));
         let project = root.join("project");
@@ -465,16 +674,16 @@ mod tests {
         assert_eq!(file_to_show(&db, &project, "src/a.ts").unwrap(), project.join("src/a.ts"));
         assert!(file_to_show(&db, &project, "src/../src/a.ts").unwrap().ends_with("src/a.ts"));
         // What is published is the file itself, not a link that can move.
-        assert!(open_file_of(&db, &project, "src/a.ts").unwrap().1.ends_with("project/src/a.ts"));
+        assert!(open_file_of(&db, &project, "src/a.ts", FileUse::Open).unwrap().1.ends_with("project/src/a.ts"));
         assert!(file_to_show(&db, &project, "src").unwrap_err().contains("not a file"));
         for outside in ["../secret.txt".to_string(), root.join("secret.txt").to_string_lossy().into_owned()] {
-            assert!(file_to_show(&db, &project, &outside).unwrap_err().contains("outside"), "{outside}");
+            assert!(file_to_show(&db, &project, &outside).unwrap_err().contains("not a file in the projects"), "{outside}");
         }
         #[cfg(unix)]
         {
             std::os::unix::fs::symlink(root.join("secret.txt"), project.join("link.txt")).unwrap();
             assert!(file_to_show(&db, &project, "link.txt").is_err());
-            assert!(open_file_of(&db, &project, "link.txt").is_err());
+            assert!(open_file_of(&db, &project, "link.txt", FileUse::Open).is_err());
         }
         let _ = std::fs::remove_dir_all(root);
     }

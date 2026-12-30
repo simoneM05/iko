@@ -1737,6 +1737,9 @@ export const ipc = {
     await invoke<void>("app_read_pages_set", { on });
     settingsPromise = null;
   },
+  /** The user's click on a request (`agent-requests.ts`): one file an agent asked
+   *  for outside the projects, until Iko closes. */
+  allowAgentFile: (path: string, publish: boolean) => invoke<void>("app_file_allow", { path, publish }),
   setAppUsePages: async (on: boolean) => {
     await invoke<void>("app_use_pages_set", { on });
     settingsPromise = null;

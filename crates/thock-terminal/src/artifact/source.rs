@@ -3,7 +3,7 @@
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-use super::PublishError;
+use super::{Embedded, PublishError, TooLarge};
 
 /// Claude's own limit for the rendered page.
 pub const MAX_PAGE_BYTES: u64 = 23 * 1024 * 1024;
@@ -11,6 +11,12 @@ pub const MAX_PAGE_BYTES: u64 = 23 * 1024 * 1024;
 /// publishing it, so the page has to fit in the model's context. Past this
 /// size the run would burn hundreds of thousands of tokens and then fail.
 pub const MAX_READABLE_BYTES: u64 = 400 * 1024;
+
+/// Looked through for what weighs the most, in a page that is too large.
+const MAX_SCAN_BYTES: u64 = 64 * 1024 * 1024;
+/// Smaller ones are not worth naming.
+const HEAVY_BYTES: u64 = 10 * 1024;
+const MAX_NAMED: usize = 5;
 
 const EXTENSIONS: [&str; 3] = ["html", "htm", "md"];
 
@@ -31,6 +37,15 @@ fn extension(path: &Path) -> Option<String> {
 /// extension is the one of the real file, so a `page.html` symlink to a
 /// private key is refused.
 pub fn check(path: &Path) -> Result<u64, PublishError> {
+    check_with(path, embedded_in)
+}
+
+/// The same for a file the user has not allowed yet: nothing of it is read.
+pub fn check_outside(path: &Path) -> Result<(), PublishError> {
+    check_with(path, |_| Vec::new()).map(|_| ())
+}
+
+fn check_with(path: &Path, embedded: fn(&Path) -> Vec<Embedded>) -> Result<u64, PublishError> {
     if extension(path).is_none() {
         return Err(PublishError::InvalidFile("type".into()));
     }
@@ -38,17 +53,56 @@ pub fn check(path: &Path) -> Result<u64, PublishError> {
     if !meta.is_file() {
         return Err(PublishError::InvalidFile("type".into()));
     }
-    check_size(meta.len())?;
+    check_size(path, meta.len(), embedded)?;
     Ok(meta.len())
 }
 
-fn check_size(len: u64) -> Result<(), PublishError> {
+fn check_size(path: &Path, len: u64, embedded: fn(&Path) -> Vec<Embedded>) -> Result<(), PublishError> {
+    let too_large = |limit| TooLarge { bytes: len, limit, embedded: embedded(path) };
     match len {
         0 => Err(PublishError::InvalidFile("empty".into())),
-        n if n > MAX_PAGE_BYTES => Err(PublishError::FileTooLarge),
-        n if n > MAX_READABLE_BYTES => Err(PublishError::FileTooLargeToRead),
+        n if n > MAX_PAGE_BYTES => Err(PublishError::FileTooLarge(Some(too_large(MAX_PAGE_BYTES)))),
+        n if n > MAX_READABLE_BYTES => Err(PublishError::FileTooLargeToRead(too_large(MAX_READABLE_BYTES))),
         _ => Ok(()),
     }
+}
+
+/// Only to say what to cut: a file that cannot be read has nothing to name.
+fn embedded_in(path: &Path) -> Vec<Embedded> {
+    let mut bytes = Vec::new();
+    match std::fs::File::open(path).and_then(|file| file.take(MAX_SCAN_BYTES).read_to_end(&mut bytes)) {
+        Ok(_) => heaviest(&bytes),
+        Err(_) => Vec::new(),
+    }
+}
+
+fn heaviest(page: &[u8]) -> Vec<Embedded> {
+    const START: &[u8] = b"data:";
+    let (mut found, mut line, mut at) = (Vec::new(), 1, 0);
+    while at < page.len() {
+        if page[at] == b'\n' {
+            line += 1;
+        }
+        if !page[at..].starts_with(START) {
+            at += 1;
+            continue;
+        }
+        let rest = &page[at + START.len()..];
+        let mime_len = rest.iter().take(100).position(|b| !(b.is_ascii_alphanumeric() || b"/+-.".contains(b))).unwrap_or(0);
+        let mime = &rest[..mime_len];
+        if !mime.contains(&b'/') || !matches!(rest.get(mime_len), Some(b';' | b',')) {
+            at += START.len();
+            continue;
+        }
+        let len = rest.iter().position(|b| b.is_ascii_whitespace() || b"\"'`<>)".contains(b)).unwrap_or(rest.len());
+        if len as u64 >= HEAVY_BYTES {
+            found.push(Embedded { mime: String::from_utf8_lossy(mime).into_owned(), line, bytes: len as u64 });
+        }
+        at += START.len() + len;
+    }
+    found.sort_by_key(|each| std::cmp::Reverse(each.bytes));
+    found.truncate(MAX_NAMED);
+    found
 }
 
 pub fn load(path: &Path) -> Result<Source, PublishError> {
@@ -60,7 +114,7 @@ pub fn load(path: &Path) -> Result<Source, PublishError> {
     file.take(MAX_READABLE_BYTES + 1)
         .read_to_end(&mut bytes)
         .map_err(|e| PublishError::InvalidFile(e.to_string()))?;
-    check_size(bytes.len() as u64)?;
+    check_size(path, bytes.len() as u64, embedded_in)?;
     let text =
         std::str::from_utf8(&bytes).map_err(|_| PublishError::InvalidFile("encoding".into()))?;
     if text.contains('\u{FFFD}') {
@@ -189,11 +243,40 @@ mod tests {
         assert_eq!(load(&write("b.html", b"\xff\xfe\0")).unwrap_err(), invalid("encoding"));
         assert_eq!(load(&write("c.md", "a\u{FFFD}".as_bytes())).unwrap_err(), invalid("encoding"));
         let big = vec![b'x'; MAX_READABLE_BYTES as usize + 1];
-        assert_eq!(load(&write("d.html", &big)).unwrap_err(), PublishError::FileTooLargeToRead);
+        assert!(matches!(load(&write("d.html", &big)).unwrap_err(), PublishError::FileTooLargeToRead(size) if size.embedded.is_empty() && size.bytes == MAX_READABLE_BYTES + 1));
         let huge = dir.0.join("e.html");
         std::fs::File::create(&huge).unwrap().set_len(MAX_PAGE_BYTES + 1).unwrap();
-        assert_eq!(load(&huge).unwrap_err(), PublishError::FileTooLarge);
+        assert!(matches!(load(&huge).unwrap_err(), PublishError::FileTooLarge(Some(size)) if size.limit == MAX_PAGE_BYTES));
         assert_eq!(load(&write("My Page.HTM", b"<p>")).unwrap().staged_name, "My-Page.htm");
+    }
+
+    #[test]
+    fn a_file_not_allowed_yet_is_measured_and_not_read() {
+        let dir = Scratch::new();
+        let path = dir.0.join("a.html");
+        std::fs::write(&path, format!("<img src=\"data:image/png;base64,{}\">", "A".repeat(MAX_READABLE_BYTES as usize))).unwrap();
+        let named = |checked: Result<(), PublishError>| match checked.unwrap_err() {
+            PublishError::FileTooLargeToRead(size) => size.embedded.len(),
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(named(check(&path).map(|_| ())), 1);
+        assert_eq!(named(check_outside(&path)), 0);
+    }
+
+    #[test]
+    fn names_what_weighs_the_most() {
+        let image = |mime: &str, size: usize| format!("data:{mime};base64,{}", "A".repeat(size));
+        let page = format!(
+            "<p>data: none</p>\n<img src=\"{}\">\n<style>a{{background:url({})}}</style>\n<img src='{}'><script>const data:x</script>",
+            image("image/png", 20_000),
+            image("image/svg+xml", 90_000),
+            image("image/gif", 50),
+        );
+        let found = heaviest(page.as_bytes());
+        let named: Vec<_> = found.iter().map(|each| (each.mime.as_str(), each.line, each.bytes / 1000)).collect();
+        assert_eq!(named, [("image/svg+xml", 3, 90), ("image/png", 2, 20)]);
+        assert_eq!(heaviest(image("image/png", 20_000).as_bytes()).len(), 1);
+        assert_eq!(heaviest(image("font/woff2", 20_000).repeat(9).as_bytes()).len(), 1);
     }
 
     #[test]

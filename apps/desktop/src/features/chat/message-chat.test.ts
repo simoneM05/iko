@@ -11,6 +11,7 @@ import { citeChat } from "@thock/chat/features/chat/handoff/cite-chat";
 import { resetChatGrants } from "@thock/chat/features/chat/handoff/chat-grants";
 import { useChatStore } from "@thock/chat/features/chat/store";
 import { EMPTY_SESSION } from "@thock/chat/features/chat/store/stream";
+import { answerRequest, raise, resetAgentRequests } from "@thock/workbench/features/agent-requests";
 import { handle } from "../mcp-server/desktop-requests";
 
 let deliver: ((events: EngineEventPayload[]) => void) | null = null;
@@ -271,6 +272,19 @@ describe("an agent writes to a chat the user cited", () => {
     const to = await cite(chat("claude", "a"), target("codex", "b", "Beta"));
     for (let n = 0; n < 5; n++) await write(to, `n ${n}`);
     await expect(write(to)).rejects.toThrow(/user/);
+  });
+
+  it("only the user writing lets an agent ask again for what they refused", async () => {
+    resetAgentRequests();
+    const asks = () => raise("/w", { kind: "file", path: "/tmp/p.html", publish: false }, { yes: () => {} });
+    const to = await cite(chat("claude", "a"), target("codex", "b", "Beta"));
+    await answerRequest(asks()!, false);
+    await write(to);
+    expect(asks()).toBeNull();
+    end("codex", "b");
+    await useChatStore.getState().send("go ahead", [], undefined, chat("codex", "b"));
+    expect(asks()).not.toBeNull();
+    resetAgentRequests();
   });
 
   it("going on by itself after a usage limit is not the user writing", async () => {
