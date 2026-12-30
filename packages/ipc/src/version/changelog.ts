@@ -32,6 +32,35 @@ export function changelogEntryFor(version: string): ChangelogEntry | undefined {
 
 export const CHANGELOG_DATA: ChangelogEntry[] = [
   {
+    version: "0.7.24",
+    date: "2026-12-30",
+    content: {
+      en: `# Codex asks you first
+
+With "Always asks", Codex now asks for your yes before it goes ahead. The folders you allow work with more engines too.
+
+## Codex asks, you answer
+
+![A card above the message box where Codex asks to run a command](/release-notes/0.7.24/codex-asks.webp)
+
+In a chat with Codex set to "Always asks", a card now shows the command or the change it wants to make, and waits for you. "Allow once" is for that one time only. Before, Codex was refused and you were never asked.
+
+Only you can answer, whatever the settings of Codex or of the project say. After 5 minutes without an answer it is a no.
+
+## The folders you allow work with more engines
+
+Codex and local models can now use the folders outside the project that you allowed. A local model only reads there. When you take a folder back, Codex loses it from your next message.
+
+## Agents read your local sites
+
+A site of your computer with a name such as \`http://shop.localhost:5173\`, open in Iko's Browser, can now be read by the agents. On Linux.
+
+## Improvements
+
+- **Exports:** saving your settings, an agent's memory or the diagnostic file outside your projects no longer asks you to allow the whole folder.`,
+    },
+  },
+  {
     version: "0.7.23",
     date: "2026-12-30",
     content: {
@@ -91,23 +120,17 @@ A question on the side no longer gets in the way of the work, and the chat shows
 
 ## Ask aside with /btw
 
-![A small panel over the chat with a quick question, its answer and a second question](/release-notes/0.7.21/btw.webp)
-
 Write \`/btw\` and a question, and the answer opens in a small panel over the chat. It knows the conversation, and nothing you ask there ends up in it. You can go on asking, or carry an answer into the chat.
 
 It works with every engine, also while the agent is answering.
 
 ## A calmer chat while the agent works
 
-![A chat at work with one line of activity, and three queued messages above the message box](/release-notes/0.7.21/queue.webp)
-
 One line says what the agent is doing, in place of many spinners. Everything else stays still until it is done.
 
 Queued messages are now a list above the message box, in the order they leave. Drag one to its place, edit it, or send it now. Single-use chats have a quieter look too.
 
 ## Sign in to Codex with ChatGPT
-
-![The card that offers to sign in to Codex, with ChatGPT or with an API key](/release-notes/0.7.21/codex.webp)
 
 Use Codex with your ChatGPT subscription, without opening a terminal. When Codex is not signed in, the chat shows the button; it is in the settings of Codex too. If the browser cannot answer, sign in with a code.
 
