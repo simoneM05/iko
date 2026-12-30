@@ -32,6 +32,30 @@ export function changelogEntryFor(version: string): ChangelogEntry | undefined {
 
 export const CHANGELOG_DATA: ChangelogEntry[] = [
   {
+    version: "0.7.23",
+    date: "2026-12-30",
+    content: {
+      en: `# A blank sheet, always at hand
+
+Paste some values, jot down a note, keep a piece of code: a blank sheet opens at once, with no file to create first.
+
+## Open it and write
+
+![A blank sheet open in Iko, with a few values written in it](/release-notes/0.7.23/sheet.webp)
+
+"New blank sheet" opens an empty page with the cursor already in it. You find it in the Files panel, in the palette (\`Ctrl+K\`), or with \`Ctrl+Shift+N\` (\`⌘⇧N\` on a Mac). It takes its name from the first line you write.
+
+## It is still there tomorrow
+
+What you write in a blank sheet stays when you close Iko, with nothing to save. When you want a file, Save asks where to put it, and the sheet becomes that file.
+
+## Improvements
+
+- **JSON:** a sheet that holds JSON is saved as \`.json\`, any other as \`.txt\`. You can change the name when you save.
+- **Very long texts:** over a million characters in all your sheets, Iko tells you that it can't keep them: save them as files.`,
+    },
+  },
+  {
     version: "0.7.22",
     date: "2026-12-30",
     content: {
@@ -107,8 +131,6 @@ An agent can now use the page you have open, and write to the chats you cite. It
 
 ## Agents use the Browser
 
-![The Browser panel with a question: an agent wants to use a site, with the choices Allow and Don't allow](/release-notes/0.7.20/browser.webp)
-
 Ask for something on a web page and the agent does it there, in front of you. It sees the buttons and fields, clicks, writes, presses keys, scrolls and reads what happened.
 
 Each site asks you first, and using a page is a permission apart from reading it. The panel shows when an agent is acting, with a button to stop it. Passwords and codes stay yours to type: the agent neither reads nor writes them.
@@ -120,8 +142,6 @@ Cite a chat with @ and the agent can send it a message, even if that chat has st
 The chat that receives it shows where the message comes from, and it never counts as your approval. Two agents cannot go on waking each other forever.
 
 ## Your pull requests and issues in the sidebar
-
-![The sidebar with two open panels: four pull requests with their state, and two issues](/release-notes/0.7.20/github.webp)
 
 Two panels under the projects list the open pull requests and issues that concern you, in every repository. A click opens one in the Browser. They use your \`gh\` login, only after you allow it.
 
