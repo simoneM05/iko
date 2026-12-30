@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { readStoredJson, writeStored } from "@thock/ipc/storage";
+import { isSheet } from "@thock/files/features/files/blank-sheet";
 import { useFilesStore } from "@thock/files/features/files/store";
 import { terminalBusy } from "@thock/terminal/features/terminal/blocks/session";
 import { useTerminalStore } from "@thock/terminal/features/terminal/store";
@@ -184,6 +185,7 @@ function takeOpenMode(item: TabItem): P.OpenMode {
   nextOpenMode = null;
   if (mode) return mode;
   if (item.kind === "chat" && item.session.sessionId === null) return "tab";
+  if (item.kind === "file" && isSheet(item.path)) return "tab";
   return defaultReplace ? "replace" : "tab";
 }
 
@@ -537,6 +539,7 @@ export interface ReconcileInput {
     active: ActiveSession | null | undefined;
     openTabs: ActiveSession[] | null;
     activeFilePath: string | null;
+    openFiles?: string[] | null;
   };
   /** How an item that shows up without a tab opens. */
   modeFor: (item: TabItem) => P.OpenMode;
@@ -560,6 +563,14 @@ function promotedDraft(
   if (!inLayout(keyOf(candidate)!)) return candidate;
 }
 
+/** A file open under another path since the last look (renamed, moved, or a blank sheet that was saved):
+ *  it keeps its place in the list. */
+function renamedFile(path: string, previous: string[] | null | undefined, open: string[]): string | undefined {
+  if (!previous || previous.length !== open.length) return;
+  const candidate = open[previous.indexOf(path)];
+  if (candidate !== undefined && !previous.includes(candidate)) return candidate;
+}
+
 /**
  * Bring the layout in line with what the chat (and files) store say, without
  * writing to them, except for the items it reports in `removed` (a tab
@@ -570,7 +581,7 @@ function promotedDraft(
  * - the active conversation changed: its tab is shown; with no tab it opens
  *   by `modeFor`;
  * - open conversations without a tab (restored lists, other entry points) join the active pane;
- * - files the same way, when `files` is given;
+ * - files the same way, when `files` is given (one that changed path keeps its tab);
  * - a terminal that left the store loses its tab; a new one opens in its own.
  */
 export function reconcile(input: ReconcileInput): P.LayoutChange {
@@ -602,6 +613,11 @@ export function reconcile(input: ReconcileInput): P.LayoutChange {
 
   if (files) {
     const open = new Set(files.openFiles);
+    for (const item of P.allItems(layout)) {
+      if (item.kind !== "file" || open.has(item.path)) continue;
+      const now = renamedFile(item.path, previous.openFiles, files.openFiles);
+      if (now !== undefined) layout = P.rekey(layout, itemKey(item), fileItem(now));
+    }
     layout = P.retain(layout, (item) => item.kind !== "file" || open.has(item.path)).layout;
   } else {
     layout = P.retain(layout, (item) => item.kind !== "file").layout;
@@ -684,7 +700,7 @@ function sync(): void {
     chat,
     files: filesState ? { activeFilePath: filesState.activeFilePath, openFiles: filesState.openFiles } : null,
     terminals,
-    previous: { active: lastActive, openTabs: lastOpenTabs, activeFilePath: lastActiveFile },
+    previous: { active: lastActive, openTabs: lastOpenTabs, activeFilePath: lastActiveFile, openFiles: lastOpenFiles },
     modeFor: (item) => safeMode(layoutOf(useSplitStore.getState()), takeOpenMode(item)),
     canSplit: canSplitNow,
   });
@@ -715,7 +731,8 @@ function reopenFiles(): void {
   applying += 1;
   try {
     for (const path of paths) {
-      if (useFilesStore.getState().fileStates[path]) continue;
+      // A sheet is back already, or its text is gone: no blank tab in its place.
+      if (useFilesStore.getState().fileStates[path] || isSheet(path)) continue;
       void useFilesStore.getState().openFile(path).then(() => {
         if (useFilesStore.getState().fileStates[path]?.error) useFilesStore.getState().closeFile(path);
       });
@@ -763,6 +780,8 @@ export function installSplitSync(options: { files?: boolean } = {}): void {
   lastActiveFile = null;
   lastOpenFiles = null;
   lastTerminals = null;
+  // In both windows; here before the layout is read, which may hold their tabs.
+  useFilesStore.getState().restoreSheets();
   if (filesMode) reopenFiles();
   unsubscribers.push(useChatStore.subscribe(sync));
   if (filesMode) {

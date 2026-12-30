@@ -191,6 +191,8 @@ pub struct AppSettings {
     pub toggle_sidebar_shortcut: Option<String>,
     #[serde(default = "default_toggle_side_panel_shortcut")]
     pub toggle_side_panel_shortcut: Option<String>,
+    #[serde(default = "default_new_file_shortcut")]
+    pub new_file_shortcut: Option<String>,
     #[serde(default = "default_save_file_shortcut")]
     pub save_file_shortcut: Option<String>,
     #[serde(default = "default_open_settings_shortcut")]
@@ -509,6 +511,9 @@ fn default_toggle_sidebar_shortcut() -> Option<String> {
 fn default_toggle_side_panel_shortcut() -> Option<String> {
     Some("cmd+shift+e".to_string())
 }
+fn default_new_file_shortcut() -> Option<String> {
+    Some("cmd+shift+n".to_string())
+}
 fn default_save_file_shortcut() -> Option<String> {
     Some("cmd+s".to_string())
 }
@@ -671,6 +676,7 @@ impl Default for AppSettings {
             toggle_terminal_shortcut: default_toggle_terminal_shortcut(),
             toggle_sidebar_shortcut: default_toggle_sidebar_shortcut(),
             toggle_side_panel_shortcut: default_toggle_side_panel_shortcut(),
+            new_file_shortcut: default_new_file_shortcut(),
             save_file_shortcut: default_save_file_shortcut(),
             open_settings_shortcut: default_open_settings_shortcut(),
             increase_ui_scale_shortcut: default_increase_ui_scale_shortcut(),

@@ -23,6 +23,7 @@
     "./features/files/FilesPanel": "./src/features/files/FilesPanel.tsx",
     "./features/files/HtmlPreview": "./src/features/files/HtmlPreview.tsx",
     "./features/files/MarkdownPreview": "./src/features/files/MarkdownPreview.tsx",
+    "./features/files/blank-sheet": "./src/features/files/blank-sheet.ts",
     "./features/files/code-colors": "./src/features/files/code-colors.ts",
     "./features/files/editor-search": "./src/features/files/editor-search.ts",
     "./features/files/editor-view-mode": "./src/features/files/editor-view-mode.ts",

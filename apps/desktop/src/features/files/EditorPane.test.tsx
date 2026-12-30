@@ -11,6 +11,7 @@ import i18n from "@thock/i18n";
 const mocks = vi.hoisted(() => ({
   readFile: vi.fn(),
   writeFile: vi.fn(),
+  saveTextAs: vi.fn(),
   readSessionFile: vi.fn(),
   writeSessionFile: vi.fn(),
   openSessionFileInDefaultEditor: vi.fn(),
@@ -64,6 +65,7 @@ describe("session editor recovery and wrapping", () => {
   beforeEach(async () => {
     vi.resetAllMocks();
     platform.isWeb = false;
+    localStorage.clear();
     await i18n.changeLanguage("it");
     useFilesStore.setState({ openFiles: [], fileStates: {}, activeFilePath: null, drafts: {}, dirtyPaths: {}, glassFile: null, externalEditorLaunches: {} });
     container = document.createElement("div");
@@ -87,6 +89,47 @@ describe("session editor recovery and wrapping", () => {
     await act(async () => root.render(<EditorPane path={key} />));
     return key;
   }
+
+  it("a blank sheet takes the caret, is saved even when empty, and is never code", async () => {
+    mocks.saveTextAs.mockResolvedValue(null);
+    useFilesStore.getState().newSheet();
+    await act(async () => root.render(<EditorPane path="untitled:1" />));
+    const view = EditorView.findFromDOM(container.querySelector<HTMLElement>(".cm-editor")!)!;
+    expect(container.contains(document.activeElement)).toBe(true);
+    expect(container.textContent).toContain("Senza titolo 1");
+    const save = [...container.querySelectorAll("button")].find((b) => b.textContent === i18n.t("files.saveFile"))!;
+    expect(save.disabled).toBe(false);
+    await act(async () => view.dispatch({ changes: { from: 0, insert: "notes.md\n1;2" } }));
+    expect(container.textContent).not.toContain(i18n.t("files.preview"));
+    await act(async () => save.click());
+    expect(mocks.saveTextAs).toHaveBeenCalledWith("notes.md\n1;2", i18n.t("files.saveSheet"), "untitled-1.txt", null);
+    expect(useFilesStore.getState().drafts["untitled:1"]).toBe("notes.md\n1;2");
+  });
+
+  it("a sheet named like a page is still a text, also once it is that file", async () => {
+    mocks.saveTextAs.mockResolvedValue({ path: "/repo/notes.md", version: "v1" });
+    localStorage.setItem("thock.sheet:1", "README.md");
+    useFilesStore.getState().restoreSheets();
+    useFilesStore.getState().activateFile("untitled:1");
+    await act(async () => root.render(<EditorPane key="a" path="untitled:1" />));
+    const wrap = () => container.querySelector(`[aria-label="${i18n.t("files.wordWrap")}"], [title="${i18n.t("files.wordWrap")}"]`);
+    expect(wrap()).not.toBeNull();
+    const view = EditorView.findFromDOM(container.querySelector<HTMLElement>(".cm-editor")!)!;
+    await act(async () => view.dispatch({ selection: { anchor: 4 } }));
+    const save = [...container.querySelectorAll("button")].find((b) => b.textContent === i18n.t("files.saveFile"))!;
+    await act(async () => save.click());
+    await act(async () => root.render(<EditorPane key="b" path="/repo/notes.md" />));
+    expect(wrap()).not.toBeNull();
+    const after = EditorView.findFromDOM(container.querySelector<HTMLElement>(".cm-editor")!)!;
+    expect(after.state.selection.main.head).toBe(4);
+  });
+
+  it("says when a sheet is too long to be kept", async () => {
+    useFilesStore.getState().newSheet();
+    useFilesStore.setState((s) => ({ fileStates: { "untitled:1": { ...s.fileStates["untitled:1"], notKept: true } } }));
+    await act(async () => root.render(<EditorPane path="untitled:1" />));
+    expect(container.querySelector('[role="status"]')?.textContent).toBe(i18n.t("files.sheetNotKept"));
+  });
 
   it("offers external editing without exposing a truncated editable document", async () => {
     await openOversized();

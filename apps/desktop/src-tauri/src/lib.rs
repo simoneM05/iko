@@ -48,6 +48,7 @@ pub use thock_agents::skills_hub;
 pub use thock_agents::slash_commands;
 pub mod tasks;
 pub mod terminal;
+mod save_text;
 mod site_act;
 mod site_read;
 mod site_view;
@@ -619,6 +620,8 @@ pub fn run() {
             files::paste_item,
             files::paste_clipboard_items,
             files::create_file,
+            // desktop only: the dialog is the user's yes for the path
+            save_text::save_text_as,
             search::search_text,
             search::search_names,
             files::list_file_index,

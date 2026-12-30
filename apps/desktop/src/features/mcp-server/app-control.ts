@@ -1,5 +1,6 @@
 import { isArtifactPage, useArtifacts } from "@thock/chat/features/chat/artifact-panel/store";
 import { parseDraftSessionKey } from "@thock/chat/features/chat/store/persistence";
+import { isSheet } from "@thock/files/features/files/blank-sheet";
 import { useFilesStore } from "@thock/files/features/files/store";
 import { ipc } from "@thock/ipc";
 import { raise, settle, useAgentRequests, waitForAnswer, whenAllowedLater, type Switch, type Wanted } from "@thock/workbench/features/agent-requests";
@@ -342,7 +343,8 @@ function status(workspace: string, onScreen: boolean): string {
     projectOnScreen: onScreen,
     pages: list.flatMap((tab) => (tab.url ? [{ address: withoutQuery(tab.url), front: tab.id === active }] : [])),
     ...(onScreen && {
-      fileOnScreen: activeFilePath,
+      // A blank sheet is not a file an agent can read.
+      fileOnScreen: activeFilePath && isSheet(activeFilePath) ? null : activeFilePath,
       openPanels: Object.keys(PANELS).filter((name) => open.includes(PANELS[name])),
     }),
   });

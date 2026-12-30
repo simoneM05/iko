@@ -223,11 +223,13 @@ pub fn look_at(dir: &Path) -> Result<(), String> {
 pub enum FileUse {
     /// Shown in the window.
     Open,
+    /// Saved there by the user: the window goes on with it, agents still ask.
+    Saved,
     /// Put on the user's claude.ai.
     Publish,
 }
 
-/// Files an agent asked for and the user allowed, one at a time. In memory
+/// Files the user allowed or saved, one at a time. In memory
 /// only, by their real path; never handed to the engines.
 static ALLOWED_FILES: parking_lot::Mutex<std::collections::BTreeSet<(PathBuf, FileUse)>> =
     parking_lot::Mutex::new(std::collections::BTreeSet::new());
@@ -244,7 +246,7 @@ pub fn is_file_allowed(file: &Path, what: FileUse) -> bool {
 /// The folders looked at and the single files, for what the window asks.
 fn window_only() -> Vec<PathBuf> {
     let mut all: Vec<PathBuf> = LOOKED_AT.lock().iter().cloned().collect();
-    all.extend(ALLOWED_FILES.lock().iter().filter(|(_, what)| *what == FileUse::Open).map(|(file, _)| file.clone()));
+    all.extend(ALLOWED_FILES.lock().iter().filter(|(_, what)| *what != FileUse::Publish).map(|(file, _)| file.clone()));
     all
 }
 
