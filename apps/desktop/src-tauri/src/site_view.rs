@@ -1,8 +1,8 @@
 //! A page of the web in the Browser panel (Linux).
 //!
-//! A site of this computer is a frame inside Iko's own page (SitePanel.tsx).
-//! A page such as claude.ai refuses to be framed, so it gets a web view of its
-//! own, drawn over the place the panel keeps for it.
+//! A page such as claude.ai refuses to be framed, and in a frame a site of this
+//! computer could not sign in. So each gets a web view of its own, drawn over
+//! the place the panel keeps for it (SitePanel.tsx).
 //!
 //! What keeps that page apart from Iko (AGENTS.md: remote code never runs in a
 //! context that can call IPC):
@@ -14,7 +14,8 @@
 //! - it has its own WebKit context: other processes, cookies and cache, kept in
 //!   `site-view/` of the app home. A sign-in made there stays there; no other
 //!   browser's data is read;
-//! - only https pages load. A link to anything else goes to the system browser,
+//! - only https pages and sites of this computer load, never Iko's own web
+//!   access: there an agent allowed to use the page would use Iko. A link to anything else goes to the system browser,
 //!   and only when it was clicked;
 //! - camera, microphone, position and notifications are refused, and so are
 //!   downloads.
@@ -119,11 +120,17 @@ enum Target {
 /// https, or a site of this computer (`http://localhost:5173`,
 /// `http://shop.localhost`), which may sign in through another.
 fn is_page(url: &str) -> bool {
+    is_page_beside(url, crate::web::running_port())
+}
+
+/// `own`: the port of Iko's web access. It answers to every name of this computer.
+fn is_page_beside(url: &str, own: Option<u16>) -> bool {
     const TAURIS: [&str; 4] = ["tauri.localhost", "ipc.localhost", "asset.localhost", "thock-preview.localhost"];
     tauri::Url::parse(url).is_ok_and(|parsed| match parsed.scheme() {
         "https" => true,
         "http" => {
             parsed.username().is_empty()
+                && (own.is_none() || parsed.port_or_known_default() != own)
                 && parsed.host_str().is_some_and(|host| {
                     matches!(host, "localhost" | "127.0.0.1") || (host.ends_with(".localhost") && !TAURIS.contains(&host))
                 })
@@ -872,6 +879,16 @@ mod tests {
             assert!(page_address(url).is_err(), "{url}");
             assert_ne!(target(url), Target::Here, "{url}");
         }
+    }
+
+    #[test]
+    fn ikos_own_web_access_is_no_page_by_any_name() {
+        for url in ["http://localhost:8765/?token=x", "http://127.0.0.1:8765/", "http://iko.localhost:8765/"] {
+            assert!(!is_page_beside(url, Some(8765)), "{url}");
+            assert!(is_page_beside(url, Some(8766)) && is_page_beside(url, None), "{url}");
+        }
+        assert!(!is_page_beside("http://localhost/", Some(80)));
+        assert!(is_page_beside("https://example.com:8765/", Some(8765)));
     }
 
     #[test]

@@ -18,7 +18,8 @@ import { WebPage, type WebPageStatus } from "./WebPage";
  *  away nor open windows. */
 const SITE_SANDBOX = "allow-scripts allow-same-origin allow-forms allow-modals";
 const PHONE_WIDTH = 390;
-/** With nothing listening the frame says nothing: past this, the panel does. */
+/** A site of this computer that takes the call and never answers says nothing,
+ *  and in a frame neither does one that is not there: past this, the panel does. */
 const NO_ANSWER_MS = 6000;
 /** How many projects keep their pages open: each page is a program of its own. */
 const KEPT_PROJECTS = 4;
@@ -80,11 +81,7 @@ function ProjectSites({ project, onScreen, visible }: { project: string; onScree
     answered.current = null;
     if (button) button.current?.focus();
   }, [consent, using]);
-  const again = (id: number) => {
-    const view = views.current.get(id);
-    if (view) view.go("reload");
-    else reload(id, project);
-  };
+  const again = (id: number) => reload(id, project);
 
   useEffect(() => {
     if (!visible) return;
@@ -453,8 +450,14 @@ function WebStage({ url, front, visible, phone, onReload, onView, onState, onNew
 }) {
   const { t } = useTranslation();
   const [status, setStatus] = useState<WebPageStatus>("loading");
+  const here = url.startsWith("http:");
+  useEffect(() => {
+    if (!here || status !== "loading") return;
+    const timer = setTimeout(() => setStatus("silent"), NO_ANSWER_MS);
+    return () => clearTimeout(timer);
+  }, [here, status]);
   return (
-    <Stage phone={phone} state={status} silence={t(url.startsWith("http:") ? "site.noAnswer" : "site.noPage", { site: new URL(url).host })} onReload={onReload}>
+    <Stage phone={phone} state={status} silence={t(here ? "site.noAnswer" : "site.noPage", { site: new URL(url).host })} onReload={onReload}>
       <WebPage url={url} front={front} visible={visible} onView={onView} onState={onState} onStatus={setStatus} onNewTab={onNewTab} />
     </Stage>
   );

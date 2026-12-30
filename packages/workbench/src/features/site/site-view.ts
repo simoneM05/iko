@@ -30,6 +30,9 @@ const failed = (what: string) => (error: unknown) => console.error(`[site-view] 
 /** Starts the engine while a page is about to be asked for; false lets it go. */
 export const warmSiteView = (on: boolean) => void next(() => ipc.siteViewWarm(on)).catch(failed("warm"));
 
+/** Loads again the page that view is on. */
+export const reloadSiteView = (id: number) => void next(() => ipc.siteViewGo(id, "reload")).catch(failed("reload"));
+
 export function openSiteView(url: string): SiteView {
   const id = ++views;
   return {
