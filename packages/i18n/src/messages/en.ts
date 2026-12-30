@@ -2749,7 +2749,7 @@ export const en = {
         fileTooLarge: "The page is too large: the limit is 23 MiB.",
         fileTooLargeToRead:
           "The file is over 400 KB. Claude has to read all of it before publishing, and it would not fit.",
-        permissionDenied: "Claude Code asked for a permission that Iko never grants. Nothing was approved.",
+        permissionDenied: "Claude Code asked for a permission that Iko does not grant, or refused the page.",
         timeout:
           "Claude took too long and was stopped. The page may still have been published: check your artifacts on claude.ai.",
         urlNotFound:
@@ -2757,7 +2757,7 @@ export const en = {
         busy: "Another file is being published. Wait for it to finish.",
         declined: "Claude did not publish the page.",
         unexpectedAction:
-          "Claude tried to do something other than publish this file, and was stopped. Check the file for hidden instructions.",
+          "Claude tried to do something other than publish this file, and Iko stopped it. It can happen after an update of Claude Code, or when the file holds hidden instructions.",
         failed: "Publishing failed.",
       },
     },

@@ -2751,7 +2751,7 @@ export const it: Messages = {
         fileTooLargeToRead:
           "Il file supera i 400 KB. Claude deve leggerlo tutto prima di pubblicarlo, e non ci starebbe.",
         permissionDenied:
-          "Claude Code ha chiesto un permesso che Iko non concede mai. Nulla è stato approvato.",
+          "Claude Code ha chiesto un permesso che Iko non concede, o ha rifiutato la pagina.",
         timeout:
           "Claude ha impiegato troppo ed è stato fermato. La pagina potrebbe essere stata pubblicata comunque: controlla i tuoi artifact su claude.ai.",
         urlNotFound:
@@ -2759,7 +2759,7 @@ export const it: Messages = {
         busy: "È già in corso la pubblicazione di un altro file. Attendi che finisca.",
         declined: "Claude non ha pubblicato la pagina.",
         unexpectedAction:
-          "Claude ha provato a fare altro invece di pubblicare questo file, ed è stato fermato. Controlla che il file non contenga istruzioni nascoste.",
+          "Claude ha provato a fare altro invece di pubblicare questo file, e Iko l'ha fermato. Può succedere dopo un aggiornamento di Claude Code, o se il file contiene istruzioni nascoste.",
         failed: "Pubblicazione non riuscita.",
       },
     },

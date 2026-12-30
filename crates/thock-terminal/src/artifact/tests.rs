@@ -37,6 +37,8 @@ ls > "{dir}/files"
 T="{dir}/projects/p/$2.jsonl"
 call() {{ printf '{{"type":"assistant","message":{{"content":[{{"type":"tool_use","id":"t","name":"Artifact","input":%s}}]}}}}\n' "$1" >> "$T"; }}
 result() {{ printf '{{"type":"user","toolUseResult":%s,"message":{{"content":[{{"type":"tool_result","tool_use_id":"t","content":"ok"}}]}}}}\n' "$1" >> "$T"; }}
+mcp() {{ printf '{{"type":"assistant","message":{{"content":[{{"type":"tool_use","id":"m","name":"mcp__claude-artifacts__%s","input":%s}}]}}}}\n' "$1" "$2" >> "$T"; }}
+answered() {{ printf '{{"type":"user","message":{{"content":[{{"type":"tool_result","tool_use_id":"m","content":[{{"type":"text","text":"%s"}}]}}]}}}}\n' "$1" >> "$T"; }}
 end() {{ echo '{{"type":"system","subtype":"turn_duration"}}' >> "$T"; }}
 {body}
 sleep 60
@@ -136,9 +138,33 @@ async fn publishes_then_updates_the_same_page() {
 
     // The second run gets the link, and must use it.
     assert_eq!(inspect(&fake.home, &fake.page).unwrap().existing_url.as_deref(), Some(SHOWN));
-    assert_eq!(fake.publish().await, Err(PublishError::UnexpectedAction));
+    assert!(matches!(fake.publish().await, Err(PublishError::UnexpectedAction(_))));
     assert!(fake.read("args").contains(URL));
     fake.assert_clean();
+}
+
+/// Since Claude Code 2.1.358 some logins have the `claude-artifacts` tools in
+/// place of `Artifact`.
+#[tokio::test]
+async fn publishes_and_updates_with_the_tools_that_replace_artifact() {
+    let answer = |updated: &str| format!(r#"answered '{{\"slug\":\"x\",{updated}\"title\":\"T\",\"url\":\"{SHOWN}\"}} (saved)'"#);
+    let create = r#"mcp publish_files '{"files":[{"as":"index.html","path":"'"$PWD"'/my-page.html"}],"title":"T","icon":"chart"}'"#;
+    let question = ask("claude-artifacts - publish_files (MCP)(files: my-page.html)");
+    let run = fake(SIGNED_IN, &format!("{create}\n{question}\n{}", answer("")));
+    let page = run.publish().await.unwrap();
+    assert_eq!((page.url.as_str(), page.title.as_deref(), page.updated), (SHOWN, Some("T"), false));
+    assert_eq!(run.read("answer"), "1\n");
+    assert!(run.read("args").contains(r#""ask":["Artifact","mcp__claude-artifacts"]"#), "every call waits for Iko");
+    run.assert_clean();
+
+    // The same file again: the page it already has.
+    let update = r#"mcp get_artifact '{"slug":"05f2520e-059b-4eef-9098-b9ffe8cf94d3"}'
+answered '{}'
+mcp publish_files '{"slug":"05f2520e-059b-4eef-9098-b9ffe8cf94d3","base_version":"1-a","files":[{"as":"index.html","path":"my-page.html"}]}'"#;
+    let script = std::fs::read_to_string(&run.bin).unwrap();
+    std::fs::write(&run.bin, script.replace(create, update)).unwrap();
+    let page = run.publish().await.unwrap();
+    assert_eq!((page.url.as_str(), page.updated), (SHOWN, true));
 }
 
 #[tokio::test]
@@ -238,7 +264,7 @@ async fn trusts_only_its_own_folder_and_denies_every_other_request() {
     let ours = fake(SIGNED_IN, &dialog("\"$(pwd)\""));
     assert_eq!(ours.publish().await.unwrap().url, SHOWN);
     let other = fake(SIGNED_IN, &dialog("/home/someone/project"));
-    assert_eq!(other.publish().await, Err(PublishError::PermissionDenied));
+    assert!(matches!(other.publish().await, Err(PublishError::PermissionDenied(_))));
     other.assert_clean();
     // The wording since Claude Code 2.1.358.
     let reworded = |folder: &str| {
@@ -252,11 +278,12 @@ async fn trusts_only_its_own_folder_and_denies_every_other_request() {
     assert_eq!(ours.publish().await.unwrap().url, SHOWN);
     for other in [reworded("/home/someone/project"), reworded("\"$(pwd)/..\""), reworded("x").replace("Trust this folder?", "Run setup?")] {
         let other = fake(SIGNED_IN, &other);
-        assert_eq!(other.publish().await, Err(PublishError::PermissionDenied));
+        assert!(matches!(other.publish().await, Err(PublishError::PermissionDenied(_))));
         other.assert_clean();
     }
     let tool = fake(SIGNED_IN, &ask("Publishing"));
-    assert_eq!(tool.publish().await, Err(PublishError::PermissionDenied));
+    let asked = "Permission Required: Tool use > Publishing".to_string();
+    assert_eq!(tool.publish().await, Err(PublishError::PermissionDenied(asked)));
     tool.assert_clean();
 }
 
@@ -281,17 +308,17 @@ async fn approves_the_checked_call_once_and_never_an_unexpected_one() {
 
     let forced = "call '{\"file_path\":\"my-page.html\",\"force\":true}'";
     let bad = fake(SIGNED_IN, &format!("{forced}\n{}", ask("Artifact(\"my-page.html\")")));
-    assert_eq!(bad.publish().await, Err(PublishError::UnexpectedAction));
+    assert!(matches!(bad.publish().await, Err(PublishError::UnexpectedAction(_))));
     assert_eq!(bad.read("answer"), "", "held call was approved");
 
     // A request with no checked call behind it, and a second one for a call
     // already approved.
     let silent = fake(SIGNED_IN, &ask("Artifact(\"my-page.html\")"));
-    assert_eq!(silent.publish().await, Err(PublishError::PermissionDenied));
+    assert!(matches!(silent.publish().await, Err(PublishError::PermissionDenied(_))));
     assert_eq!(silent.read("answer"), "");
     let twice = format!("{call}\n{0}\n{0}", ask("Artifact(\"my-page.html\")"));
     let twice = fake(SIGNED_IN, &twice);
-    assert_eq!(twice.publish().await, Err(PublishError::PermissionDenied));
+    assert!(matches!(twice.publish().await, Err(PublishError::PermissionDenied(_))));
     assert_eq!(twice.read("answer"), "1\n");
 }
 
@@ -307,7 +334,7 @@ async fn survives_new_wording_and_reports_an_unknown_cli() {
     let new_text = fake(SIGNED_IN, &format!("{call}\n{}\n{result}", reworded("Publish my-page.html")));
     assert_eq!(new_text.publish().await.unwrap().url, SHOWN);
     let other_tool = fake(SIGNED_IN, &format!("{call}\n{}", reworded("> Read(/etc/hostname)")));
-    assert_eq!(other_tool.publish().await, Err(PublishError::PermissionDenied));
+    assert!(matches!(other_tool.publish().await, Err(PublishError::PermissionDenied(_))));
     assert_eq!(other_tool.read("answer"), "");
 
     for body in [format!("{call}\nprintf 'Press P to publish'"), "printf 'Welcome to Claude 9'".into()] {
@@ -357,7 +384,7 @@ async fn reports_how_the_session_ended() {
     let cases = [
         ("end", PublishError::Declined(String::new())),
         ("call '{\"file_path\":\"my-page.html\"}'; result '{}'", PublishError::UrlNotFound),
-        ("call '{\"file_path\":\"/etc/hostname\"}'", PublishError::UnexpectedAction),
+        ("call '{\"file_path\":\"/etc/hostname\"}'", PublishError::UnexpectedAction("Artifact(file_path)".into())),
         ("echo \"error: unknown option '--restricted'\"; exit 1", PublishError::CliTooOld),
         ("echo boom; exit 1", PublishError::Failed("boom".into())),
         ("echo \"Let's get started.\"", PublishError::NotLoggedIn),
