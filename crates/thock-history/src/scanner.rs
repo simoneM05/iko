@@ -179,6 +179,37 @@ fn gather_candidates(workspaces: &[String]) -> Vec<Candidate> {
     candidates
 }
 
+/// Deletes what an engine stored of a question aside. Only a session of our own
+/// folder is ever touched, whatever the id says.
+pub fn forget_aside(engine: &str, session_id: &str) -> Result<(), String> {
+    let _guard = SCAN_LOCK.lock();
+    let folder = crate::paths::aside_dir().to_string_lossy().into_owned();
+    for cand in gather_candidates(&[folder]) {
+        if cand.engine != engine {
+            continue;
+        }
+        let (id, workspace) = match (cand.known_id, cand.known_workspace) {
+            (Some(id), Some(workspace)) => (id, workspace),
+            // These are listed for every project: only a file just written is read.
+            _ if !written_lately(&cand.path) => continue,
+            _ => match identify_head(engine, &cand.path) {
+                Some(head) => head,
+                None => continue,
+            },
+        };
+        if id == session_id && crate::paths::is_aside(Path::new(&workspace)) {
+            super::reader::delete_session_disk(engine, &cand.path)?;
+        }
+    }
+    Ok(())
+}
+
+fn written_lately(path: &Path) -> bool {
+    std::fs::metadata(path)
+        .and_then(|meta| meta.modified())
+        .is_ok_and(|at| at.elapsed().map_or(true, |age| age.as_secs() < 600))
+}
+
 /// Stat every candidate and fold (path, size, mtime) into one signature. The
 /// recorded accepted-frame table signature folds in too: recording a new frame
 /// identity changes derived history without touching any session file, and a
@@ -427,6 +458,10 @@ fn prepare_candidate(
             (id, cwd)
         }
     };
+    // A question aside is no chat, not even for a project that holds our folder.
+    if crate::paths::is_aside(Path::new(&workspace_path)) {
+        return Ok(None);
+    }
     let empty = crate::db::AcceptedFrameSet::default();
     let accepted_set = accepted
         .get(cand.engine)
@@ -1751,6 +1786,50 @@ pub(super) mod tests {
             .map_err(|e| e.to_string())?
         };
         assert_eq!(title, "Hi there");
+        drop(db);
+        std::fs::remove_dir_all(&home).ok();
+        Ok(())
+    }
+
+    #[test]
+    fn a_question_aside_is_never_listed_and_only_it_is_deleted() -> Result<(), String> {
+        let home = scratch_dir("scan-aside");
+        let dir = home.join(".codex/sessions");
+        std::fs::create_dir_all(&dir).unwrap();
+        let _guard = HomeGuard::set(&home);
+        let aside = crate::paths::aside_dir();
+        std::fs::create_dir_all(&aside).unwrap();
+        let db = crate::db::Db::open_at(&home.join("app.db")).map_err(|e| e.to_string())?;
+        // The whole home is a project: our folder is inside it.
+        db.0.lock()
+            .execute(
+                "INSERT INTO workspaces(id, path, name) VALUES('w1', ?1, 'home')",
+                [home.to_string_lossy().as_ref()],
+            )
+            .unwrap();
+        let write = |id: &str, cwd: &Path| {
+            let path = dir.join(format!("rollout-{id}.jsonl"));
+            let head = serde_json::json!({"type":"session_meta","payload":{"id":id,"cwd":cwd}});
+            let said = serde_json::json!({"type":"response_item","payload":{
+                "type":"message","role":"user","content":[{"type":"input_text","text":"Hello"}]}});
+            std::fs::write(&path, format!("{head}\n{said}\n")).unwrap();
+            path
+        };
+        let chat = write("chat", &home);
+        let question = write("question", &aside);
+        scan_with(&db, || {})?;
+        let listed: Vec<String> = {
+            let conn = db.0.lock();
+            let mut rows = conn.prepare("SELECT session_id FROM sessions").unwrap();
+            let ids = rows.query_map([], |row| row.get(0)).unwrap().map(Result::unwrap).collect();
+            ids
+        };
+        assert_eq!(listed, ["chat"]);
+        forget_aside("codex", "chat")?;
+        assert!(chat.exists(), "a chat is not ours to delete");
+        forget_aside("codex", "question")?;
+        assert!(!question.exists());
+        assert!(chat.exists());
         drop(db);
         std::fs::remove_dir_all(&home).ok();
         Ok(())

@@ -1,6 +1,7 @@
 import { grantCited, hopOf, moveChatGrants, noteTurn } from "../handoff/chat-grants";
 import type { Delivery } from "../handoff/message-chat";
 import { migrateSingleUse } from "../single-use";
+import { migrateSideQuestions } from "../side-question-threads";
 import { carryLook } from "@thock/workbench/looking";
 import { ipc, type Message } from "@thock/ipc";
 import { errorText } from "@thock/ipc/errors";
@@ -450,6 +451,7 @@ export function createMessagingActions(
           tab.workspacePath,
         );
         migrateSingleUse(key, newKey);
+        migrateSideQuestions(key, newKey);
         moveChatGrants(key, newKey);
         carryLook(key, newKey);
         if (model) {

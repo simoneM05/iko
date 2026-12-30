@@ -70,7 +70,7 @@ pub fn served_models_path(run_id: &str) -> std::path::PathBuf {
 /// omp plan request runs over ACP without it.
 pub fn loads_served_model_bridge(engine: &str, req: &SendRequest) -> bool {
     match engine {
-        "omp" => !acp_plan_requested(req),
+        "omp" => !acp_plan_requested(req) && !req.no_tools,
         "pi" => req.allowed_tools.is_none() && !req.no_tools,
         _ => false,
     }
@@ -585,20 +585,21 @@ impl Engine for PiFamilyEngine {
         self.id == "pi"
     }
 
-    /// Zero-tool turns are only open to pi: `--no-tools` drops built-in and extension tools,
-    /// `--no-mcp` does not connect MCP, `--no-extensions` loads no extensions (including the question bridge),
+    /// `--no-tools` drops built-in and extension tools (in omp MCP too, which pi leaves out with
+    /// `--no-mcp`), `--no-extensions` loads no extensions (including the question bridge),
     /// `--no-session` does not persist the session (rpc's get_state still returns sessionId).
     fn supports_no_tools(&self) -> bool {
-        self.id == "pi"
+        true
     }
 
     fn build_command(&self, req: &SendRequest, bin: &str) -> Result<BuiltCommand, String> {
         let mut cmd = command_for_binary(bin);
         if req.no_tools {
-            if self.id != "pi" || req.allowed_tools.is_some() {
-                return Err("tool-less runs are only supported on Pi without tool lists".into());
+            if req.allowed_tools.is_some() {
+                return Err("a tool-less run takes no tool list".into());
             }
-            cmd.args(["--no-tools", "--no-mcp", "--no-extensions", "--no-session"]);
+            cmd.args(["--no-tools", "--no-extensions", "--no-session"]);
+            cmd.arg(if self.id == "omp" { "--no-title" } else { "--no-mcp" });
         } else if let Some(tools) = req.allowed_tools.as_deref() {
             if self.id != "pi"
                 || tools.is_empty()
@@ -632,8 +633,10 @@ impl Engine for PiFamilyEngine {
         if rpc_ui {
             cmd.arg("--mode");
             cmd.arg("rpc-ui");
-            cmd.arg("--extension");
-            cmd.arg(ensure_pi_ask_bridge()?);
+            if !req.no_tools {
+                cmd.arg("--extension");
+                cmd.arg(ensure_pi_ask_bridge()?);
+            }
         } else if rpc_mode {
             cmd.arg("--mode");
             cmd.arg("rpc");
@@ -2786,6 +2789,39 @@ mod tests {
             e,
             EngineEvent::Served { model: None, effort: Some(l) } if l == "high"
         )));
+    }
+
+    #[test]
+    fn a_turn_without_tools_loads_and_stores_nothing() {
+        for (engine, own) in [(omp(), "--no-title"), (pi(), "--no-mcp")] {
+            let req = SendRequest {
+                session_id: None,
+                prompt: "hi".into(),
+                prompt_contributions: vec![],
+                native_compact: false,
+                images: vec![],
+                workspace: std::path::PathBuf::from("/tmp"),
+                model: None,
+                effort: None,
+                service_tier: None,
+                permission: None,
+                additional_dirs: vec![],
+                context_off: Default::default(),
+                provider_id: None,
+                memory_bot: None,
+                allowed_tools: None,
+                no_tools: true,
+                app_server: None,
+            };
+            assert!(engine.supports_no_tools());
+            let built = engine.build_command(&req, engine.id).unwrap();
+            let args: Vec<_> = built.command.as_std().get_args().map(|a| a.to_string_lossy().to_string()).collect();
+            for flag in ["--no-tools", "--no-extensions", "--no-session", own] {
+                assert!(args.iter().any(|arg| arg == flag), "{flag}: {args:?}");
+            }
+            assert!(!args.iter().any(|arg| arg == "--extension"), "{args:?}");
+            assert!(!loads_served_model_bridge(engine.id, &req));
+        }
     }
 
     #[test]

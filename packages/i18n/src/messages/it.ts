@@ -637,8 +637,23 @@ export const it: Messages = {
       starting: "Una nuova chat di questo progetto si sta ancora avviando. Riprova tra un momento.",
     },
     btw: {
+      label: "Domanda al volo",
       empty: "Questa chat è ancora vuota: scrivi pure qui.",
-      starting: "Questa chat sta ancora partendo. Riprova quando la risposta è iniziata.",
+      none: "Conosce questa chat, ma quello che dici qui ne resta fuori.",
+      ask: "Chiedi qualcosa su questa chat",
+      askMore: "Chiedi altro",
+      send: "Chiedi (Invio)",
+      close: "Chiudi (Esc)",
+      retry: "Riprova",
+      waiting: "Rilegge la chat…",
+      goOn: "Continua in una nuova chat",
+      goOnBusy: "Potrai continuare in una nuova chat quando la risposta in corso è finita",
+      error: {
+        empty: "In questa chat non c'è ancora niente su cui rispondere.",
+        slow: "La risposta non è arrivata in tempo.",
+        tool: "Per rispondere l'agente voleva usare i suoi strumenti, e qui non può. Chiedilo nella chat.",
+        failed: "Risposta non riuscita: {{reason}}",
+      },
     },
     singleUse: {
       label: "Monouso",
@@ -1383,7 +1398,7 @@ export const it: Messages = {
     removeTag: "Rimuovi {{name}}",
     slashAppNew: "Nuova chat",
     slashAppClear: "Svuota questa scheda; la chat resta nella cronologia",
-    slashAppBtw: "Una seconda chat accanto, mentre questa va avanti",
+    slashAppBtw: "Una domanda al volo su questa chat, che ne resta fuori",
     slashAppCompact: "Riassume la chat e libera contesto",
     slashAppMcp: "I server MCP",
     slashAppCua:

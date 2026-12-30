@@ -1606,6 +1606,18 @@ export interface ContextTarget {
   sessionId: string | null;
   model: string | null;
   providerId: string | null;
+  /** What the user switched off for this chat (Claude). */
+  contextOff?: { skills: string[]; mcp: string[]; plugins: string[] };
+}
+/** A `/btw` question, and what its model has to know. */
+export interface AsideQuestion {
+  engine: string;
+  effort: string | null;
+  question: string;
+  /** Earlier ones of the same panel. */
+  history: { question: string; response: string }[];
+  /** What was said so far, in words, for an engine that cannot read it. */
+  conversation: string;
 }
 export interface ContextItem {
   /** Skill or server name; the path for an instructions file. */
@@ -1815,6 +1827,10 @@ export const ipc = {
    *  `contextSummaryCancel` stops it. */
   commitMessage: (material: string, requestId: string) =>
     invoke<string>("commit_message", { material, requestId }),
+  /** `/btw`: an answer from what the conversation holds, without tools and
+   *  outside it. `contextSummaryCancel` stops it. */
+  sideQuestion: (target: ContextTarget, aside: AsideQuestion, requestId: string) =>
+    invoke<string>("side_question", { target, aside, requestId }),
   contextSummaryCancel: (requestId: string) => invoke<void>("context_summary_cancel", { requestId }),
   /** Skill, whole plugin or MCP server on/off for every chat of the project (desktop only). */
   contextSetProject: (workspacePath: string, kind: "skill" | "plugin" | "mcp", name: string, enabled: boolean) =>

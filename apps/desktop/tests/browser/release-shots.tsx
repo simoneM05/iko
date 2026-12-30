@@ -58,6 +58,8 @@ answers.tasks_list = [
   task(3, "Read the order emails again", day(1)), task(4, "New icon for mobile-app", null), task(5, "Move the backups", null, null, now),
 ];
 answers.tray_available = true;
+let asked = 0;
+answers.side_question = () => (asked++ ? new Promise(() => {}) : "Because of the **refund window**: a guest has 30 days to ask for one, and the link is the only way back to the order.\n\nThe length is in `confirm-order.ts`, as `LINK_DAYS`.");
 answers.gh_login_get = { enabled: true, available: true, command: "gh auth token --hostname github.com", host: "api.github.com" };
 answers.git_github_mine = {
   pulls: { partial: false, items: ([
@@ -146,6 +148,7 @@ const [{ createRoot }, { MemoryRouter }, { useChatStore }, { EMPTY_SESSION }, { 
   ]);
 const { setSingleUse } = await import("@thock/chat/features/chat/single-use");
 const { newPastedText } = await import("@thock/chat/features/chat/pasted-text");
+const { askSideQuestion } = await import("@thock/chat/features/chat/side-question");
 
 const workspace = (id: string, name: string, extra: object = {}) => ({
   id, name, path: `/home/ada/${name}`, lastOpenedAt: now, sortOrder: null, groupId: null, ...extra,
@@ -326,6 +329,10 @@ setTimeout(() => {
     ["Then add the same link to the invoice email", "Check that the page reads well on a phone, and that the button is not cut", "Write the note for the release"]
       .forEach((text) => store.queueMessage(text, [], active, undefined, "queue"));
     if (q.has("draft")) store.setDraft(key, "And tell Ada when it is ready");
+  }
+  // ?btw two questions aside, one still waiting (?btw=one: only the answer).
+  if (q.has("btw")) {
+    void askSideQuestion(active, "Why does the link last 30 days?").then(() => q.get("btw") !== "one" && askSideQuestion(active, "And if it expires?"));
   }
   // ?single a single-use chat (with ?new: one not started).
   if (q.has("single")) {

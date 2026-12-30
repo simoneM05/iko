@@ -31,6 +31,7 @@ import { useComposerActions } from "./use-composer-actions";
 import { filterEngineOptions, lockEngineOptions, orderEngineOptions } from "./engine-options";
 import { useCliNavOrder } from "@thock/ipc/cli-nav-order";
 import { ErrorBanner } from "./ErrorBanner";
+import { SideQuestionPanel } from "./SideQuestionPanel";
 import { useBranchSwitcher } from "./use-branch-switcher";
 import { useComposerImages } from "./use-composer-images";
 import { useEngineModels } from "./use-engine-models";
@@ -228,6 +229,7 @@ function ConversationBody({
           activeKey={showTimeline ? key : ""}
           onLoadEarlier={onLoadEarlier}
         />
+        <SideQuestionPanel session={active} />
       </div>
     </>
   );

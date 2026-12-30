@@ -69,6 +69,18 @@ pub fn app_home() -> PathBuf {
     home_dir().join(".iko")
 }
 
+/// The empty folder where questions aside (`/btw`) run, away from the project.
+/// What an engine stores there is in no list of chats.
+pub fn aside_dir() -> PathBuf {
+    app_home().join("aside")
+}
+
+pub fn is_aside(workspace: &std::path::Path) -> bool {
+    let dir = aside_dir();
+    workspace == dir
+        || matches!((canonicalize_lenient(workspace), canonicalize_lenient(&dir)), (Ok(a), Ok(b)) if a == b)
+}
+
 pub fn config_path() -> PathBuf {
     app_home().join("config.json")
 }

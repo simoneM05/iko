@@ -27,7 +27,9 @@ use thock_engine_dsh::dsh_session;
 pub use thock_engine_api::events;
 pub use thock_engine_grok::grok;
 use thock_engine_grok::grok_acp;
+mod aside_turn;
 pub mod claude_context;
+pub mod side_question;
 pub mod images;
 #[cfg(windows)]
 pub use thock_core::process::job;
@@ -415,9 +417,12 @@ fn prepare_launch(
         no_tools,
         app_server: None,
     };
-    // Read-only and tool-less turns get no server at all.
-    let unrestricted =
-        req.allowed_tools.is_none() && !req.no_tools && !codex_read_only::requested(&req);
+    // Read-only and tool-less turns get no server at all, and neither does a
+    // question aside of an engine that cannot leave its tools out.
+    let unrestricted = req.allowed_tools.is_none()
+        && !req.no_tools
+        && !codex_read_only::requested(&req)
+        && !crate::paths::is_aside(&req.workspace);
     // What lets the agent show a page or a file in Iko's window, if the user
     // turned it on.
     if unrestricted && settings.app_control == Some(true) {

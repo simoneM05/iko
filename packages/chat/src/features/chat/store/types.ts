@@ -156,9 +156,6 @@ export interface ChatStore {
     sessionId: string,
     workspacePath: string,
     anchor?: { userTextSha256: string; seqHint?: number; tailOccurrence?: number } | null,
-    /** `beforeOpen` runs right before the copy becomes the active tab. `quiet`: the caller has
-     *  something else to do when there is no copy, so a failure is not said. */
-    how?: { beforeOpen?: () => void; quiet?: boolean },
   ) => Promise<ActiveSession | null>;
   closeTab: (
     engine: string,

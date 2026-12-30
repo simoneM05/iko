@@ -199,7 +199,7 @@ function started(session: ActiveSession): boolean {
 
 /** A new conversation that goes on with the same project, engine, model,
  *  effort and channel. */
-export function emptyLike(session: ActiveSession): ActiveSession {
+function emptyLike(session: ActiveSession): ActiveSession {
   const { bySession, models, efforts, providers } = useChatStore.getState();
   const { engine, workspacePath } = session;
   const state = bySession[keyOf(session)!];
