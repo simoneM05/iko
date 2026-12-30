@@ -10,7 +10,7 @@
 import { create } from "zustand";
 import i18n from "@thock/i18n";
 import { errorText } from "@thock/ipc/errors";
-import { isWeb, pickSavePath } from "@thock/ipc/platform";
+import { exportText } from "@thock/ipc/export-text";
 import {
   ipc,
   type EngineInfo,
@@ -130,30 +130,7 @@ export function memoryMarkdown(title: string, entries: MemoryEntry[]): string {
   return `# ${title}\n\n${renderMemory(entries)}\n`;
 }
 
-/** One-click export: a save dialog on desktop, a download on the web. Same handling as the
- *  performance report export (lib/performance-export.ts). */
-export async function exportMemoryLedger(
-  title: string,
-  filename: string,
-  entries: MemoryEntry[],
-): Promise<"saved" | "downloaded" | "cancelled"> {
-  const content = memoryMarkdown(title, entries);
-  if (!isWeb) {
-    const path = await pickSavePath(title, filename);
-    if (!path) return "cancelled";
-    await ipc.writeFile(path, content);
-    return "saved";
-  }
-  const url = URL.createObjectURL(new Blob([content], { type: "text/markdown" }));
-  const anchor = document.createElement("a");
-  try {
-    anchor.href = url;
-    anchor.download = filename;
-    document.body.appendChild(anchor);
-    anchor.click();
-    return "downloaded";
-  } finally {
-    anchor.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
+/** One-click export: a save dialog on desktop, a download on the web. */
+export function exportMemoryLedger(title: string, filename: string, entries: MemoryEntry[]) {
+  return exportText(title, filename, memoryMarkdown(title, entries), "text/markdown");
 }

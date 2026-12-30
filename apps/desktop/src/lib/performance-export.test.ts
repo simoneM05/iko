@@ -2,27 +2,25 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { exportPerformanceReport } from "@thock/ipc/performance-export";
 import type { PerformanceReport } from "@thock/ipc/performance-summary";
 
-const mocks = vi.hoisted(() => ({ save: vi.fn(), write: vi.fn(), web: false }));
-vi.mock("@thock/ipc/platform", () => ({ get isWeb() { return mocks.web; }, pickSavePath: mocks.save }));
-vi.mock("@thock/ipc", () => ({ ipc: { writeFile: mocks.write } }));
-beforeEach(() => { mocks.save.mockReset(); mocks.write.mockReset(); mocks.web = false; });
+const mocks = vi.hoisted(() => ({ save: vi.fn(), web: false }));
+vi.mock("@thock/ipc/platform", () => ({ get isWeb() { return mocks.web; } }));
+vi.mock("@thock/ipc", () => ({ ipc: { saveTextAs: mocks.save } }));
+beforeEach(() => { mocks.save.mockReset(); mocks.web = false; });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 const report = { generatedAt: "2026-09-23T00:00:00.000Z", native: { samples: [1, 2, 3] } } as unknown as PerformanceReport;
 
 describe("full diagnostic file export", () => {
-  it("writes full compact JSON only to the selected path", async () => {
-    mocks.save.mockResolvedValue("/chosen/report.json");
+  it("hands the full compact JSON to the host, which asks where", async () => {
+    mocks.save.mockResolvedValue({ path: "/chosen/report.json", version: "1" });
     await expect(exportPerformanceReport(report, "Export")).resolves.toBe("saved");
-    expect(mocks.write).toHaveBeenCalledWith("/chosen/report.json", JSON.stringify(report));
+    expect(mocks.save).toHaveBeenCalledWith(JSON.stringify(report), "Export", "thock-performance-2026-09-23T00-00-00-000Z.json", null);
   });
-  it("does not write or claim success on cancellation", async () => {
+  it("does not claim success on cancellation", async () => {
     mocks.save.mockResolvedValue(null);
     await expect(exportPerformanceReport(report, "Export")).resolves.toBe("cancelled");
-    expect(mocks.write).not.toHaveBeenCalled();
   });
   it("propagates write failure", async () => {
-    mocks.save.mockResolvedValue("/chosen/report.json");
-    mocks.write.mockRejectedValue(new Error("disk unavailable"));
+    mocks.save.mockRejectedValue(new Error("disk unavailable"));
     await expect(exportPerformanceReport(report, "Export")).rejects.toThrow("disk unavailable");
   });
 
@@ -36,7 +34,7 @@ describe("full diagnostic file export", () => {
     await expect(exportPerformanceReport(report, "Export")).resolves.toBe("downloaded");
     expect(create.mock.calls).toHaveLength(1);
     expect(click).toHaveBeenCalledOnce();
-    expect(mocks.write).not.toHaveBeenCalled();
+    expect(mocks.save).not.toHaveBeenCalled();
     expect(document.querySelector('a[download]')).toBeNull();
     vi.advanceTimersByTime(1000);
     expect(revoke).toHaveBeenCalledWith("blob:diagnostic-fixture");
