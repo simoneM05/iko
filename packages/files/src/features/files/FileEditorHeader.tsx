@@ -21,6 +21,7 @@ export function FileEditorHeader({
   encodingChangeDisabled,
   onEncodingChange,
   dirty,
+  canSave = dirty,
   readOnly,
   canPreview,
   isMarkdown,
@@ -44,6 +45,8 @@ export function FileEditorHeader({
   encodingChangeDisabled: boolean;
   onEncodingChange: (encoding: "utf-8" | "gbk") => void;
   dirty: boolean;
+  /** Unless told, there is something to save when it is dirty. */
+  canSave?: boolean;
   readOnly: boolean;
   /** File kinds with a rendered preview (Markdown anywhere, HTML on desktop)
    *  get the Edit / Preview toggle. */
@@ -181,7 +184,7 @@ export function FileEditorHeader({
           variant="secondary"
           size="xs"
           leadingIcon={Save}
-          disabled={!dirty || saving}
+          disabled={!canSave || saving}
           onClick={() => void onSave()}
         >
           {t("files.saveFile")}

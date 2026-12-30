@@ -74,6 +74,7 @@ function fakeChat(openTabs: ActiveSession[], active: ActiveSession | null) {
 
 beforeEach(() => {
   localStorage.clear();
+  sessionStorage.clear();
   useFilesStore.setState({ openFiles: [], activeFilePath: null, fileStates: {}, dirtyPaths: {} });
   resetSplitSyncForTests();
   useTerminalStore.setState({ tabsByWorkspace: {}, activeByWorkspace: {}, mainTabs: {} });
@@ -149,6 +150,23 @@ describe("reconcile", () => {
       modeFor: () => "tab",
     });
     expect(P.allItems(closed.layout).map(itemKey)).toEqual(["claude/a"]);
+  });
+
+  it("a file that changed path keeps its tab, its place and its pin, and takes the place of nothing", () => {
+    let layout = P.open(P.EMPTY_LAYOUT, fileItem("/repo/x.ts"), "tab").layout;
+    layout = P.open(layout, chatItem(session("a")), "tab").layout;
+    layout = P.setPinned(P.activate(layout, "file:/repo/x.ts"), "file:/repo/x.ts", true);
+    const change = reconcile({
+      layout,
+      chat: { active: session("a"), openTabs: [session("a")] },
+      files: { activeFilePath: "/repo/y.ts", openFiles: ["/repo/y.ts"] },
+      previous: { active: session("a"), openTabs: [session("a")], activeFilePath: "/repo/x.ts", openFiles: ["/repo/x.ts"] },
+      modeFor: () => "replace",
+    });
+    expect(change.removed).toEqual([]);
+    expect(P.allItems(change.layout).map(itemKey)).toEqual(["file:/repo/y.ts", "claude/a"]);
+    expect(P.activeKey(change.layout)).toBe("file:/repo/y.ts");
+    expect(P.activePane(change.layout)?.pinned).toEqual(["file:/repo/y.ts"]);
   });
 });
 
@@ -380,5 +398,48 @@ describe("files store", () => {
     const open = vi.spyOn(useFilesStore.getState(), "openFile");
     installSplitSync();
     expect(open).not.toHaveBeenCalled();
+  });
+
+  it("a blank sheet opens beside what is shown and becomes the saved file in place", async () => {
+    fakeChat([session("a"), session("b")], session("a"));
+    installSplitSync({ files: true });
+    useSplitStore.getState().activateTab("claude/a");
+    useFilesStore.getState().newSheet();
+    expect(calls.close).toEqual([]);
+    const before = panes()[0];
+    expect(before).toHaveLength(3);
+    expect(before).toContain("untitled:1");
+    useFilesStore.getState().setDraft("untitled:1", "1;2");
+    // No host here: the way of a browser.
+    vi.spyOn(window, "prompt").mockReturnValue("/repo/values.txt");
+    vi.spyOn(ipc, "createFile").mockResolvedValue();
+    vi.spyOn(ipc, "writeFile").mockResolvedValue("v1");
+    await useFilesStore.getState().saveFile("untitled:1", "1;2");
+    expect(panes()[0]).toEqual(before!.map((id) => (id === "untitled:1" ? "/repo/values.txt" : id)));
+    expect(P.activeKey(useSplitStore.getState() as P.Layout)).toBe("file:/repo/values.txt");
+    expect(calls.close).toEqual([]);
+  });
+
+  it("a sheet whose text was not kept leaves no blank tab at the next start", () => {
+    fakeChat([session("a")], session("a"));
+    installSplitSync({ files: true });
+    useFilesStore.getState().newSheet();
+    expect(panes()[0]).toContain("untitled:1");
+    resetSplitSyncForTests();
+    sessionStorage.clear();
+    useFilesStore.setState({ openFiles: [], activeFilePath: null, fileStates: {}, drafts: {}, dirtyPaths: {} });
+    installSplitSync({ files: true });
+    expect(useFilesStore.getState().openFiles).toEqual([]);
+    expect(panes()).toEqual([["a"]]);
+  });
+
+  it.each([true, false])("the kept sheets come back at start without taking the screen (files: %s)", (files) => {
+    // No host here: a browser keeps them in its own tab.
+    sessionStorage.setItem("thock.sheet:2", "a;b");
+    fakeChat([session("a")], session("a"));
+    installSplitSync({ files });
+    expect(useFilesStore.getState()).toMatchObject({ openFiles: ["untitled:2"], activeFilePath: null, drafts: { "untitled:2": "a;b" } });
+    if (files) expect(panes()).toEqual([["a", "untitled:2"]]);
+    expect(P.activeKey(useSplitStore.getState() as P.Layout)).toBe("claude/a");
   });
 });

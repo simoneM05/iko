@@ -10,6 +10,7 @@ import { ContextMenu, type ContextMenuEntry } from "@thock/ui/components/context
 import { EngineIcon } from "@thock/ui/components/foundations/icons/engine-icon";
 import { Icon, WorkingMark, kx } from "@thock/ui/kit/primitives";
 import { canResetTitle, sessionTitle } from "@thock/ipc/session-title";
+import { isSheet } from "@thock/files/features/files/blank-sheet";
 import { fileName, useFilesStore } from "@thock/files/features/files/store";
 import { folderName, useTerminalTitle } from "@thock/terminal/features/terminal/blocks/title";
 import type { SessionMeta } from "@thock/ipc";
@@ -316,7 +317,7 @@ const PaneTab = memo(function PaneTab({
           ? t("shell.status.unseen")
           : null;
   const tooltip = [
-    item.kind === "file" ? item.path : project,
+    item.kind === "file" ? (isSheet(item.path) ? label : item.path) : project,
     item.kind === "file" ? null : label,
     busy ? t("termPanel.status.running") : statusText,
     dirty ? t("chat.panes.unsaved") : null,
