@@ -1,5 +1,6 @@
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import { listen as tauriListen, type UnlistenFn } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 
 /**
  * Transport layer: identical invoke/listen surface as the Tauri IPC API, but
@@ -207,6 +208,11 @@ export function listen<T>(
 ): Promise<UnlistenFn> {
   if (!isWeb) return tauriListen<T>(name, cb);
   return (bridge ??= new WebBridge()).listen(name, (payload) => cb({ payload: payload as T }));
+}
+
+/** Only what was sent to this window: `listen` hears what goes to the others too. */
+export function listenHere<T>(name: string, cb: (e: { payload: T }) => void): Promise<UnlistenFn> {
+  return isWeb ? listen(name, cb) : tauriListen<T>(name, cb, { target: getCurrentWindow().label });
 }
 
 /** Version reported by the bridge hello frame; null when unavailable. */

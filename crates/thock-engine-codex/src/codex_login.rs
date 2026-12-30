@@ -10,6 +10,7 @@
 //! The child runs in the environment of the turns, so it signs in the same
 //! `CODEX_HOME` they read. It has a time limit and never outlives the app.
 
+use std::future::Future;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -103,19 +104,26 @@ impl SignIns {
     }
 
     /// Signs in and says with what. `on_prompt` runs once, when the page to
-    /// open is known.
+    /// open is known. `bin` is looked for once the sign-in can be cancelled.
     pub async fn sign_in(
         &self,
         id: &str,
-        bin: &str,
+        bin: impl Future<Output = Result<String, String>>,
         cwd: &Path,
         device_code: bool,
         on_prompt: impl FnOnce(Prompt),
     ) -> Result<Account, LoginError> {
         let job = self.begin(id);
-        let result = with_server(bin, cwd, &job, async |codex| {
-            sign_in(codex, &job.cancelled, device_code, on_prompt).await
-        })
+        let result = async {
+            let bin = bin.await?;
+            if job.cancelled.load(Ordering::SeqCst) {
+                return Err(CANCELLED.to_string());
+            }
+            with_server(&bin, cwd, &job, async |codex| {
+                sign_in(codex, &job.cancelled, device_code, on_prompt).await
+            })
+            .await
+        }
         .await;
         self.end(id);
         result.map_err(|error| {
@@ -282,7 +290,7 @@ done
 
     async fn run(fake: &Fake, device: bool) -> (Result<Account, LoginError>, Vec<Prompt>) {
         let mut prompts = Vec::new();
-        let result = SignIns::default().sign_in("j", &fake.bin(), &fake.0, device, |p| prompts.push(p)).await;
+        let result = SignIns::default().sign_in("j", async { Ok(fake.bin()) }, &fake.0, device, |p| prompts.push(p)).await;
         (result, prompts)
     }
 
@@ -322,7 +330,7 @@ echo '{"method":"account/login/completed","params":{"loginId":"l1","success":fal
             let fake = Fake::new(PLUS, BROWSER, "");
             let jobs = SignIns::default();
             let result = jobs
-                .sign_in("j", &fake.bin(), &fake.0, false, |_| {
+                .sign_in("j", async { Ok(fake.bin()) }, &fake.0, false, |_| {
                     if replace {
                         jobs.begin("k");
                     } else {
@@ -338,10 +346,22 @@ echo '{"method":"account/login/completed","params":{"loginId":"l1","success":fal
     }
 
     #[tokio::test]
+    async fn a_sign_in_cancelled_while_codex_is_looked_for_never_starts() {
+        let fake = Fake::new(PLUS, BROWSER, DONE);
+        let jobs = SignIns::default();
+        let bin = async {
+            jobs.cancel("j");
+            Ok(fake.bin())
+        };
+        let result = jobs.sign_in("j", bin, &fake.0, false, |_| panic!("a page was given")).await;
+        assert_eq!(result, Err(LoginError::Cancelled));
+    }
+
+    #[tokio::test]
     async fn leaving_the_app_kills_the_process() {
         let fake = Fake::new(PLUS, BROWSER, "");
         let jobs = SignIns::default();
-        let result = jobs.sign_in("j", &fake.bin(), &fake.0, false, |_| jobs.kill_all()).await;
+        let result = jobs.sign_in("j", async { Ok(fake.bin()) }, &fake.0, false, |_| jobs.kill_all()).await;
         assert_eq!(result, Err(LoginError::Cancelled));
         assert!(!fake.is_alive());
     }

@@ -55,7 +55,6 @@ pub async fn codex_login(
     job_id: String,
     device_code: bool,
 ) -> Result<Option<Account>, String> {
-    let bin = codex_bin().await?;
     // To the window that asked and no other: the address holds the state of
     // the authorization.
     let on_prompt = |prompt: codex_login::Prompt| {
@@ -64,7 +63,7 @@ pub async fn codex_login(
             eprintln!("[codex login] the window did not get the page to open: {error}");
         }
     };
-    match state.0.sign_in(&job_id, &bin, &crate::paths::app_home(), device_code, on_prompt).await {
+    match state.0.sign_in(&job_id, codex_bin(), &crate::paths::app_home(), device_code, on_prompt).await {
         Ok(account) => Ok(Some(account.into())),
         Err(LoginError::Cancelled) => Ok(None),
         Err(LoginError::Failed(reason)) => Err(reason),

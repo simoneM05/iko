@@ -233,4 +233,17 @@ describe("a turn refused because nobody is signed in", () => {
     expect(useChatStore.getState().bySession[NATIVE]?.error).toBe(error);
     expect(drainQueue).toHaveBeenCalledTimes(drains);
   });
+
+  it("the queue stays parked and can be resumed, also with the card closed", () => {
+    resetStore();
+    const refuse = (queue: boolean) => {
+      handleEngineEvents([ev("session", 1, "tid-1")], deps());
+      if (queue) useChatStore.getState().queueMessage("next", [], { engine: "codex", sessionId: "tid-1", workspacePath: WS });
+      handleEngineEvents([ev("error", 2, "AuthRequired: 401 Unauthorized")], deps());
+      return useChatStore.getState().bySession[NATIVE];
+    };
+    expect(refuse(false)?.interrupted).toBe(false);
+    resetStore();
+    expect(refuse(true)).toMatchObject({ interrupted: true, streaming: false });
+  });
 });

@@ -834,7 +834,7 @@ export const it: Messages = {
     queueNext: "Prossimo",
     queueHint: "Partono uno alla volta, quando l'agente ha finito",
     queueImages: "{{count}} immagini",
-    queuePausedHint: "In pausa, perché hai fermato l'agente",
+    queuePausedHint: "In pausa, perché l'agente si è fermato",
     queueResume: "Riprendi",
     queueTitle: "Messaggi in coda",
     queueTotal_one: "{{count}} in coda",

@@ -2399,15 +2399,16 @@ mod permission_tests {
     fn no_tools_is_refused_where_it_cannot_be_honored() {
         let mut request = req(None);
         request.no_tools = true;
-        assert!(pi_family::omp().build_command(&request, "omp").is_err());
         request.allowed_tools = Some(vec!["read".into()]);
+        assert!(pi_family::omp().build_command(&request, "omp").is_err());
         assert!(pi_family::pi().build_command(&request, "pi").is_err());
-        for engine in ["codex", "grok", "kimi", "opencode", "codebuddy", "omp", "agy"] {
+        for engine in ["codex", "grok", "kimi", "opencode", "codebuddy", "agy"] {
             let engine_impl = engine_by_id(engine).unwrap();
             assert!(!engine_impl.supports_no_tools(), "{engine} claims tool-less support");
         }
         assert!(engine_by_id("claude").unwrap().supports_no_tools());
         assert!(engine_by_id("pi").unwrap().supports_no_tools());
+        assert!(engine_by_id("omp").unwrap().supports_no_tools());
     }
 
     #[test]

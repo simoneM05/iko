@@ -24,8 +24,12 @@ pub(super) const USED_A_TOOL: &str = "the model tried to use a tool instead of a
 
 const EVENTS: &str = "aside:event";
 
-/// Some engines take the prompt as one argument, and the system has a limit.
+/// Some engines take the prompt as one argument, and the system has a limit
+/// (128 KiB on Linux, 32k characters for the whole command on Windows).
+const MAX_PROMPT: usize = if cfg!(windows) { 28_000 } else { 120_000 };
 const MAX_CONVERSATION: usize = if cfg!(windows) { 20_000 } else { 90_000 };
+/// The interface writes there how the chat began (side-question-text.ts).
+const OPENING: usize = 1_500;
 
 const INSTRUCTIONS: &str = "Someone is in the middle of a conversation with a coding agent and asks \
 a question aside. Answer that question only, briefly, in its language, from what the conversation \
@@ -47,35 +51,48 @@ impl Emit for Collect {
     }
 }
 
-/// The end of the conversation is the part the question is about.
-fn tail(text: &str, max: usize) -> &str {
-    let mut start = text.len().saturating_sub(max);
-    while !text.is_char_boundary(start) {
-        start += 1;
+/// How the conversation began and, for all the rest of the room, its end: the
+/// part the question is about.
+fn shortened(text: &str, max: usize) -> String {
+    const GAP: &str = "\n[…]\n";
+    if text.len() <= max {
+        return text.to_string();
     }
-    &text[start..]
+    let mut opening = OPENING.min(max / 4);
+    while !text.is_char_boundary(opening) {
+        opening -= 1;
+    }
+    let mut end = text.len() - max.saturating_sub(opening + GAP.len());
+    while !text.is_char_boundary(end) {
+        end += 1;
+    }
+    format!("{}{GAP}{}", &text[..opening], &text[end..])
 }
 
 fn prompt(conversation: &str, history: &[Exchange], question: &str) -> String {
-    let mut text = format!(
-        "{INSTRUCTIONS}\n\n<conversation>\n{}\n</conversation>\n",
-        tail(conversation, MAX_CONVERSATION)
-    );
-    for before in history {
-        text.push_str(&format!(
+    let question = format!("\n<question>\n{question}\n</question>\n");
+    // The question is never cut: it takes the room of what came before.
+    let room = MAX_PROMPT.saturating_sub(INSTRUCTIONS.len() + question.len() + 100);
+    let mut before = String::new();
+    for earlier in history.iter().rev() {
+        let earlier = format!(
             "\n<earlier_question>\n{}\n</earlier_question>\n<your_answer>\n{}\n</your_answer>\n",
-            before.question, before.response
-        ));
+            earlier.question, earlier.response
+        );
+        if before.len() + earlier.len() > room / 2 {
+            break;
+        }
+        before.insert_str(0, &earlier);
     }
-    text.push_str(&format!("\n<question>\n{question}\n</question>\n"));
-    text
+    let conversation = shortened(conversation, MAX_CONVERSATION.min(room - before.len()));
+    format!("{INSTRUCTIONS}\n\n<conversation>\n{conversation}\n</conversation>\n{before}{question}")
 }
 
 /// The mode in which an engine that keeps its tools can do the least.
 fn strictest(engine: &str, supported: &[&str]) -> Option<String> {
     let mode = match engine {
         // Their plan mode only reads.
-        "opencode" | "agy" | "codebuddy" => "plan",
+        "opencode" | "agy" | "codebuddy" | "kimi" => "plan",
         // Codex: read-only sandbox, nothing approved.
         _ => "manual",
     };
@@ -286,6 +303,26 @@ mod tests {
     }
 
     #[test]
+    fn a_long_conversation_keeps_how_it_began() {
+        let long = format!("The chat began with a red button{}the end", "è".repeat(MAX_CONVERSATION));
+        let text = prompt(&long, &[], "how did it begin?");
+        assert!(text.contains("<conversation>\nThe chat began with a red button"));
+        assert!(text.contains("the end\n</conversation>"));
+        assert!(text.len() <= MAX_PROMPT);
+    }
+
+    #[test]
+    fn a_long_question_takes_the_room_of_what_came_before() {
+        let long = "è".repeat(MAX_CONVERSATION);
+        let question = format!("why? {}", "x".repeat(MAX_PROMPT / 2));
+        let old = |n: usize| Exchange { question: format!("old {n}?"), response: "y".repeat(MAX_PROMPT / 5) };
+        let text = prompt(&long, &[old(1), old(2), old(3), old(4)], &question);
+        assert!(text.contains(&question));
+        assert!(text.contains("old 4?") && !text.contains("old 1?"));
+        assert!(text.len() <= MAX_PROMPT, "{}", text.len());
+    }
+
+    #[test]
     fn engines_that_keep_their_tools_get_their_strictest_mode() {
         for (engine, mode) in [
             ("codex", Some("manual")),
@@ -293,6 +330,7 @@ mod tests {
             ("opencode", Some("plan")),
             ("agy", Some("plan")),
             ("codebuddy", Some("plan")),
+            ("kimi", Some("plan")),
             ("dsh", None),
             ("grok", None),
         ] {

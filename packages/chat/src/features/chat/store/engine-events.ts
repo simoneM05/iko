@@ -1116,6 +1116,8 @@ function onError(
   // own call: that queue stays parked.
   // Without a sign-in each of them would fail the same way: they wait too.
   const signedOut = signInRefusal(rawError) !== null;
+  // Parked as after a stop, so that "Resume" is there once signed in.
+  if (signedOut && deps.get().bySession[key]?.queue.length) patchSession(deps.set, key, { interrupted: true });
   if (!prev.interrupted && !signedOut && !deps.resumeAfterLimit?.(key, event.engine)) deps.drainQueue(key);
   deps.refreshSubagentStatus?.(key);
 }

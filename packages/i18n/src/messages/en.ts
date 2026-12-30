@@ -833,7 +833,7 @@ export const en = {
     queueNext: "Next",
     queueHint: "They leave one at a time, when the agent has finished",
     queueImages: "{{count}} images",
-    queuePausedHint: "Paused, because you stopped the agent",
+    queuePausedHint: "Paused, because the agent stopped",
     queueResume: "Resume",
     queueTitle: "Queued messages",
     queueTotal_one: "{{count}} queued",

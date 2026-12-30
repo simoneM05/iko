@@ -1,4 +1,4 @@
-import { listen } from "./transport";
+import { listen, listenHere } from "./transport";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import type { SiteViewNewTab, SiteViewState } from "./ipc";
 import { performanceRecorder } from "./performance-diagnostics";
@@ -189,7 +189,7 @@ export interface CodexLoginPrompt {
   code: string | null;
 }
 export function listenCodexLogin(cb: (prompt: CodexLoginPrompt) => void): Promise<UnlistenFn> {
-  return listen<CodexLoginPrompt>("codex://login", (e) => cb(e.payload));
+  return listenHere<CodexLoginPrompt>("codex://login", (e) => cb(e.payload));
 }
 
 /** An agent published this file on claude.ai (app_link.rs). */
