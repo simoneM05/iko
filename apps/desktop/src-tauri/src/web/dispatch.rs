@@ -137,6 +137,13 @@ struct RequestIdArgs {
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+struct SideQuestionArgs {
+    target: crate::engine::claude_context::ContextTarget,
+    aside: crate::engine::side_question::Aside,
+    request_id: String,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct CommitMessageArgs {
     material: String,
     request_id: String,
@@ -839,6 +846,13 @@ pub(crate) async fn dispatch(
             let a: CommitMessageArgs = parse_args(&raw)?;
             ser(crate::engine::claude_context::commit_message(app.state(), a.material, a.request_id)
                 .await)
+        }
+        "side_question" => {
+            let a: SideQuestionArgs = parse_args(&raw)?;
+            ser(crate::engine::side_question::side_question(
+                app.state(), app.state(), a.target, a.aside, a.request_id,
+            )
+            .await)
         }
         "context_summary_cancel" => {
             let a: RequestIdArgs = parse_args(&raw)?;

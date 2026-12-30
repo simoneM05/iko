@@ -326,24 +326,20 @@ describe("queued message reorder", () => {
     });
   });
 
-  /** Screen directions: the next to leave is on top. */
-  it("moves a row one step toward the head when asked up", () => {
-    useChatStore.getState().moveQueued("q-3", "up");
-
+  it("puts a message at the place asked, 0 being the next to leave", () => {
+    useChatStore.getState().moveQueued("q-3", 0);
+    expect(queueOf().map((item) => item.id)).toEqual(["q-3", "q-1", "q-2"]);
+    useChatStore.getState().moveQueued("q-3", 1);
     expect(queueOf().map((item) => item.id)).toEqual(["q-1", "q-3", "q-2"]);
-  });
-
-  it("moves a row one step toward the tail when asked down", () => {
-    useChatStore.getState().moveQueued("q-1", "down");
-
-    expect(queueOf().map((item) => item.id)).toEqual(["q-2", "q-1", "q-3"]);
+    useChatStore.getState().moveQueued("q-1", 2);
+    expect(queueOf().map((item) => item.id)).toEqual(["q-3", "q-2", "q-1"]);
   });
 
   it("ignores moves past either end and unknown ids", () => {
     const { moveQueued } = useChatStore.getState();
-    moveQueued("q-1", "up");
-    moveQueued("q-3", "down");
-    moveQueued("q-404", "up");
+    moveQueued("q-1", -1);
+    moveQueued("q-3", 3);
+    moveQueued("q-404", 0);
 
     expect(queueOf().map((item) => item.id)).toEqual(["q-1", "q-2", "q-3"]);
   });

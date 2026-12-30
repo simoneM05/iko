@@ -45,6 +45,8 @@ export interface CliConfigState {
   entries: ProviderEntry[];
   officialActive: boolean;
   mutate: <T>(fn: () => Promise<T>) => Promise<T | undefined>;
+  /** Re-reads what something outside this page's funnel wrote. */
+  reload: () => void;
   activate: (id: string) => void;
   saveProvider: (value: ProviderFormValue) => void;
   confirmDelete: () => void;
@@ -103,6 +105,10 @@ export function useCliConfig(engine: EngineId): CliConfigState {
     } finally {
       setBusy(false);
     }
+  }, []);
+
+  const reload = useCallback(() => {
+    void ipc.getCliConfig().then(setConfig, (e) => setError(errorText(e)));
   }, []);
 
   const section = config?.[engine];
@@ -224,6 +230,7 @@ export function useCliConfig(engine: EngineId): CliConfigState {
     entries,
     officialActive,
     mutate,
+    reload,
     activate,
     saveProvider,
     confirmDelete,

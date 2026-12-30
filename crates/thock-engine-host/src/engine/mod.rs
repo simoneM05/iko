@@ -27,7 +27,9 @@ use thock_engine_dsh::dsh_session;
 pub use thock_engine_api::events;
 pub use thock_engine_grok::grok;
 use thock_engine_grok::grok_acp;
+mod aside_turn;
 pub mod claude_context;
+pub mod side_question;
 pub mod images;
 #[cfg(windows)]
 pub use thock_core::process::job;
@@ -415,9 +417,12 @@ fn prepare_launch(
         no_tools,
         app_server: None,
     };
-    // Read-only and tool-less turns get no server at all.
-    let unrestricted =
-        req.allowed_tools.is_none() && !req.no_tools && !codex_read_only::requested(&req);
+    // Read-only and tool-less turns get no server at all, and neither does a
+    // question aside of an engine that cannot leave its tools out.
+    let unrestricted = req.allowed_tools.is_none()
+        && !req.no_tools
+        && !codex_read_only::requested(&req)
+        && !crate::paths::is_aside(&req.workspace);
     // What lets the agent show a page or a file in Iko's window, if the user
     // turned it on.
     if unrestricted && settings.app_control == Some(true) {
@@ -2394,15 +2399,16 @@ mod permission_tests {
     fn no_tools_is_refused_where_it_cannot_be_honored() {
         let mut request = req(None);
         request.no_tools = true;
-        assert!(pi_family::omp().build_command(&request, "omp").is_err());
         request.allowed_tools = Some(vec!["read".into()]);
+        assert!(pi_family::omp().build_command(&request, "omp").is_err());
         assert!(pi_family::pi().build_command(&request, "pi").is_err());
-        for engine in ["codex", "grok", "kimi", "opencode", "codebuddy", "omp", "agy"] {
+        for engine in ["codex", "grok", "kimi", "opencode", "codebuddy", "agy"] {
             let engine_impl = engine_by_id(engine).unwrap();
             assert!(!engine_impl.supports_no_tools(), "{engine} claims tool-less support");
         }
         assert!(engine_by_id("claude").unwrap().supports_no_tools());
         assert!(engine_by_id("pi").unwrap().supports_no_tools());
+        assert!(engine_by_id("omp").unwrap().supports_no_tools());
     }
 
     #[test]

@@ -57,7 +57,7 @@ export function matchAppCommand(
 
 /** `/btw <question>`, the one app command with an argument: the question,
  *  "" when there is none, null when the input is something else. It is one in
- *  every chat, with every engine (side-chat.ts). */
+ *  every chat, with every engine (side-question.ts). */
 export function matchSideQuestion(value: string, workspacePath: string | null): string | null {
   const match = /^\/btw(?:\s+([\s\S]*))?$/.exec(value.trim());
   if (!match || shadowedByCatalog("btw", workspacePath)) return null;

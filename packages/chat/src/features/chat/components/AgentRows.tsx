@@ -1,10 +1,10 @@
 import { memo, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Check from "@thock/ui/icons/check";
-import LoaderCircle from "@thock/ui/icons/loader-circle";
 import Square from "@thock/ui/icons/square";
 import TriangleAlert from "@thock/ui/icons/triangle-alert";
 import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
+import { WorkingMark } from "@thock/ui/kit/primitives";
 import { cx } from "@thock/ui/utils/cx";
 import { useChatStore } from "../store";
 import { useScopedSessionKey } from "../split/session-scope";
@@ -16,7 +16,7 @@ import type { ProcessItem } from "./timeline-rows";
 import { useTimelineVisible } from "./timeline-visibility";
 
 export function AgentStateIcon({ status }: { status: TaskRun["status"] }) {
-  if (status === "running") return <LoaderCircle aria-hidden className="size-3.5 animate-spin motion-reduce:animate-none" />;
+  if (status === "running") return <WorkingMark />;
   if (status === "failed") return <TriangleAlert aria-hidden className="size-3.5 text-text-error-primary" />;
   if (status === "stopped") return <Square aria-hidden className="size-3" />;
   return <Check aria-hidden className="size-3.5" />;

@@ -16,7 +16,7 @@ import type {
   ComposerAttachmentsByKey,
 } from "./attachments";
 import type { Delivery } from "../handoff/message-chat";
-import type { QueueMoveDirection, SessionState } from "./stream";
+import type { SendWhileRunning, SessionState } from "./stream";
 
 /** Result of a plan-decision submit. `applied`/`conflict` come from the
  *  backend CAS (the returned record already replaced the local card);
@@ -156,9 +156,6 @@ export interface ChatStore {
     sessionId: string,
     workspacePath: string,
     anchor?: { userTextSha256: string; seqHint?: number; tailOccurrence?: number } | null,
-    /** `beforeOpen` runs right before the copy becomes the active tab. `quiet`: the caller has
-     *  something else to do when there is no copy, so a failure is not said. */
-    how?: { beforeOpen?: () => void; quiet?: boolean },
   ) => Promise<ActiveSession | null>;
   closeTab: (
     engine: string,
@@ -290,14 +287,16 @@ export interface ChatStore {
     target?: ActiveSession | null,
     /** Hold it until then, while the app stays open. */
     sendAt?: number,
+    /** Default: what the settings say. */
+    how?: SendWhileRunning,
   ) => void;
   /** Give a chat the message another chat's agent wrote (`message-chat.ts`),
    *  without showing it: at once when it is still, else in its queue. */
   sendFromChat: (target: ActiveSession, text: string, hop: number, overStop: boolean) => Promise<Delivery>;
   /** Drop a queued message (default: the active session). */
   removeQueued: (id: string, key?: string) => void;
-  /** Move a queued message one step: "up" sends it sooner, "down" later. */
-  moveQueued: (id: string, direction: QueueMoveDirection, key?: string) => void;
+  /** Put a queued message at a place of the queue: 0 is the next to leave. */
+  moveQueued: (id: string, index: number, key?: string) => void;
   /** Hold a queued message while the user changes it, with what is written so
    *  far; null when they give up. It is looked for in every conversation: a
    *  new one may get its id meanwhile. */

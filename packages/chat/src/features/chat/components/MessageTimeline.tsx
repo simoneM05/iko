@@ -17,12 +17,12 @@ import { clockTime } from "@thock/ui/kit/clock";
 import { useUiPrefs } from "@thock/ui/kit/ui-prefs";
 import { formatTokens } from "@thock/ui/utils/format-tokens";
 import { cx } from "@thock/ui/utils/cx";
-import { AgentThinking } from "@thock/ui/components/application/agent-thinking/agent-thinking";
 import { useCopied } from "@thock/ipc/hooks/use-copied";
 import { sha256Hex } from "@thock/ipc/sha256";
 import { useScopedSession } from "../split/session-scope";
 import { sessionKey } from "../store/persistence";
 import { clearTimelineJump, findJumpMatch, useTimelineJump, type TimelineJump } from "../timeline-jump";
+import { LiveLine } from "./LiveLine";
 import { RunActivityTrigger } from "./run-activity-panel";
 import { MessageAttachments } from "./MessageAttachments";
 import { GrantCard } from "./GrantCard";
@@ -329,15 +329,18 @@ function formatUsage(usage: unknown): string | null {
   return parts.join(" ");
 }
 
+/** The name the app gives to a reasoning level, or the engine's own. */
+function effortName(effort: string, t: (key: string) => string): string {
+  const key = `chat.effort${effort.charAt(0).toUpperCase() + effort.slice(1).toLowerCase()}`;
+  const name = t(key);
+  return name && name !== key ? name : effort;
+}
+
 /** Passive per-message facts, revealed on message hover: time · duration · token usage · model · effort. */
 function MessageMeta({ message }: { message: Message }) {
   const { t, i18n } = useTranslation();
   const effortText = useMemo(() => {
-    if (!message.effort) return null;
-    const key = `chat.effort${message.effort.charAt(0).toUpperCase() + message.effort.slice(1).toLowerCase()}`;
-    const translated = t(key);
-    const effortVal = translated && translated !== key ? translated : message.effort;
-    return t("chat.metaEffort", { effort: effortVal });
+    return message.effort ? t("chat.metaEffort", { effort: effortName(message.effort, t) }) : null;
   }, [message.effort, t]);
 
   const durationFormatted = useMemo(() => {
@@ -1308,29 +1311,15 @@ export const MessageTimeline = memo(function MessageTimeline({
     return null;
   }, [session.activeEffort, items]);
 
-  const activeModelFormatted = useMemo(() => {
-    return activeModel
-      ? t("chat.metaModel", { model: modelDisplayName(activeModel) })
-      : null;
-  }, [activeModel, t]);
-
-  const activeEffortFormatted = useMemo(() => {
-    if (!activeEffort) return null;
-    const key = `chat.effort${activeEffort.charAt(0).toUpperCase() + activeEffort.slice(1).toLowerCase()}`;
-    const translated = t(key);
-    const effortVal = translated && translated !== key ? translated : activeEffort;
-    return t("chat.metaEffort", { effort: effortVal });
-  }, [activeEffort, t]);
-
-  // Tokens the reply in flight has spent, in the same "↑in ↓out" shape the
-  // settled rows use. `turnUsage` is the run's reports summed (omp per
-  // message, codex token_count); engines that report only at the end have
-  // nothing until they do. Nothing is estimated from streamed text, so the
-  // number is always real.
-  const liveUsage = useMemo(
-    () => formatUsage(session.turnUsage ?? session.usage),
-    [session.turnUsage, session.usage],
-  );
+  // What the running reply uses, for the panel behind its line. The tokens are
+  // the run's own reports summed, never estimated: an engine that reports only
+  // at the end has none until then.
+  const liveFacts = useMemo(() => ({
+    model: activeModel ? modelDisplayName(activeModel) : null,
+    effort: activeEffort ? effortName(activeEffort, t) : null,
+    usage: formatUsage(session.turnUsage ?? session.usage),
+    check: session.responseCheck,
+  }), [activeModel, activeEffort, session.turnUsage, session.usage, session.responseCheck, t]);
   const columnClass = timelineColumnClass(wideLayout);
   const messageAt = useCallback(
     (anchorId: string) => items.find((message) => message.role === "user" && `u-${message.seq}` === anchorId),
@@ -1486,36 +1475,13 @@ export const MessageTimeline = memo(function MessageTimeline({
                     session.compaction && !session.compaction.automatic ? null : (
                       <RunActivityTrigger
                         sessionKey={activeSessionKey}
+                        facts={liveFacts}
                         className={session.compaction ? "mx-0 w-full max-w-full px-0 hover:bg-transparent" : undefined}
                       >
                         {session.compaction ? (
                           <CompactionLine since={session.compaction.startedAt} />
                         ) : (
-                          <AgentThinking
-                            variant="wave"
-                            label={t("chat.thinking")}
-                            className="py-2"
-                            paused={!visible}
-                            // The head of the thread has the clock.
-                            showTimer={!view.working}
-                            startedAt={session.turnStartedAt ?? undefined}
-                            durationFormatter={(d) => t("chat.metaDuration", { duration: d })}
-                            model={activeModelFormatted}
-                            effort={activeEffortFormatted}
-                            usage={liveUsage}
-                            metaExtra={<ResponseCheckBadge check={session.responseCheck} />}
-                            retry={
-                              session.retry
-                                ? session.retry.max > 0
-                                  ? t("chat.retrying", {
-                                      attempt: session.retry.attempt,
-                                      max: session.retry.max,
-                                    })
-                                  : t("chat.retryingNoMax", { attempt: session.retry.attempt })
-                                : null
-                            }
-                            retryDetail={session.retry?.message || null}
-                          />
+                          <LiveLine session={session} />
                         )}
                       </RunActivityTrigger>
                     )
@@ -1526,7 +1492,6 @@ export const MessageTimeline = memo(function MessageTimeline({
                       tools={entry.turn.tools}
                       agents={entry.turn.agents}
                       live={entry.turn.live}
-                      since={entry.turn.live ? session.turnStartedAt : null}
                       duration={entry.turn.live ? null : turnDuration(rows, entry.turn)}
                       folded={entry.folded}
                       onFold={setFold}

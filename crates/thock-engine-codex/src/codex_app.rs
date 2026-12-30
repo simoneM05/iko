@@ -70,7 +70,7 @@ use super::{
 /// Terminal marker for a kill-interrupted turn. The driver swallows it (the
 /// killed flag already said why) and lets the turn settle as an interruption,
 /// the same contract as the sibling drivers.
-const CANCELLED: &str = "codex turn cancelled";
+pub(super) const CANCELLED: &str = "codex turn cancelled";
 
 /// `thread/start` builds the thread's context before it can answer — on a large
 /// workspace that is the expensive call of the whole turn, so it gets far more
@@ -86,7 +86,7 @@ static NEXT_ASYNC_QUESTION_RPC_ID: AtomicU64 = AtomicU64::new(1);
 
 /// What a pump call is waiting for.
 #[derive(Clone, Copy)]
-enum Expect<'a> {
+pub(super) enum Expect<'a> {
     /// The reply to the request whose id key is carried here.
     Reply(&'a str),
     /// No reply — the turn's own terminal notification ends this pump.
@@ -94,7 +94,7 @@ enum Expect<'a> {
 }
 
 /// How the pump should treat one decoded line.
-enum Handled {
+pub(super) enum Handled {
     /// Nothing for the turn; keep reading.
     Ignore,
     /// Answer this server→client request now.
@@ -144,10 +144,39 @@ struct TurnView {
     /// Workspace snapshot for the review record (the turn handlers have no
     /// access to the request, so the driver seeds it here).
     workspace: String,
+    /// No channel: the turn runs on what Codex itself is signed in with, so a
+    /// refused request means a missing sign-in and not a wrong channel key.
+    own_account: bool,
+}
+
+/// Start of the error of a turn that needs a sign-in; the CLI's words follow.
+/// The chat shows the sign-in for it (`codex-sign-in.ts`).
+const AUTH_REQUIRED: &str = "AuthRequired: ";
+
+/// `apply_channel` leaves its key in the environment or its provider in `-c`.
+fn uses_own_account(command: &Command) -> bool {
+    let command = command.as_std();
+    !command.get_envs().any(|(key, _)| key.to_string_lossy().starts_with("THOCK_CODEX_"))
+        && !command.get_args().any(|arg| arg.to_string_lossy().starts_with("model_provider"))
+}
+
+/// A `TurnError` whose request was refused for want of a valid sign-in.
+fn is_unauthorized(error: &Value) -> bool {
+    let info = error.get("codexErrorInfo").unwrap_or(&Value::Null);
+    info.as_str() == Some("unauthorized")
+        || info.as_object().is_some_and(|kinds| {
+            kinds.values().any(|kind| kind.get("httpStatusCode").and_then(Value::as_u64) == Some(401))
+        })
+}
+
+fn auth_required(words: &str) -> EngineEvent {
+    // The address and the request ids after it say nothing to the user.
+    let words = words.split(", url:").next().unwrap_or(words);
+    EngineEvent::Error(format!("{AUTH_REQUIRED}{words}"))
 }
 
 /// A turn's JSON-RPC channel to one `codex app-server` child.
-struct AppServer {
+pub(super) struct AppServer {
     /// Shared with the registry: the answer command writes a parked question's
     /// response on this same pipe, so the lock is the only serialization point
     /// between the two writers.
@@ -184,7 +213,7 @@ impl AppServer {
     }
 
     /// Send a request and return the id key its reply will carry.
-    async fn request(&mut self, method: &str, params: Value) -> Result<String, String> {
+    pub(super) async fn request(&mut self, method: &str, params: Value) -> Result<String, String> {
         let id = self.next_id;
         self.next_id += 1;
         self.write(&jsonrpc_request(id, method, params)).await?;
@@ -200,7 +229,7 @@ impl AppServer {
     /// alone a notification, id alone a reply) because codex speaks plain
     /// JSON-RPC, unlike the ACP framing the sibling drivers parse. A `None`
     /// deadline reads on until the expectation, the CLI's EOF, or a kill.
-    async fn pump(
+    pub(super) async fn pump(
         &mut self,
         label: &str,
         expect: Expect<'_>,
@@ -548,13 +577,16 @@ fn handle_notification(
                 .unwrap_or("");
             if failed || !message.is_empty() {
                 flush_turn_totals(core, state, view);
+                let refused = turn.and_then(|turn| turn.get("error")).is_some_and(is_unauthorized);
                 core.dispatch_event(
                     state,
-                    EngineEvent::Error(if message.is_empty() {
-                        "codex reported a failed turn".to_string()
+                    if view.own_account && refused {
+                        auth_required(message)
+                    } else if message.is_empty() {
+                        EngineEvent::Error("codex reported a failed turn".to_string())
                     } else {
-                        message.to_string()
-                    }),
+                        EngineEvent::Error(message.to_string())
+                    },
                 );
             }
             return Handled::Ended;
@@ -562,6 +594,18 @@ fn handle_notification(
         // Non-terminal by contract (`willRetry`): the CLI is retrying an
         // upstream call, so the turn keeps running and the UI shows a notice.
         "error" => {
+            // Nobody signed in: no retry can change that, so the turn ends here
+            // instead of after a series of them. With a sign-in a 401 may only
+            // mean an old token, which the CLI renews by itself.
+            let details = params.pointer("/error/additionalDetails").and_then(Value::as_str).unwrap_or("");
+            if view.own_account
+                && details.contains("Missing bearer")
+                && params.get("error").is_some_and(is_unauthorized)
+            {
+                flush_turn_totals(core, state, view);
+                core.dispatch_event(state, auth_required(details));
+                return Handled::Ended;
+            }
             let message = params
                 .pointer("/error/message")
                 .and_then(Value::as_str)
@@ -1675,10 +1719,10 @@ fn session_provider_id(db: &thock_db::Db, session_id: &str) -> Option<String> {
     .flatten()
 }
 
-struct SpawnedCodex {
-    child: Child,
-    server: AppServer,
-    stderr_buf: Arc<Mutex<String>>,
+pub(super) struct SpawnedCodex {
+    pub(super) child: Child,
+    pub(super) server: AppServer,
+    pub(super) stderr_buf: Arc<Mutex<String>>,
     /// Kill-on-close job guard (Windows): drops after teardown, sweeping any
     /// grandchild the CLI orphaned before `taskkill /T` could see a tree.
     #[cfg(windows)]
@@ -1690,7 +1734,7 @@ struct SpawnedCodex {
 /// because a dropped driver future must never orphan the CLI. Unlike the ACP
 /// spawn the reader is kept in the struct: this transport answers server
 /// requests on the same pipe while it reads, so both ends stay live.
-fn spawn_app_server(command: &mut Command, workspace: &Path) -> Result<SpawnedCodex, String> {
+pub(super) fn spawn_app_server(command: &mut Command, workspace: &Path) -> Result<SpawnedCodex, String> {
     command
         .current_dir(workspace)
         .stdin(Stdio::piped())
@@ -1739,6 +1783,7 @@ pub async fn run_app_server_turn(
     let mut view = TurnView::default();
     view.plan_mode = req.permission.as_deref() == Some("plan");
     view.workspace = req.workspace.to_string_lossy().into_owned();
+    view.own_account = uses_own_account(&built.command);
     let preassigned_session_id = req.session_id.clone();
     // Abort-safe backstop: the by-name removals below only run when the task
     // finishes normally. An abort or a panic would otherwise leave this run's
@@ -1933,7 +1978,7 @@ struct TurnStarted {
 ///   sign-in for gateway-OAuth providers: a missing or rejected gateway token
 ///   fails with "Gateway sign-in required" until the user signs in with Codex.
 /// - Codex hooks receive `client: "codex-backend"`.
-fn initialize_params(experimental: bool) -> Value {
+pub(super) fn initialize_params(experimental: bool) -> Value {
     json!({
         "clientInfo": { "name": "codex-backend", "version": "" },
         "capabilities": { "experimentalApi": experimental },
@@ -2485,6 +2530,7 @@ pub async fn run_plan_decision(
     // revision of the same planId. An execution turn must never produce one.
     view.plan_mode = decision == PlanDecision::RequestChanges;
     view.workspace = review.workspace_path.clone();
+    view.own_account = uses_own_account(&built.command);
 
     // Phase A (synchronous): spawn → initialize → resume → verify → one
     // atomic turn/start. Only a server-acknowledged turn returns Ok.
@@ -2648,7 +2694,7 @@ async fn finish_decision_turn(
 /// Reduce a failure to what the user should read: the CLI's own rpc message,
 /// else its stderr tail (a crash or a rejected launch speaks there), else the
 /// driver's own words.
-fn terminal_message(raw: String, stderr_buf: &Mutex<String>) -> String {
+pub(super) fn terminal_message(raw: String, stderr_buf: &Mutex<String>) -> String {
     if let Some(rest) = raw.strip_prefix("rpc:") {
         if let Some((_, message)) = rest.split_once(':') {
             if !message.trim().is_empty() {
@@ -3599,6 +3645,78 @@ require('node:readline').createInterface({input: process.stdin}).on('line', line
         assert_eq!(events.len(), 1, "{events:?}");
         assert_eq!(events[0].0, "error");
         assert_eq!(events[0].1, json!("stream disconnected"));
+    }
+
+    /// What codex 0.180.0 really sends without a sign-in: ten retries over 17
+    /// seconds, then this failed turn.
+    fn unauthorized(will_retry: bool) -> Value {
+        let words = "unexpected status 401 Unauthorized: Missing bearer or basic authentication in header, url: https://api.openai.com/v1/responses, cf-ray: 1";
+        if will_retry {
+            json!({ "method": "error", "params": { "willRetry": true, "threadId": "t1", "error": {
+                "message": "Reconnecting... 2/5",
+                "codexErrorInfo": { "responseStreamDisconnected": { "httpStatusCode": 401 } },
+                "additionalDetails": words,
+            } } })
+        } else {
+            json!({ "method": "turn/completed", "params": { "threadId": "t1", "turn": {
+                "id": "turn-1", "status": "failed", "error": {
+                    "message": words,
+                    "codexErrorInfo": { "httpConnectionFailed": { "httpStatusCode": 401 } },
+                },
+            } } })
+        }
+    }
+
+    fn outcome(own_account: bool, frame: &Value) -> (bool, Vec<(String, Value)>) {
+        let (core, _registry, emitter) = test_core();
+        let mut state = TurnState::new(None);
+        let mut view = TurnView { own_account, ..TurnView::default() };
+        let ended = matches!(route(&core, &mut state, &mut view, frame), Handled::Ended);
+        (ended, flushed(&core, &emitter))
+    }
+
+    #[tokio::test]
+    async fn a_turn_without_a_sign_in_asks_for_one() {
+        let wanted = json!("AuthRequired: unexpected status 401 Unauthorized: Missing bearer or basic authentication in header");
+        for will_retry in [false, true] {
+            let (ended, events) = outcome(true, &unauthorized(will_retry));
+            assert!(ended, "nothing to wait for: retries cannot sign in");
+            assert_eq!(events, vec![("error".to_string(), wanted.clone())]);
+        }
+        let mut refused = unauthorized(false);
+        refused["params"]["turn"]["error"] =
+            json!({ "message": "Please sign in again.", "codexErrorInfo": "unauthorized" });
+        assert_eq!(outcome(true, &refused).1[0].1, json!("AuthRequired: Please sign in again."));
+    }
+
+    #[tokio::test]
+    async fn a_refused_key_of_a_channel_is_not_a_missing_sign_in() {
+        let (ended, events) = outcome(false, &unauthorized(false));
+        assert!(ended);
+        assert!(events[0].1.as_str().unwrap().starts_with("unexpected status 401"), "{events:?}");
+        assert!(!outcome(false, &unauthorized(true)).0);
+    }
+
+    /// Signed in, the CLI renews its token on a 401 and tries again.
+    #[tokio::test]
+    async fn a_retry_that_may_renew_the_token_goes_on() {
+        let mut frame = unauthorized(true);
+        frame["params"]["error"]["additionalDetails"] =
+            json!("unexpected status 401 Unauthorized: token expired, url: x");
+        assert!(!outcome(true, &frame).0);
+    }
+
+    #[test]
+    fn a_command_with_a_channel_does_not_use_the_own_account() {
+        let mut own = Command::new("codex");
+        own.args(["-c", "features.skill_mcp_dependency_install=false", "app-server"]);
+        assert!(uses_own_account(&own));
+        let mut keyed = Command::new("codex");
+        keyed.env("THOCK_CODEX_API_KEY", "k");
+        assert!(!uses_own_account(&keyed));
+        let mut routed = Command::new("codex");
+        routed.args(["-c", "model_provider=\"relay\""]);
+        assert!(!uses_own_account(&routed));
     }
 
     #[tokio::test]

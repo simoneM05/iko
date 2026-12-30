@@ -116,14 +116,27 @@ enum Target {
     Refused,
 }
 
+/// https, or a site of this computer with a name of its own
+/// (`http://shop.localhost`, web-page.ts), which may sign in through another.
+fn is_page(url: &str) -> bool {
+    const TAURIS: [&str; 4] = ["tauri.localhost", "ipc.localhost", "asset.localhost", "thock-preview.localhost"];
+    tauri::Url::parse(url).is_ok_and(|parsed| match parsed.scheme() {
+        "https" => true,
+        "http" => {
+            parsed.username().is_empty()
+                && parsed.host_str().is_some_and(|host| host.ends_with(".localhost") && !TAURIS.contains(&host))
+        }
+        _ => false,
+    })
+}
+
 fn target(url: &str) -> Target {
     // What a page builds for itself (frames, workers): no address of its own.
-    if url.is_empty() || ["about:", "blob:https://", "data:"].iter().any(|own| url.starts_with(own)) {
+    if url.is_empty() || ["about:", "data:"].iter().any(|own| url.starts_with(own)) || is_page(url.strip_prefix("blob:").unwrap_or(url)) {
         return Target::Here;
     }
     match tauri::Url::parse(url) {
         Ok(parsed) => match parsed.scheme() {
-            "https" => Target::Here,
             "http" | "mailto" => Target::SystemBrowser,
             _ => Target::Refused,
         },
@@ -131,11 +144,11 @@ fn target(url: &str) -> Target {
     }
 }
 
-/// An address the panel may ask for: https, a host, no name or password in it.
+/// An address the panel may ask for: a page, a host, no name or password in it.
 fn page_address(url: &str) -> Result<String, String> {
     let parsed = tauri::Url::parse(url).map_err(|error| format!("not an address: {error}"))?;
-    if parsed.scheme() != "https" || parsed.host_str().is_none() || !parsed.username().is_empty() || parsed.password().is_some() {
-        return Err("only https pages open here".into());
+    if !is_page(url) || parsed.host_str().is_none() || !parsed.username().is_empty() || parsed.password().is_some() {
+        return Err("only https pages, and sites of this computer, open here".into());
     }
     Ok(parsed.into())
 }
@@ -220,7 +233,7 @@ mod platform {
 
 #[cfg(target_os = "linux")]
 mod platform {
-    use super::{progress, target, Area, NewTab, Place, SiteViewState, Step, Target, CHANGED_EVENT, MAX_TITLE, NEW_TAB_EVENT};
+    use super::{is_page, progress, target, Area, NewTab, Place, SiteViewState, Step, Target, CHANGED_EVENT, MAX_TITLE, NEW_TAB_EVENT};
     use gtk::{cairo, gdk, gio, glib, prelude::*};
     use std::cell::{Cell, RefCell};
     use std::collections::BTreeMap;
@@ -400,7 +413,7 @@ mod platform {
             Step::Back => web.go_back(),
             // A page that did not load has nothing to reload.
             Step::Reload if failed.get() => {
-                let url = web.uri().filter(|uri| uri.starts_with("https://")).map(|uri| uri.to_string());
+                let url = web.uri().filter(|uri| is_page(uri)).map(|uri| uri.to_string());
                 web.load_uri(&url.unwrap_or(asked));
             }
             Step::Reload => web.reload(),
@@ -580,7 +593,7 @@ mod platform {
                 let url = action.request().and_then(|request| request.uri()).unwrap_or_default();
                 match (target(&url), view) {
                     // Only an address the panel itself could be given.
-                    (Target::Here, Some(view)) if url.starts_with("https://") => match asked_aside(&action) {
+                    (Target::Here, Some(view)) if is_page(&url) => match asked_aside(&action) {
                         Some(Aside::TabBehind) => new_tab(&app, view, &url, false),
                         Some(Aside::SystemBrowser) => open_outside(web, false, &url),
                         None => return false,
@@ -607,7 +620,7 @@ mod platform {
                 // A link to a new tab. A sign-in window has none: it follows it.
                 if action.navigation_type() == NavigationType::LinkClicked {
                     match view {
-                        Some(view) if url.starts_with("https://") => new_tab(&app, view, &url, true),
+                        Some(view) if is_page(&url) => new_tab(&app, view, &url, true),
                         _ => web.load_uri(&url),
                     }
                     return None;
@@ -678,7 +691,7 @@ mod platform {
             move |web: &WebView| {
                 let state = SiteViewState {
                     view,
-                    url: web.uri().map(|uri| uri.to_string()).filter(|uri| uri.starts_with("https://")).unwrap_or_else(|| asked.clone()),
+                    url: web.uri().map(|uri| uri.to_string()).filter(|uri| is_page(uri)).unwrap_or_else(|| asked.clone()),
                     title: web.title().map(|title| title.trim().chars().take(MAX_TITLE).collect()).unwrap_or_default(),
                     loading: web.is_loading(),
                     ready: ready.get(),
@@ -843,6 +856,19 @@ mod tests {
             "asset://localhost/etc/passwd", "thock-preview://localhost/x", "https://user@claude.ai", "https://:x@example.com", "claude.ai", "",
         ] {
             assert!(page_address(url).is_err(), "{url}");
+        }
+    }
+
+    #[test]
+    fn a_named_site_of_this_computer_is_a_page_and_so_is_its_sign_in() {
+        for url in ["http://shop.localhost/", "http://id.shop.localhost:8080/authorize?a=b"] {
+            assert_eq!(page_address(url).unwrap(), url);
+            assert_eq!(target(url), Target::Here, "{url}");
+        }
+        assert_eq!(target("blob:http://shop.localhost/1"), Target::Here);
+        for url in ["http://tauri.localhost/", "http://ipc.localhost/x", "http://asset.localhost/etc/passwd", "http://user@shop.localhost/", "http://shop.localhost.example.com/", "http://localhost:5173/"] {
+            assert!(page_address(url).is_err(), "{url}");
+            assert_ne!(target(url), Target::Here, "{url}");
         }
     }
 

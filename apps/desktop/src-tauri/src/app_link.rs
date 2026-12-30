@@ -303,13 +303,13 @@ fn why_not_published(error: &PublishError) -> String {
         },
         PublishError::FileTooLarge => "the file is larger than claude.ai accepts.".into(),
         PublishError::FileTooLargeToRead => "the file is too large for Claude Code to read. Make it smaller, for example with lighter images.".into(),
-        PublishError::PermissionDenied => "Claude Code refused to publish it.".into(),
+        PublishError::PermissionDenied(what) => format!("Claude Code asked for or refused a permission: {what}"),
         PublishError::Timeout => "it took too long. The page may be there all the same: the user can look on claude.ai before trying again.".into(),
         PublishError::UrlNotFound => "Claude Code finished without giving the link. The page may be there all the same: the user can look on claude.ai.".into(),
         PublishError::Cancelled => "it was stopped.".into(),
         PublishError::Busy => "Iko is publishing another page. Try again when it has finished.".into(),
         PublishError::Declined(words) => format!("the Claude session that publishes ended without doing it. It said: {words}"),
-        PublishError::UnexpectedAction => "the Claude session that publishes tried to do something else, so Iko stopped it.".into(),
+        PublishError::UnexpectedAction(what) => format!("the Claude session that publishes tried to do something else, so Iko stopped it: {what}. Trying again rarely helps: tell the user."),
         PublishError::Failed(detail) => detail.clone(),
     };
     format!("Not published: {reason}")
@@ -443,6 +443,8 @@ mod tests {
             (PublishError::NotLoggedIn, "claude auth login"),
             (PublishError::InvalidFile("type".into()), ".html"),
             (PublishError::Busy, "another page"),
+            (PublishError::UnexpectedAction("Bash(command)".into()), "Bash(command)"),
+            (PublishError::PermissionDenied("Tool use".into()), "Tool use"),
             (PublishError::Declined("no".into()), "It said: no"),
         ] {
             let said = why_not_published(&error);

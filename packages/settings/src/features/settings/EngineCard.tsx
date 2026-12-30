@@ -54,7 +54,7 @@ const LINK = cn("flex cursor-pointer items-center gap-1 rounded-[9px] px-2 py-1.
 const BOX = "rounded-[13px] bg-foreground/8 transition-colors duration-150";
 
 /** The engines with a part too long for a card, and what it is about. */
-const LONG_AREA: Partial<Record<EngineId, "access" | "signIn" | "host">> = { pi: "access", omp: "access", codebuddy: "signIn", dsh: "host" };
+const LONG_AREA: Partial<Record<EngineId, "access" | "signIn" | "host">> = { pi: "access", omp: "access", ...(isWeb ? {} : { codex: "signIn" as const }), codebuddy: "signIn", dsh: "host" };
 
 export function limitName(row: LimitRow, t: (key: string, options?: Record<string, unknown>) => string): string {
   return isFiveHours(row.window.id) ? t("pages.engines.fiveHours") : windowLabel(row.window.id, t);

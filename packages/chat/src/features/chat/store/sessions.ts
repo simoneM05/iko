@@ -1367,7 +1367,7 @@ export function createSessionActions(
       }
     },
 
-    forkSession: async (engine, sessionId, workspacePath, anchor, how) => {
+    forkSession: async (engine, sessionId, workspacePath, anchor) => {
       const key = sessionKey(engine, sessionId, workspacePath);
       // Re-entry guard: a fork is a "persisted on click" IPC; a double click makes the backend create two branches -
       // each gets its own title number, and the user ends up with two identical-looking sessions. While a fork from the same source session is in flight,
@@ -1395,8 +1395,7 @@ export function createSessionActions(
         } catch (error) {
           // Say **what** failed: a bare raw error doesn't tell the user that the fork went wrong
           // (e.g. the turn couldn't be located, or the source file was changed externally).
-          if (how?.quiet) console.warn("[fork] no copy of the conversation", error);
-          else set({ actionError: i18n.t("chat.forkFailed", { reason: errorText(error) }) });
+          set({ actionError: i18n.t("chat.forkFailed", { reason: errorText(error) }) });
           return null;
         }
         // The branch's `sessions` row is written by the backend under the **source session's workspace**, and the tab must follow it,
@@ -1419,7 +1418,6 @@ export function createSessionActions(
           sessionId: plan.targetSessionId,
           workspacePath: branchWorkspace,
         };
-        how?.beforeOpen?.();
         set((s) => {
           // Don't insert this branch again if it is already open (repeated click).
           const openTabs = s.openTabs.some((t) =>

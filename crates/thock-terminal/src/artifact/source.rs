@@ -135,6 +135,12 @@ impl Staged {
         Ok(staged)
     }
 
+    /// The name a page has among the files of its artifact.
+    pub fn page_name(&self) -> &'static str {
+        let markdown = self.file.extension().is_some_and(|ext| ext == "md");
+        if markdown { "index.md" } else { "index.html" }
+    }
+
     /// Whether a path named by the tool call is the staged file.
     pub fn is_file(&self, path: &str) -> bool {
         let candidate = self.dir.join(path);

@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { ModalShell } from "@thock/ui/components/dialogs";
-import { Button, StatusMark } from "@thock/ui/kit/primitives";
+import { Button, Icon } from "@thock/ui/kit/primitives";
 import { useCopied } from "@thock/ipc/hooks/use-copied";
 import { openLink } from "@thock/workbench/features/site/open-link";
 import { useArtifactPublish, type ArtifactError } from "./artifact-publish";
@@ -131,7 +131,7 @@ export function ArtifactPublishDialog() {
           }
         >
           <p role="status" className="flex items-center gap-2 text-ui text-fg-2">
-            <StatusMark status="working" />
+            <Icon name="working" size="inline" className="animate-spin text-working" />
             {t(`files.artifact.stage.${state.stage}`)}
           </p>
         </ModalShell>

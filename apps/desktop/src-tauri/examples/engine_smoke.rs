@@ -47,6 +47,7 @@ async fn run_one(engine_id: &str, workspace: &PathBuf) -> Result<(), String> {
         allowed_tools: None,
         memory_bot: None,
         no_tools: false,
+        app_server: None,
     };
     let bin = which::which(if engine_id == "minimax" { "mcode" } else { engine_id })
         .map(|p| p.to_string_lossy().to_string())

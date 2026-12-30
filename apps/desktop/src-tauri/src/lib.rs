@@ -5,6 +5,7 @@ mod app_link;
 pub mod app_update;
 pub mod app_menu;
 pub mod artifact;
+pub mod codex_login;
 mod autostart;
 pub use thock_agents::bots;
 mod claude_browser;
@@ -226,6 +227,7 @@ pub fn run() {
                 ),
             });
             app.manage(artifact::ArtifactState(Default::default()));
+            app.manage(codex_login::CodexLoginState(Default::default()));
             app.manage(app_update::AppUpdateState::default());
             // Accesso in LAN (thock-remote).
             app.manage(web::WebAccessState::default());
@@ -522,6 +524,7 @@ pub fn run() {
             engine::claude_context::context_summary,
             engine::claude_context::context_summary_cancel,
             engine::claude_context::commit_message,
+            engine::side_question::side_question,
             engine::claude_context::context_read_instructions,
             engine::claude_context::context_set_project,
             engine::claude_context::context_write_instructions,
@@ -719,6 +722,10 @@ pub fn run() {
             artifact::artifact_restore,
             artifact::artifact_version_open,
             artifact::artifact_forget,
+            // sign-in to Codex: desktop only, never in web/dispatch.rs.
+            codex_login::codex_account,
+            codex_login::codex_login,
+            codex_login::codex_login_cancel,
             // terminal
             terminal::terminal_host_info,
             terminal::terminal_shells,
@@ -776,6 +783,9 @@ pub fn run() {
                 if let Some(artifact) = app.try_state::<artifact::ArtifactState>() {
                     artifact.0.kill_all();
                 }
+                if let Some(codex) = app.try_state::<codex_login::CodexLoginState>() {
+                    codex.0.kill_all();
+                }
                 if let Some(metrics) = app.try_state::<metrics::MetricsState>() {
                     metrics.stop();
                 }
@@ -796,6 +806,9 @@ pub(crate) fn reap_children<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     }
     if let Some(artifact) = app.try_state::<artifact::ArtifactState>() {
         artifact.0.kill_all();
+    }
+    if let Some(codex) = app.try_state::<codex_login::CodexLoginState>() {
+        codex.0.kill_all();
     }
     if let Some(terminal) = app.try_state::<terminal::TerminalState>() {
         tauri::async_runtime::block_on(terminal::kill_all(&terminal.terminals));

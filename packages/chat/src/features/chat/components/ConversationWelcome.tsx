@@ -2,7 +2,8 @@ import { useTranslation } from "react-i18next";
 import { useGitStore } from "@thock/git/features/git/store";
 import { Icon, Kbd, ThockMark } from "@thock/ui/kit/primitives";
 import { engineDisplayName } from "../../../components/application/ai-chat/session-engine-filter";
-import { useChatStore } from "../store";
+import { sessionKey, useChatStore } from "../store";
+import { useSingleUse } from "../single-use";
 import { centerColumnClass } from "../chat-column";
 import type { ActiveSession } from "../store";
 
@@ -19,6 +20,8 @@ export function ConversationWelcome({ active }: { active: ActiveSession | null }
   const branch = useGitStore((s) => (active ? s.statusByWorkspace[active.workspacePath]?.branch : undefined));
   const project = workspaces.find((w) => w.path === active?.workspacePath);
   const wide = useChatStore((s) => s.wideLayout);
+
+  const singleUse = useSingleUse(active ? sessionKey(active.engine, active.sessionId, active.workspacePath) : "");
 
   if (!active) {
     return (
@@ -44,11 +47,12 @@ export function ConversationWelcome({ active }: { active: ActiveSession | null }
     <div className="flex flex-1 items-end justify-center px-4 pb-10">
       {/* Same track as the composer, so the welcome and the field share one left edge. */}
       <div className={`flex flex-col gap-5 px-4 ${centerColumnClass(wide)}`}>
-        <div className="flex flex-col gap-2">
+        <div key={String(singleUse)} className={singleUse ? "k-enter flex flex-col gap-2" : "flex flex-col gap-2"}>
           <ThockMark size={30} />
           <h2 className="text-[24px] leading-8 font-semibold tracking-[-0.015em] text-fg-1">
-            {t("shell.empty.title")}
+            {t(singleUse ? "chat.singleUse.title" : "shell.empty.title")}
           </h2>
+          {singleUse && <p className="max-w-[52ch] text-read text-fg-2">{t("chat.singleUse.body")}</p>}
           <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-read text-fg-2">
             <span>{t("shell.welcome.runsIn")}</span>
             {project && (

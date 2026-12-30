@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { AiChatRepoSection, AiChatThread } from "@thock/chat/components/application/ai-chat/sidebar-types";
 import { useGitStore } from "@thock/git/features/git/store";
 import { EngineIcon } from "@thock/ui/components/foundations/icons/engine-icon";
-import { Icon, kx } from "@thock/ui/kit/primitives";
+import { Icon, StatusMark } from "@thock/ui/kit/primitives";
 import { EmptyState, PageFrame } from "./PageFrame";
 
 interface Row {
@@ -79,7 +79,7 @@ function ThreadList(props: { title: string; rows: Row[]; icon: "waiting" | "work
               onClick={() => thread.id && props.onSelect(thread.id)}
               className="k-press flex h-10 w-full cursor-pointer items-center gap-2 px-3 text-left text-ui transition-colors duration-(--k-dur-instant) hover:bg-hover"
             >
-              <Icon name={props.icon} className={kx("text-fg-3", props.icon === "working" && "animate-spin")} />
+              <StatusMark status={props.icon} />
               {thread.engine && <EngineIcon engine={thread.engine as never} size={14} />}
               <span className="min-w-0 flex-1 truncate text-fg-1">{thread.label}</span>
               <span className="truncate text-small text-fg-3">{project}</span>

@@ -35,9 +35,9 @@ export interface QueuedMessage {
   auto?: boolean;
 }
 
-/** One step of queue reorder, as on screen: the first to leave is on top, so
- *  "up" sends sooner and "down" later. */
-export type QueueMoveDirection = "up" | "down";
+/** What to do with a message written while the agent works: wait for the end
+ *  of the turn, reach the agent as it works, or stop it and leave now. */
+export type SendWhileRunning = "queue" | "steer" | "stop";
 
 export interface SessionState {
   messages: Message[];

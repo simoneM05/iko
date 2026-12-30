@@ -19,6 +19,21 @@ use super::PublishError;
 const PUBLISH_KEYS: [&str; 8] =
     ["action", "file_path", "url", "icon", "favicon", "title", "description", "label"];
 
+/// The tools Claude Code has in place of `Artifact` for some logins, since
+/// 2.1.358. A server built into the CLI: `--strict-mcp-config` leaves it.
+pub const SERVER: &str = "mcp__claude-artifacts";
+/// Inputs of its `publish_files`, for a new page and for one that exists.
+/// `base_version`, `shared_live` and `artifact_title` only say which version
+/// of the page, and whose, is being replaced.
+const NEW_KEYS: [&str; 5] = ["files", "title", "icon", "favicon", "description"];
+const UPDATE_KEYS: [&str; 9] = [
+    "files", "title", "icon", "favicon", "description", "slug", "base_version", "shared_live", "artifact_title",
+];
+
+fn server_tool(name: &str) -> Option<&str> {
+    name.strip_prefix(SERVER)?.strip_prefix("__")
+}
+
 #[derive(Debug, PartialEq)]
 pub struct ToolPublished {
     pub url: String,
@@ -67,8 +82,8 @@ impl<'a> Transcript<'a> {
         match kind {
             "api-request-shape" => {
                 if let Some(tools) = record.pointer("/shape/tools").and_then(Value::as_array) {
-                    self.offered =
-                        Some(tools.iter().any(|tool| tool["name"].as_str() == Some("Artifact")));
+                    let publishes = |name: &str| name == "Artifact" || server_tool(name) == Some("publish_files");
+                    self.offered = Some(tools.iter().filter_map(|tool| tool["name"].as_str()).any(publishes));
                 }
                 Vec::new()
             }
@@ -95,26 +110,51 @@ impl<'a> Transcript<'a> {
                 self.last_text = block["text"].as_str().unwrap_or("").to_string();
                 None
             }
-            "tool_use" => match block["name"].as_str()? {
-                // Confined to the staging folder by `--restricted`.
-                "Read" => Some(Step::Reading),
-                "Artifact" => {
-                    let input = &block["input"];
-                    if !self.is_expected(input) {
-                        return Some(Step::Failed(PublishError::UnexpectedAction));
-                    }
-                    let id = block["id"].as_str()?.to_string();
-                    self.awaiting.push(id.clone());
-                    if !is_publish(input) {
-                        return None;
-                    }
-                    self.publish_calls.push(id);
-                    Some(Step::Publishing)
+            "tool_use" => {
+                let (name, input) = (block["name"].as_str()?, &block["input"]);
+                let publishes = match (name, server_tool(name)) {
+                    // Confined to the staging folder by `--restricted`.
+                    ("Read", _) => return Some(Step::Reading),
+                    // Only makes the tools below known to the model.
+                    ("ToolSearch", _) => return None,
+                    ("Artifact", _) if self.is_expected(input) => is_publish(input),
+                    (_, Some("publish_files")) if self.is_expected_files(input) => true,
+                    // The server's own instructions.
+                    (_, Some("guide")) => false,
+                    (_, Some("get_artifact" | "list_files" | "read_file")) if self.is_existing(&input["slug"]) => false,
+                    _ => return Some(Step::Failed(PublishError::UnexpectedAction(call_shape(name, input)))),
+                };
+                let id = block["id"].as_str()?.to_string();
+                self.awaiting.push(id.clone());
+                if !publishes {
+                    return None;
                 }
-                _ => Some(Step::Failed(PublishError::UnexpectedAction)),
-            },
+                self.publish_calls.push(id);
+                Some(Step::Publishing)
+            }
             _ => None,
         }
+    }
+
+    /// `slug` is the page to update: its id or its link.
+    fn is_existing(&self, slug: &Value) -> bool {
+        let (Some(slug), Some(existing)) = (slug.as_str(), self.existing_url) else {
+            return false;
+        };
+        same_artifact(slug, existing) || same_artifact(&format!("https://claude.ai/code/artifact/{slug}"), existing)
+    }
+
+    /// The staged file, alone, as the page itself.
+    fn is_expected_files(&self, input: &Value) -> bool {
+        let keys: &[&str] = if self.existing_url.is_some() { &UPDATE_KEYS } else { &NEW_KEYS };
+        let place_ok = self.existing_url.is_none() || self.is_existing(&input["slug"]);
+        let keys_ok = input.as_object().is_some_and(|map| map.keys().all(|key| keys.contains(&key.as_str())));
+        let file_ok = matches!(input["files"].as_array().map(Vec::as_slice), Some([file]) if {
+            file.as_object().is_some_and(|map| map.len() == 2)
+                && file["as"].as_str() == Some(self.staged.page_name())
+                && file["path"].as_str().is_some_and(|path| self.staged.is_file(path))
+        });
+        place_ok && keys_ok && file_ok
     }
 
     /// Publishing the staged file to the expected place, or reading the page
@@ -151,11 +191,17 @@ impl<'a> Transcript<'a> {
         if !self.publish_calls.iter().any(|call| call == id) {
             return None;
         }
+        // `Artifact` answers with a record, the server with JSON as text.
+        let from_text = match result["url"] {
+            Value::Null => first_json(&block_text(&block["content"])),
+            _ => None,
+        };
+        let result = from_text.as_ref().unwrap_or(result);
         let Some(url) = result["url"].as_str().and_then(artifact_url) else {
             return Some(Step::Failed(PublishError::UrlNotFound));
         };
         if self.existing_url.is_some_and(|existing| !same_artifact(existing, &url)) {
-            return Some(Step::Failed(PublishError::UnexpectedAction));
+            return Some(Step::Failed(PublishError::UnexpectedAction("another page".into())));
         }
         Some(Step::Published(ToolPublished {
             url,
@@ -194,6 +240,23 @@ fn is_publish(input: &Value) -> bool {
     matches!(input["action"].as_str(), None | Some("publish"))
 }
 
+/// Names only, for the error: the tool and the inputs it was given. Both come
+/// from the model, so only what a name is made of.
+fn call_shape(tool: &str, input: &Value) -> String {
+    let name = |text: &str| -> String {
+        text.chars().filter(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-')).take(60).collect()
+    };
+    let mut keys: Vec<_> = input.as_object().into_iter().flat_map(|map| map.keys()).map(|key| name(key)).collect();
+    keys.sort();
+    keys.truncate(12);
+    format!("{}({})", name(tool), keys.join(", "))
+}
+
+/// The value a text starts with; the server may add notes after it.
+fn first_json(text: &str) -> Option<Value> {
+    serde_json::Deserializer::from_str(text).into_iter().next()?.ok()
+}
+
 fn block_text(content: &Value) -> String {
     match content {
         Value::String(text) => text.clone(),
@@ -209,12 +272,12 @@ fn classify(error: &str) -> PublishError {
     let has = |needles: &[&str]| needles.iter().any(|needle| lower.contains(needle));
     if has(&["claude.ai login", "/login"]) {
         PublishError::NotLoggedIn
-    } else if has(&["no such tool available", "turned off", "not enabled", "disabled"]) {
+    } else if has(&["no such tool available", "turned off", "tool is off", "not enabled", "disabled"]) {
         PublishError::ArtifactsDisabled
     } else if has(&["too large", "exceeds", "mib or smaller"]) {
         PublishError::FileTooLarge
     } else if has(&["permission", "denied", "doesn't want to proceed"]) {
-        PublishError::PermissionDenied
+        PublishError::PermissionDenied(shorten(error))
     } else {
         PublishError::Failed(shorten(error))
     }
@@ -349,7 +412,7 @@ mod tests {
     fn stops_calls_outside_the_task() {
         let root = Scratch::new();
         let staged = staged(&root);
-        let stop = [Step::Failed(PublishError::UnexpectedAction)];
+        let stopped = |steps: Vec<Step>| matches!(&steps[..], [Step::Failed(PublishError::UnexpectedAction(_))]);
         for input in [
             json!({"file_path":"/etc/hostname"}),
             json!({"file_path":"p.html","url":OTHER}),
@@ -360,7 +423,7 @@ mod tests {
             json!({"action":"read","url":URL}),
         ] {
             let mut t = Transcript::new(&staged, None);
-            assert_eq!(t.line(&call(input.clone())), stop, "{input}");
+            assert!(stopped(t.line(&call(input.clone()))), "{input}");
             assert!(!t.take_approval(), "{input}");
         }
         for input in [
@@ -370,11 +433,81 @@ mod tests {
             json!({"action":"read","url":OTHER}),
         ] {
             let mut t = Transcript::new(&staged, Some(URL));
-            assert_eq!(t.line(&call(input.clone())), stop, "{input}");
+            assert!(stopped(t.line(&call(input.clone()))), "{input}");
         }
         let bash = json!({"type":"assistant","message":{"content":[
-            {"type":"tool_use","id":"b","name":"Bash","input":{}}]}});
-        assert_eq!(Transcript::new(&staged, None).line(&bash.to_string()), stop);
+            {"type":"tool_use","id":"b","name":"Bash","input":{"command":"cat /secret","a\nb":1}}]}});
+        // Says what was stopped, by names alone.
+        let named = [Step::Failed(PublishError::UnexpectedAction("Bash(ab, command)".into()))];
+        assert_eq!(Transcript::new(&staged, None).line(&bash.to_string()), named);
+    }
+
+    fn server_call(tool: &str, input: Value) -> String {
+        json!({"type":"assistant","message":{"content":[
+            {"type":"tool_use","id":"t1","name":format!("mcp__claude-artifacts__{tool}"),"input":input}]}})
+        .to_string()
+    }
+
+    #[test]
+    fn the_tools_that_replace_artifact_have_the_same_limits() {
+        let root = Scratch::new();
+        let staged = staged(&root);
+        const ID: &str = "05f2520e-059b-4eef-9098-b9ffe8cf94d3";
+        let page = json!([{"as":"index.html","path":"p.html"}]);
+        let run = |existing, tool: &str, input: Value| {
+            let mut t = Transcript::new(&staged, existing);
+            let steps = t.line(&server_call(tool, input));
+            (steps, t.take_approval())
+        };
+        for (existing, tool, input) in [
+            (None, "publish_files", json!({"files":page,"title":"T","icon":"chart"})),
+            (None, "publish_files", json!({"files":[{"as":"index.html","path":staged.file}],"title":"T"})),
+            (Some(URL), "publish_files", json!({"files":page,"slug":ID,"base_version":"1-a"})),
+            (Some(URL), "publish_files", json!({"files":page,"slug":URL,"base_version":"1-a","shared_live":"users","artifact_title":"T"})),
+        ] {
+            assert_eq!(run(existing, tool, input.clone()), (vec![Step::Publishing], true), "{input}");
+        }
+        for (existing, tool, input) in [(None, "guide", json!({"topic":"x"})), (Some(URL), "get_artifact", json!({"slug":ID}))] {
+            assert_eq!(run(existing, tool, input), (vec![], true), "{tool}");
+        }
+        let other = "11111111-059b-4eef-9098-b9ffe8cf94d3";
+        for (existing, tool, input) in [
+            (None, "publish_files", json!({"files":[{"as":"index.html","path":"/etc/hostname"}]})),
+            (None, "publish_files", json!({"files":[{"as":"index.html","path":"p.html"},{"as":"k","path":"/home/u/.ssh/id_rsa"}]})),
+            (None, "publish_files", json!({"files":[{"as":"data.json","path":"p.html"}]})),
+            (None, "publish_files", json!({"files":[{"as":"index.html","path":"p.html","more":1}]})),
+            (None, "publish_files", json!({"files":[]})),
+            (None, "publish_files", json!({"files":page,"capabilities":{}})),
+            // A page that is not the one confirmed.
+            (None, "publish_files", json!({"files":page,"slug":ID,"base_version":"1-a"})),
+            (Some(URL), "publish_files", json!({"files":page,"title":"T"})),
+            (Some(URL), "publish_files", json!({"files":page,"slug":other,"base_version":"1-a"})),
+            (None, "get_artifact", json!({"slug":ID})),
+            (Some(URL), "get_artifact", json!({"slug":other})),
+            (Some(URL), "edit_version", json!({"slug":ID})),
+            (None, "list_artifacts", json!({})),
+        ] {
+            let (steps, approved) = run(existing, tool, input.clone());
+            assert!(matches!(&steps[..], [Step::Failed(PublishError::UnexpectedAction(_))]), "{tool} {input}");
+            assert!(!approved, "{tool} {input}");
+        }
+    }
+
+    #[test]
+    fn takes_the_link_from_the_field_of_the_answer_only() {
+        let root = Scratch::new();
+        let staged = staged(&root);
+        let answer = |text: String| {
+            let mut t = Transcript::new(&staged, None);
+            t.line(&server_call("publish_files", json!({"files":[{"as":"index.html","path":"p.html"}]})));
+            t.line(&json!({"type":"user","toolUseResult":[{"type":"text","text":text}],"message":{"content":[
+                {"type":"tool_result","tool_use_id":"t1","content":[{"type":"text","text":text}]}]}}).to_string())
+        };
+        let good = answer(format!("{}\nA note after it.", json!({"title":format!("see {OTHER}"),"url":URL})));
+        assert!(matches!(&good[..], [Step::Published(p)] if p.url == URL && !p.updated));
+        for text in [format!("Saved: {URL}"), json!({"title":URL}).to_string(), String::new()] {
+            assert_eq!(answer(text), [Step::Failed(PublishError::UrlNotFound)]);
+        }
     }
 
     #[test]
@@ -389,7 +522,7 @@ mod tests {
         let update = call(json!({"action":"publish","file_path":"p.html","url":URL}));
         assert_eq!(t.line(&update), [Step::Publishing]);
         let moved = t.line(&result(json!({"url":OTHER})));
-        assert_eq!(moved, [Step::Failed(PublishError::UnexpectedAction)]);
+        assert_eq!(moved, [Step::Failed(PublishError::UnexpectedAction("another page".into()))]);
         let kept = t.line(&result(json!({"url":URL,"updated":true})));
         assert!(matches!(&kept[..], [Step::Published(p)] if p.updated && p.url == URL));
     }
@@ -412,7 +545,11 @@ mod tests {
         assert_eq!(end(&[no_tool.to_string()]), PublishError::ArtifactsDisabled);
         assert_eq!(end(&[failure("Artifacts need a claude.ai login")]), PublishError::NotLoggedIn);
         assert_eq!(end(&[failure("rendered page is too large")]), PublishError::FileTooLarge);
-        assert_eq!(end(&[failure("Permission denied")]), PublishError::PermissionDenied);
+        assert_eq!(end(&[failure("Permission denied")]), PublishError::PermissionDenied("Permission denied".into()));
+        let server = json!({"type":"api-request-shape","shape":{"tools":[{"name":"mcp__claude-artifacts__publish_files"}]}});
+        assert_eq!(end(&[server.to_string(), failure("boom")]), PublishError::Failed("boom".into()));
+        let off = "Nothing was done: this tool is off for the login that this session holds now.";
+        assert_eq!(end(&[failure(off)]), PublishError::ArtifactsDisabled);
         assert_eq!(end(&[failure("boom")]), PublishError::Failed("boom".into()));
         let text = json!({"type":"assistant","message":{"content":[{"type":"text","text":"No."}]}});
         assert_eq!(end(&[text.to_string()]), PublishError::Declined("No.".into()));

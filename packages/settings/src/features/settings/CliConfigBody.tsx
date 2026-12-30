@@ -7,6 +7,7 @@ import {
 } from "@thock/ui/components/application/settings/settings-rows";
 import { WorkspaceSortableList } from "@thock/ui/components/application/ai-chat/workspace-sortable-list";
 import { ipc } from "@thock/ipc";
+import { isWeb } from "@thock/ipc/platform";
 import { PSEUDO_LOCAL } from "@thock/workbench/features/settings/providers";
 import { ChannelRow } from "./CliChannelRow";
 import { CliEngineCard } from "./CliEngineCard";
@@ -14,6 +15,7 @@ import { CliEngineSettingsCard } from "./CliEngineSettingsCard";
 import { DshHostSection } from "./DshHostSection";
 import { PiFamilyAuthSection } from "./PiFamilyAuthSection";
 import { CodeBuddyAuthSection } from "./CodeBuddyAuthSection";
+import { CodexAuthSection } from "./CodexAuthSection";
 import type { CliConfigState } from "./useCliConfig";
 
 /**
@@ -24,6 +26,7 @@ import type { CliConfigState } from "./useCliConfig";
  *     disabled — they read credential stores):
  *       Official config fallback row
  *       → Pi-family auth section (pi/omp only)
+ *       → Codex sign-in section (codex only, desktop)
  *       → DSH local host section (dsh only)
  *       → Provider channels card, not for local (avatar/switch/⋯-menu rows + drag sorting)
  *       → empty state.
@@ -69,6 +72,7 @@ export function CliConfigBody({ cli }: { cli: CliConfigState }) {
           <PiFamilyAuthSection engine={engine} openCustomEditorSignal={customEditorSignal} />
         )}
         {enabled && engine === "codebuddy" && <CodeBuddyAuthSection />}
+        {enabled && engine === "codex" && !isWeb && <CodexAuthSection onSignedIn={cli.reload} />}
         {engine === "dsh" && <DshHostSection />}
 
         {/* The local engine runs files of this computer: no channel to choose. */}
