@@ -32,7 +32,7 @@ export { parseDraftSessionKey, sessionKey } from "./store/persistence";
 export type { ActiveSession } from "./store/persistence";
 export type {
   QueuedMessage,
-  QueueMoveDirection,
+  SendWhileRunning,
   SessionState,
 } from "./store/stream";
 export type { ChatStore } from "./store/types";

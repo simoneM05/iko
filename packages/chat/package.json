@@ -52,6 +52,7 @@
     "./components/application/ai-chat/file-mention-menu": "./src/components/application/ai-chat/file-mention-menu.tsx",
     "./components/application/ai-chat/limits-menu": "./src/components/application/ai-chat/limits-menu.tsx",
     "./components/application/ai-chat/file-tags": "./src/components/application/ai-chat/file-tags.ts",
+    "./components/application/ai-chat/queue-send": "./src/components/application/ai-chat/queue-send.tsx",
     "./components/application/ai-chat/message-queue": "./src/components/application/ai-chat/message-queue.tsx",
     "./components/application/ai-chat/model-list": "./src/components/application/ai-chat/model-list.ts",
     "./components/application/ai-chat/omp-speed-section": "./src/components/application/ai-chat/omp-speed-section.tsx",

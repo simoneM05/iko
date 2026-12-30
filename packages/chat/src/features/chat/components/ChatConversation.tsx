@@ -21,7 +21,6 @@ import {
   sessionKey,
   type ActiveSession,
   type QueuedMessage,
-  type QueueMoveDirection,
 } from "../store";
 import type { SessionState } from "../store/stream";
 
@@ -575,17 +574,16 @@ export const ChatConversation = memo(function ChatConversation({
     [removeQueued, key],
   );
   const handleMoveQueued = useCallback(
-    (id: string, direction: QueueMoveDirection) => moveQueued(id, direction, key),
+    (id: string, index: number) => moveQueued(id, index, key),
     [moveQueued, key],
   );
   const handleSendQueuedNow = useCallback(
-    (id: string) => {
-      void useChatStore.getState().steerQueued(id, key).then((taken) => {
-        // This engine reads one prompt at a time: stop, then send.
-        if (!taken) void sendQueuedNow(id, key);
-      });
-    },
+    (id: string) => void sendQueuedNow(id, key),
     [sendQueuedNow, key],
+  );
+  const handleSteerQueued = useCallback(
+    (id: string) => void useChatStore.getState().steerQueued(id, key),
+    [key],
   );
   const stopped = useChatStore((s) => s.bySession[key]?.interrupted === true && !s.bySession[key]?.streaming);
   const handleResumeQueue = useCallback(() => useChatStore.getState().resumeQueue(key), [key]);
@@ -669,6 +667,7 @@ export const ChatConversation = memo(function ChatConversation({
         onEditQueued={editQueued}
         onRewriteQueued={rewriteQueued}
         onSendQueuedNow={handleSendQueuedNow}
+        onSteerQueued={handleSteerQueued}
         onClearQueued={handleClearQueue}
         onResumeQueue={stopped ? handleResumeQueue : undefined}
         imageError={imageError}

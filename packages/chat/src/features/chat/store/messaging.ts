@@ -1297,7 +1297,7 @@ export function createMessagingActions(
         await launch(tab, lastUser.text, lastUser.images ?? []);
     },
 
-    queueMessage: (text, images, target, sendAt) => {
+    queueMessage: (text, images, target, sendAt, how = readUiPrefs().whileRunning === "interrupt" ? "stop" : "queue") => {
       const session = target === undefined ? get().active : target;
       if (!session || (!text.trim() && images.length === 0)) return;
       const key = sessionKey(
@@ -1311,13 +1311,15 @@ export function createMessagingActions(
       // Not a compaction before the first answer: there is nothing to sum up
       // until that turn ends, so it waits for it.
       else if (
-        readUiPrefs().whileRunning === "interrupt" && get().streamingByKey[key] &&
+        how === "stop" && get().streamingByKey[key] &&
         (session.sessionId || !compactRequest(text, images, session.workspacePath))
       ) {
         void get().sendQueuedNow(id, key);
       }
       // The turn ended between the key press and here: nobody else will look.
       else if (!get().streamingByKey[key]) resumeQueue(key);
+      // An engine that cannot take it leaves it in the queue: nobody asked for a stop.
+      else if (how === "steer") void get().steerQueued(id, key);
     },
 
     sendFromChat,
@@ -1339,25 +1341,15 @@ export function createMessagingActions(
         };
       });
     },
-    /** Reorder one queued message a single step; past either end is a no-op. */
-    moveQueued: (id, direction, key) => {
+    moveQueued: (id, index, key) => {
       const targetKey = resolveKey(key, get().active);
       if (!targetKey) return;
-      set((s) => {
-        const prev = s.bySession[targetKey];
-        if (!prev) return {};
-        const index = prev.queue.findIndex((item) => item.id === id);
-        if (index < 0) return {};
-        const target = direction === "up" ? index - 1 : index + 1;
-        if (target < 0 || target >= prev.queue.length) return {};
-        const queue = [...prev.queue];
-        [queue[index], queue[target]] = [queue[target], queue[index]];
-        return {
-          bySession: {
-            ...s.bySession,
-            [targetKey]: { ...prev, queue },
-          },
-        };
+      patchQueue(targetKey, (queue) => {
+        const from = queue.findIndex((item) => item.id === id);
+        if (from < 0 || from === index || index < 0 || index >= queue.length) return queue;
+        const next = queue.filter((item) => item.id !== id);
+        next.splice(index, 0, queue[from]!);
+        return next;
       });
     },
     editQueued: (id, draft) => {

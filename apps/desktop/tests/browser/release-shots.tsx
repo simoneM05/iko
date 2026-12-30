@@ -320,10 +320,17 @@ setTimeout(() => {
     useChatStore.getState().queueMessage("Then add the same link to the invoice email", [], active, now + 2.4 * HOUR);
     useChatStore.getState().setDraft(key, "Write the text of the expired link page");
   }
+  // ?queue three messages that wait, one with a file (with ?draft, a fourth being written).
+  if (q.has("queue")) {
+    const store = useChatStore.getState();
+    ["Then add the same link to the invoice email", "Check that the page reads well on a phone, and that the button is not cut", "Write the note for the release"]
+      .forEach((text) => store.queueMessage(text, [], active, undefined, "queue"));
+    if (q.has("draft")) store.setDraft(key, "And tell Ada when it is ready");
+  }
   // ?single a single-use chat (with ?new: one not started).
   if (q.has("single")) {
     setSingleUse(key, true);
-    if (q.has("new")) useChatStore.setState((s) => ({ bySession: { ...s.bySession, [key]: { ...s.bySession[key], messages: [] } } }));
+    if (q.has("new")) useChatStore.setState((s) => ({ bySession: Object.fromEntries(Object.entries(s.bySession).filter(([id]) => id !== key)) }));
   }
   // ?cited a sent message that cites two chats.
   if (q.has("cited")) {

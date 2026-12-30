@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/react/shallow";
 import type { ComposerInputHandle } from "../../../components/application/ai-chat/ai-chat-composer";
 import { pickDirectories, pickFiles } from "@thock/ipc/platform";
-import { useChatStore, sessionKey as toSessionKey, type ActiveSession } from "../store";
+import { useChatStore, sessionKey as toSessionKey, type ActiveSession, type SendWhileRunning } from "../store";
 import { matchAppCommand, matchCompact, matchSideQuestion } from "../../../components/application/ai-chat/app-commands";
 import { openSideChat, sideChatRefusal } from "../side-chat";
 import { compactRefusal } from "../compaction";
@@ -75,7 +75,7 @@ export function useComposerActions({
   );
 
   const submit = useCallback(
-    (value: string, sendAt?: number) => {
+    (value: string, sendAt?: number, how?: SendWhileRunning) => {
       const attached = sentWith(value, refs).length > 0;
       if (!active || (!value.trim() && !attached)) return;
       // Never in the queue, whatever is attached: it leaves in another chat.
@@ -152,7 +152,7 @@ export function useComposerActions({
       // A turn is in flight: park the message in the session's queue; the
       // store drains it FIFO when the turn ends.
       if (streaming || sendAt !== undefined) {
-        queueMessage(message, images, active, sendAt);
+        queueMessage(message, images, active, sendAt, how);
         return;
       }
       void send(message, images, undefined, active);

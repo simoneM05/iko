@@ -50,6 +50,7 @@ import { ASSUMED_CONTEXT_WINDOW } from "../../../features/chat/usage";
 import { CostBadge, CostLines, useConversationCost } from "./conversation-cost";
 import { LimitsMenu } from "./limits-menu";
 import { TRAY_BUTTON } from "./tray-styles";
+import type { SendWhileRunning } from "../../../features/chat/store";
 import type { AutoCompactSettings } from "../../../features/chat/auto-compact-context";
 import {
   usePromptCompletion,
@@ -127,6 +128,8 @@ export interface ComposerProps {
   onReferenceHover?: (token: string | null) => void;
   /** Send later instead of now, worded with its time; beside the send button. */
   sendLater?: { label: string; onSend: (value: string) => void };
+  /** While the agent works: the ways to send what is written. */
+  whileRunning?: { steers: boolean; onSend: (value: string, how: SendWhileRunning) => void };
   /** Active workspace root: enables the `@` file-mention picker. */
   workspacePath?: string;
   /** Active session's engine. The `/` picker only lists engine-advertised
@@ -166,6 +169,7 @@ export function Composer({
   onReferenceOpen,
   onReferenceHover,
   sendLater,
+  whileRunning,
   workspacePath,
   engine,
   placeholder,
@@ -453,6 +457,7 @@ export function Composer({
           disabledReason={disabledReason}
           onStop={onStop}
           onSend={() => onSubmit?.(value ?? "")}
+          whileRunning={whileRunning && { steers: whileRunning.steers, onSend: (how) => whileRunning.onSend(value ?? "", how) }}
           sendLater={sendLater && { label: sendLater.label, onSend: () => sendLater.onSend(value ?? "") }}
         />
       )}

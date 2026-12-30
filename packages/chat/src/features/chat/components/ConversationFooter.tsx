@@ -9,10 +9,10 @@ import {
   StatusBar,
   type ComposerInputHandle,
 } from "../../../components/application/ai-chat/ai-chat-composer";
-import { MessageQueue, QueueSummary } from "../../../components/application/ai-chat/message-queue";
+import { MessageQueue } from "../../../components/application/ai-chat/message-queue";
 import type { ContextSegment } from "../../../components/application/ai-chat/context-meter";
 import type { Artifact, BranchInfo, ContextTarget, Message } from "@thock/ipc";
-import type { ActiveSession, QueuedMessage, QueueMoveDirection } from "../store";
+import type { ActiveSession, QueuedMessage, SendWhileRunning } from "../store";
 import { useChatStore } from "../store";
 import { canCompactChats, compactRequest } from "../compaction";
 import { ContextMapDialog } from "../context-map/ContextMapDialog";
@@ -176,7 +176,7 @@ function FooterComposer({
   active: ActiveSession | null;
   draft: string;
   onDraftChange: (value: string) => void;
-  onSubmit: (value: string, sendAt?: number) => void;
+  onSubmit: (value: string, sendAt?: number, how?: SendWhileRunning) => void;
   sendShortcut: string;
   onStop: () => void;
   streaming: boolean;
@@ -199,7 +199,7 @@ function FooterComposer({
   const { t, i18n } = useTranslation();
   const key = active ? sessionKey(active.engine, active.sessionId, active.workspacePath) : "";
   const page = useBigPage(key);
-  const submit = (value: string, sendAt?: number) => onSubmit(withPageMention(key, value), sendAt);
+  const submit = (value: string, sendAt?: number, how?: SendWhileRunning) => onSubmit(withPageMention(key, value), sendAt, how);
   const attached = useComposerAttachments({
     sessionKey: key,
     refs: references,
@@ -234,10 +234,11 @@ function FooterComposer({
       conversationKey={key}
       value={draft}
       onValueChange={onDraftChange}
-      onSubmit={submit}
+      onSubmit={(value) => submit(value)}
       sendShortcut={sendShortcut === "cmdEnter" ? "cmdEnter" : "enter"}
       onStop={onStop}
       streaming={streaming}
+      whileRunning={{ steers: active !== null && canSteer(active.engine), onSend: (value, how) => submit(value, undefined, how) }}
       disabled={!active || noEnabledEngines || (!draft.trim() && references.every((ref) => ref.chat))}
       disabledReason={blockedReason}
       placeholder={blockedPlaceholder}
@@ -536,6 +537,7 @@ export function ConversationFooter({
   onEditQueued,
   onRewriteQueued,
   onSendQueuedNow,
+  onSteerQueued,
   onClearQueued,
   onResumeQueue,
   imageError,
@@ -581,10 +583,11 @@ export function ConversationFooter({
   onChangeText: (id: string, text: string) => void;
   queue: QueuedMessage[];
   onRemoveQueued: (id: string) => void;
-  onMoveQueued: (id: string, direction: QueueMoveDirection) => void;
+  onMoveQueued: (id: string, index: number) => void;
   onEditQueued?: (id: string, draft: string | null) => void;
   onRewriteQueued?: (id: string, text: string) => void;
   onSendQueuedNow: (id: string) => void;
+  onSteerQueued?: (id: string) => void;
   onClearQueued?: () => void;
   /** Set while a stop keeps the queue parked. */
   onResumeQueue?: () => void;
@@ -598,7 +601,7 @@ export function ConversationFooter({
   onRemoveAttachment: (ref: AttachmentRef) => void;
   draft: string;
   onDraftChange: (value: string) => void;
-  onSubmit: (value: string, sendAt?: number) => void;
+  onSubmit: (value: string, sendAt?: number, how?: SendWhileRunning) => void;
   sendShortcut: string;
   onStop: () => void;
   streaming: boolean;
@@ -636,6 +639,8 @@ export function ConversationFooter({
 
   const singleUse = useSingleUse(active ? sessionKey(active.engine, active.sessionId, active.workspacePath) : "");
 
+  const steers = streaming && active !== null && canSteer(active.engine);
+
   const { t } = useTranslation();
   // OS file drop target: the whole footer column (composer + status bar).
   // What is dropped is attached and cited at the caret.
@@ -665,7 +670,6 @@ export function ConversationFooter({
             {/* The strip opens its panels as wide as the tray. */}
             <div className="relative flex h-9 items-center px-1.5 pb-1 empty:hidden">
               <ActiveRunStatus active={active} />
-              <QueueSummary count={queue.length} onClear={onClearQueued} onResume={onResumeQueue} />
             </div>
             <MessageQueue
               queue={queue}
@@ -673,9 +677,13 @@ export function ConversationFooter({
               onEdit={onEditQueued}
               onRewrite={onRewriteQueued}
               onMove={onMoveQueued}
+              onClear={onClearQueued}
+              onResume={onResumeQueue}
+              running={streaming}
               onSendNow={onSendQueuedNow}
+              onSteer={steers ? onSteerQueued : undefined}
               needsOwnTurn={(item) => compactRequest(item.text, item.images, active?.workspacePath ?? null) !== null}
-              steerKeys={streaming && active && canSteer(active.engine) ? STEER_KEYS : undefined}
+              steerKeys={STEER_KEYS}
             />
             {pendingPlan ? (
               <PlanReviewDock />
