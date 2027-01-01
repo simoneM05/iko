@@ -140,7 +140,7 @@ export default function PdfView({ path, reference, name, header, active }: {
   }, [name, reference, t]);
 
   // A link inside the document moves in it (pdf.js); the others open like
-  // every link in Iko. None may navigate the window.
+  // every link in Kitsubi. None may navigate the window.
   const onClick = (event: MouseEvent) => {
     const link = event.target instanceof Element ? event.target.closest("a") : null;
     if (!link) return;

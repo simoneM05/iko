@@ -2,11 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, 
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { pointerDrag, type DragPoint } from "@thock/ui/kit/pointer-drag";
-import type { DragAside } from "@thock/chat/features/chat/split/drag";
 import { gapAt, type Span } from "./reorder-model";
 
-/** Putting projects and chats in the user's order: dragged with the mouse, or
- *  moved with Alt+Up and Alt+Down. A row moves among those of its own list
+/** Putting projects in the user's order: dragged with the mouse, or moved with
+ *  Alt+Up and Alt+Down. A row moves among those of its own list
  *  (`data-order-list`): the pinned and the others are two lists. */
 
 export interface OrderItem {
@@ -22,10 +21,6 @@ export interface OrderItem {
 export interface Reorder {
   /** The row being dragged. */
   held: string | null;
-  /** The part of a drag that happens in the list, for a row that can also go
-   *  elsewhere (a chat, onto the tabs). */
-  aside: (item: OrderItem) => DragAside;
-  /** A whole drag, for a row that only moves in the list. */
   onPointerDown: (event: PointerEvent, item: OrderItem) => void;
   onKeyDown: (event: KeyboardEvent<HTMLElement>, item: OrderItem) => void;
 }
@@ -57,8 +52,8 @@ export function useReorder(scroller: RefObject<HTMLElement | null>): { reorder: 
   const stop = useRef<(() => void) | null>(null);
   useEffect(() => () => stop.current?.(), []);
 
-  const aside = useCallback(
-    (item: OrderItem): DragAside => {
+  const dragOf = useCallback(
+    (item: OrderItem) => {
       let last: DragPoint | null = null;
       let frame = 0;
       const within = (at: DragPoint) => {
@@ -100,16 +95,14 @@ export function useReorder(scroller: RefObject<HTMLElement | null>): { reorder: 
           stop.current = end;
           setHeld(item.key);
         },
-        onMove: (at) => {
+        onMove: (at: DragPoint) => {
           last = at;
           show();
           if (!frame) frame = requestAnimationFrame(scroll);
-          return within(at);
         },
-        onDrop: (at) => {
+        onDrop: (at: DragPoint) => {
           const to = target(at);
           if (to) item.place(item.key, to.others, to.index);
-          return within(at);
         },
         onEnd: end,
       };
@@ -121,7 +114,7 @@ export function useReorder(scroller: RefObject<HTMLElement | null>): { reorder: 
     (event: PointerEvent, item: OrderItem) => {
       // A finger scrolls the list.
       if (event.button !== 0 || event.pointerType === "touch") return;
-      const drag = aside(item);
+      const drag = dragOf(item);
       stop.current?.();
       const cancel = pointerDrag(event, {
         cursor: "grabbing",
@@ -129,13 +122,13 @@ export function useReorder(scroller: RefObject<HTMLElement | null>): { reorder: 
           drag.onStart();
           stop.current = cancel;
         },
-        onMove: (at) => void drag.onMove(at),
-        onDrop: (at) => void drag.onDrop(at),
+        onMove: drag.onMove,
+        onDrop: drag.onDrop,
         onEnd: drag.onEnd,
       });
       stop.current = cancel;
     },
-    [aside],
+    [dragOf],
   );
 
   const onKeyDown = useCallback(
@@ -159,13 +152,13 @@ export function useReorder(scroller: RefObject<HTMLElement | null>): { reorder: 
     [scroller, t],
   );
 
-  const reorder = useMemo(() => ({ held, aside, onPointerDown, onKeyDown }), [held, aside, onPointerDown, onKeyDown]);
+  const reorder = useMemo(() => ({ held, onPointerDown, onKeyDown }), [held, onPointerDown, onKeyDown]);
   const layer = (
     <>
       <span aria-live="polite" className="sr-only">{said}</span>
       {bar &&
         createPortal(
-          <div data-order-bar aria-hidden className="pointer-events-none fixed z-50 h-0.5 -translate-y-1/2 rounded-full bg-accent-solid" style={bar} />,
+          <div data-order-bar aria-hidden className="pointer-events-none fixed z-140 h-0.5 -translate-y-1/2 rounded-full bg-accent-solid" style={bar} />,
           document.body,
         )}
     </>

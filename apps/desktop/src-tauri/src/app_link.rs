@@ -1,6 +1,6 @@
-//! Where the agents' `iko --app-mcp` processes reach the running app
+//! Where the agents' `kitsubi --app-mcp` processes reach the running app
 //! (thock-agents `app_control`): they ask, the window shows. SECURITY.md,
-//! "What an agent can do in Iko's window".
+//! "What an agent can do in Kitsubi's window".
 //!
 //! Loopback only, on a free port, with a secret made at every start and kept
 //! in a file only the user can open. One line of JSON each way: whatever does
@@ -30,7 +30,7 @@ const WINDOW_TIMEOUT: Duration = Duration::from_secs(20);
 /// it (`ANSWER_WAIT_MS` in app-control.ts).
 const ASK_TIMEOUT: Duration = Duration::from_secs(40);
 
-/// Files outside the projects an agent asked for since Iko started: the user can allow these and
+/// Files outside the projects an agent asked for since Kitsubi started: the user can allow these and
 /// no other (`app_file_allow`).
 static ASKED_FILES: parking_lot::Mutex<BTreeSet<(PathBuf, FileUse)>> = parking_lot::Mutex::new(BTreeSet::new());
 
@@ -105,7 +105,7 @@ pub fn app_use_pages_set(app: tauri::AppHandle, on: bool) -> Result<(), String> 
 }
 
 /// A switch turned off takes back what was allowed for good, as it does with
-/// what was allowed until Iko closes.
+/// what was allowed until Kitsubi closes.
 fn forget_sites(settings: &mut AppSettings) {
     if settings.app_control == Some(false) || settings.app_read_pages == Some(false) {
         settings.app_sites.clear();
@@ -141,7 +141,7 @@ fn keep_site(settings: &mut AppSettings, origin: String, access: Option<SiteAcce
     Ok(())
 }
 
-/// The user's yes to one file an agent asked for, until Iko closes. Desktop only,
+/// The user's yes to one file an agent asked for, until Kitsubi closes. Desktop only,
 /// like `app_control_set`.
 #[tauri::command]
 pub fn app_file_allow(path: String, publish: bool) -> Result<(), String> {
@@ -342,12 +342,12 @@ async fn run(app: &tauri::AppHandle, call: Call, gone: oneshot::Receiver<()>) ->
     .into())
 }
 
-const TURNED_OFF: &str = "The user turned these tools off in Iko's settings.";
+const TURNED_OFF: &str = "The user turned these tools off in Kitsubi's settings.";
 
 /// The user's answer in the window; Ok is a yes, already kept.
 async fn ask_for_file(app: &tauri::AppHandle, workspace: &str, file: PathBuf, what: FileUse) -> Result<(), String> {
     if !reads_as_written(&file) {
-        return Err("The name of that file, or of a folder it is in, has characters that do not show, so Iko does not ask the user for it. Copy it into the project with a plain name.".into());
+        return Err("The name of that file, or of a folder it is in, has characters that do not show, so Kitsubi does not ask the user for it. Copy it into the project with a plain name.".into());
     }
     let args = json!({ "tool": "ask_file", "workspace": workspace, "path": file, "publish": what == FileUse::Publish });
     ASKED_FILES.lock().insert((file, what));
@@ -419,7 +419,7 @@ fn published(page: &Published) -> String {
         "visible_to": "only the user, until they share it from the page on claude.ai",
     });
     if !page.remembered {
-        answer["note"] = json!("Iko could not remember this link: publishing the file again will make another page.");
+        answer["note"] = json!("Kitsubi could not remember this link: publishing the file again will make another page.");
     }
     answer.to_string()
 }
@@ -427,9 +427,9 @@ fn published(page: &Published) -> String {
 /// For the agent, which tells the user in their language.
 fn why_not_published(error: &PublishError) -> String {
     let reason = match error {
-        PublishError::ClaudeNotFound => "Claude Code is not installed on this computer, and Iko publishes through it.".into(),
+        PublishError::ClaudeNotFound => "Claude Code is not installed on this computer, and Kitsubi publishes through it.".into(),
         PublishError::CliTooOld => "this version of Claude Code is too old: the user has to update it.".into(),
-        PublishError::UnknownCli => "Claude Code did something Iko does not recognise, probably after an update. Updating Iko may fix it.".into(),
+        PublishError::UnknownCli => "Claude Code did something Kitsubi does not recognise, probably after an update. Updating Kitsubi may fix it.".into(),
         PublishError::NotLoggedIn => "Claude Code is not signed in with a claude.ai account. The user can sign in with `claude auth login`.".into(),
         PublishError::ArtifactsDisabled => "artifacts are turned off in the settings of Claude Code or by the user's organization.".into(),
         PublishError::InvalidFile(kind) => match kind.as_str() {
@@ -444,9 +444,9 @@ fn why_not_published(error: &PublishError) -> String {
         PublishError::Timeout => "it took too long. The page may be there all the same: the user can look on claude.ai before trying again.".into(),
         PublishError::UrlNotFound => "Claude Code finished without giving the link. The page may be there all the same: the user can look on claude.ai.".into(),
         PublishError::Cancelled => "it was stopped.".into(),
-        PublishError::Busy => "Iko is publishing another page. Try again when it has finished.".into(),
+        PublishError::Busy => "Kitsubi is publishing another page. Try again when it has finished.".into(),
         PublishError::Declined(words) => format!("the Claude session that publishes ended without doing it. It said: {words}"),
-        PublishError::UnexpectedAction(what) => format!("the Claude session that publishes tried to do something else, so Iko stopped it: {what}. Trying again rarely helps: tell the user."),
+        PublishError::UnexpectedAction(what) => format!("the Claude session that publishes tried to do something else, so Kitsubi stopped it: {what}. Trying again rarely helps: tell the user."),
         PublishError::Failed(detail) => detail.clone(),
     };
     format!("Not published: {reason}")
@@ -469,7 +469,7 @@ fn what_to_cut(size: &TooLarge) -> String {
 }
 
 fn allowed(answer: Value) -> Result<crate::site_read::Allowed, String> {
-    serde_json::from_value(answer).map_err(|error| format!("Iko did not say which page: {error}"))
+    serde_json::from_value(answer).map_err(|error| format!("Kitsubi did not say which page: {error}"))
 }
 
 /// The file as the window opens it.
@@ -507,7 +507,7 @@ fn open_file_of(db: &crate::db::Db, workspace: &Path, written: &str, what: FileU
     let alone = || thock_core::paths::canonicalize_lenient(&path).ok().filter(|real| crate::files::is_file_allowed(real, what));
     let real = crate::files::ensure_registered(&path.to_string_lossy(), db)
         .or_else(|error| alone().ok_or(error))
-        .map_err(|_| format!("{written} is not a file in the projects and folders open in Iko"))?;
+        .map_err(|_| format!("{written} is not a file in the projects and folders open in Kitsubi"))?;
     if !real.is_file() {
         return Err(format!("{written} is not a file"));
     }
@@ -705,7 +705,7 @@ mod tests {
     /// The window is told a path; only one an agent asked for can be allowed.
     #[test]
     fn a_file_outside_opens_after_a_yes_for_it_and_for_nothing_else() {
-        let root = thock_core::paths::canonicalize_lenient(&std::env::temp_dir()).unwrap().join(format!("iko-app-link-{}", uuid::Uuid::new_v4()));
+        let root = thock_core::paths::canonicalize_lenient(&std::env::temp_dir()).unwrap().join(format!("kitsubi-app-link-{}", uuid::Uuid::new_v4()));
         let project = root.join("project");
         std::fs::create_dir_all(&project).unwrap();
         for name in ["a.html", "b.html", "project/in.html"] {
@@ -735,7 +735,7 @@ mod tests {
 
     #[test]
     fn a_file_is_shown_only_from_an_open_project() {
-        let root = std::env::temp_dir().join(format!("iko-app-link-{}", uuid::Uuid::new_v4()));
+        let root = std::env::temp_dir().join(format!("kitsubi-app-link-{}", uuid::Uuid::new_v4()));
         let project = root.join("project");
         std::fs::create_dir_all(project.join("src")).unwrap();
         std::fs::write(project.join("src/a.ts"), "a").unwrap();

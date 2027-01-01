@@ -1,4 +1,4 @@
-//! "Open Iko when the computer starts" (Settings › General). Written only by
+//! "Open Kitsubi when the computer starts" (Settings › General). Written only by
 //! that switch, for the current user: on Linux an XDG autostart entry, on
 //! Windows a value under HKCU's Run key. Nothing runs to read or write it.
 //! Not routed to the web client: it is about this computer.
@@ -18,7 +18,7 @@ pub fn autostart_set(enabled: bool) -> Result<(), String> {
 mod platform {
     use std::path::{Path, PathBuf};
 
-    const ENTRY: &str = "iko.desktop";
+    const ENTRY: &str = "kitsubi.desktop";
 
     fn entry_path() -> Option<PathBuf> {
         Some(dirs::config_dir()?.join("autostart").join(ENTRY))
@@ -40,7 +40,7 @@ mod platform {
         let text = program
             .to_str()
             .filter(|text| !text.contains(['\n', '\r']))
-            .ok_or_else(|| "the path of Iko cannot be written in a desktop entry".to_string())?;
+            .ok_or_else(|| "the path of Kitsubi cannot be written in a desktop entry".to_string())?;
         let mut out = String::from("\"");
         for c in text.chars() {
             match c {
@@ -78,7 +78,7 @@ mod platform {
             };
         }
         let entry = format!(
-            "[Desktop Entry]\nType=Application\nName=Iko\nExec={}\nTerminal=false\n",
+            "[Desktop Entry]\nType=Application\nName=Kitsubi\nExec={}\nTerminal=false\n",
             exec_line(&program()?)?
         );
         if let Some(dir) = path.parent() {
@@ -94,7 +94,7 @@ mod platform {
     use winreg::RegKey;
 
     const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
-    const NAME: &str = "Iko";
+    const NAME: &str = "Kitsubi";
 
     pub fn get() -> Option<bool> {
         let run = RegKey::predef(HKEY_CURRENT_USER).open_subkey_with_flags(RUN, KEY_READ);
@@ -136,17 +136,17 @@ mod tests {
 
     #[test]
     fn exec_line_quotes_what_the_desktop_would_read_as_syntax() {
-        assert_eq!(exec_line(Path::new("/usr/bin/iko")).unwrap(), "\"/usr/bin/iko\"");
+        assert_eq!(exec_line(Path::new("/usr/bin/kitsubi")).unwrap(), "\"/usr/bin/kitsubi\"");
         assert_eq!(
-            exec_line(Path::new("/home/a b/50%/$x\"/iko")).unwrap(),
-            "\"/home/a b/50%%/\\\\$x\\\\\"/iko\""
+            exec_line(Path::new("/home/a b/50%/$x\"/kitsubi")).unwrap(),
+            "\"/home/a b/50%%/\\\\$x\\\\\"/kitsubi\""
         );
         assert!(exec_line(Path::new("/tmp/a\nExec=evil")).is_err());
     }
 
     #[test]
     fn an_entry_turned_off_by_the_desktop_is_off() {
-        assert!(is_on("[Desktop Entry]\nExec=iko\n"));
+        assert!(is_on("[Desktop Entry]\nExec=kitsubi\n"));
         assert!(!is_on("[Desktop Entry]\nHidden=true\n"));
         assert!(!is_on("[Desktop Entry]\nX-GNOME-Autostart-enabled=false\n"));
     }

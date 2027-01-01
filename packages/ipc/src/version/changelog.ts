@@ -7,7 +7,7 @@
  */
 
 /** Repo the release-notes tab links to for the Star banner / about page. */
-export const GITHUB_REPO_URL = "https://github.com/simoneM05/iko";
+export const GITHUB_REPO_URL = "https://github.com/simoneM05/kitsubi";
 
 export interface ChangelogEntry {
   version: string;
@@ -31,6 +31,33 @@ export function changelogEntryFor(version: string): ChangelogEntry | undefined {
 }
 
 export const CHANGELOG_DATA: ChangelogEntry[] = [
+  {
+    version: "0.8.0",
+    date: "2027-01-01",
+    content: {
+      en: `# Iko is now Kitsubi
+
+![The left panel with the chats by day, next to an open chat](/release-notes/0.8.0/hero.webp)
+
+A new name, a new logo drawn in ink, and a calmer left side where everything opens in one panel.
+
+## One panel on the left
+
+Chats, Tasks, Issues, Artifacts, Skills and MCP open in the same place, from one narrow strip of icons. Your chats are a single list by day, with the project and the branch under each title. Pick one project at the top to see only its chats.
+
+## Plan your day in Tasks
+
+![The Tasks page with today, tomorrow and later](/release-notes/0.8.0/tasks.webp)
+
+Tasks has its own page: today on one side, tomorrow and later on the other. Add notes, a date and a reminder, drag a task to another day, and undo if you tick or delete one by mistake.
+
+## Improvements
+
+- **Issues:** the Tracker is now called Issues and is one board. An issue that waits on another says which one to finish first. The Map and the List are gone.
+- **Skills and MCP:** they moved out of Settings into the left panel.
+- **Name:** the program, its package and its folder are now \`kitsubi\`. The folder with your data is \`~/.kitsubi\`.`,
+    },
+  },
   {
     version: "0.7.25",
     date: "2026-12-30",
@@ -94,8 +121,6 @@ A site of your computer with a name such as \`http://shop.localhost:5173\`, open
 Paste some values, jot down a note, keep a piece of code: a blank sheet opens at once, with no file to create first.
 
 ## Open it and write
-
-![A blank sheet open in Iko, with a few values written in it](/release-notes/0.7.23/sheet.webp)
 
 "New blank sheet" opens an empty page with the cursor already in it. You find it in the Files panel, in the palette (\`Ctrl+K\`), or with \`Ctrl+Shift+N\` (\`⌘⇧N\` on a Mac). It takes its name from the first line you write.
 

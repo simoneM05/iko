@@ -580,6 +580,6 @@
       }
     };
   };
-  globalThis.ikoHand ??= make();
-  return JSON.stringify(globalThis.ikoHand(what, args));
+  globalThis.kitsubiHand ??= make();
+  return JSON.stringify(globalThis.kitsubiHand(what, args));
 })

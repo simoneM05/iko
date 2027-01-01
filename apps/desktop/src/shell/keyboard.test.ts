@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { adjacentConversation, conversationIds } from "./use-shell-shortcuts";
-import { sidebarListKey } from "./sidebar/ProjectSidebar";
+import { sidebarListKey } from "./sidebar/list-keys";
 import { shouldTypeIntoComposer } from "./AppShell";
 import type { AiChatRepoSection } from "@thock/chat/components/application/ai-chat/sidebar-types";
 
@@ -42,10 +42,10 @@ describe("sidebar arrow keys", () => {
   function list() {
     document.body.innerHTML = `
       <div id="list">
-        <button data-nav-row="project" aria-expanded="true">P1</button>
+        <button data-nav-row="project">P1</button>
         <button data-nav-row="conversation">c1</button>
         <button data-nav-row="conversation">c2</button>
-        <button data-nav-row="project" aria-expanded="false">P2</button>
+        <button data-nav-row="project">P2</button>
       </div>`;
     const root = document.getElementById("list")!;
     return { root, rows: Array.from(root.querySelectorAll<HTMLButtonElement>("button")) };
@@ -61,16 +61,6 @@ describe("sidebar arrow keys", () => {
     expect(document.activeElement).toBe(rows[3]);
     sidebarListKey(root, rows[3]!, "Home");
     expect(document.activeElement).toBe(rows[0]);
-  });
-
-  it("Left on a conversation goes to its project; Right opens a closed project", () => {
-    const { root, rows } = list();
-    expect(sidebarListKey(root, rows[2]!, "ArrowLeft")).toBe(true);
-    expect(document.activeElement).toBe(rows[0]);
-    let clicked = 0;
-    rows[3]!.addEventListener("click", () => clicked++);
-    expect(sidebarListKey(root, rows[3]!, "ArrowRight")).toBe(true);
-    expect(clicked).toBe(1);
   });
 
   it("ignores keys outside its rows", () => {

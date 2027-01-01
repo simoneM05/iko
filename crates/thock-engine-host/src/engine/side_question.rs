@@ -23,7 +23,7 @@ use tokio::io::AsyncWriteExt;
 use tokio::sync::oneshot;
 
 const BUDGET: Duration = Duration::from_secs(120);
-const ID_PREFIX: &str = "iko-btw-";
+const ID_PREFIX: &str = "kitsubi-btw-";
 /// This CLI does not know the request.
 const UNSUPPORTED: &str = "unsupported";
 
@@ -213,15 +213,15 @@ mod tests {
 
     #[tokio::test]
     async fn an_answer_reaches_its_own_question_only() {
-        let first = wait_for("iko-btw-t1", 71);
-        let mut second = wait_for("iko-btw-t2", 71);
+        let first = wait_for("kitsubi-btw-t1", 71);
+        let mut second = wait_for("kitsubi-btw-t2", 71);
         // What the CLI prints before, and somebody else's answer.
-        follow(r#"{"type":"system","subtype":"control_request_progress","request_id":"iko-btw-t1","status":"started"}"#);
-        follow(&answer("iko-mcp-status", json!({ "response": "no" })));
-        follow(&answer("iko-btw-t1", json!({ "response": " ZEBRA ", "synthetic": false })));
+        follow(r#"{"type":"system","subtype":"control_request_progress","request_id":"kitsubi-btw-t1","status":"started"}"#);
+        follow(&answer("kitsubi-mcp-status", json!({ "response": "no" })));
+        follow(&answer("kitsubi-btw-t1", json!({ "response": " ZEBRA ", "synthetic": false })));
         assert_eq!(first.await.unwrap(), Ok("ZEBRA".into()));
         assert!(second.try_recv().is_err());
-        waiting().remove("iko-btw-t2");
+        waiting().remove("kitsubi-btw-t2");
     }
 
     #[tokio::test]
@@ -229,26 +229,26 @@ mod tests {
         let refused = |id: &str, error: &str| {
             json!({ "type": "control_response", "response": { "subtype": "error", "request_id": id, "error": error } }).to_string()
         };
-        let old = wait_for("iko-btw-t3", 72);
-        follow(&refused("iko-btw-t3", "Unsupported control request subtype: side_question"));
+        let old = wait_for("kitsubi-btw-t3", 72);
+        follow(&refused("kitsubi-btw-t3", "Unsupported control request subtype: side_question"));
         assert_eq!(old.await.unwrap(), Err("unsupported".into()));
-        let limit = wait_for("iko-btw-t4", 72);
-        follow(&refused("iko-btw-t4", "usage limit reached"));
+        let limit = wait_for("kitsubi-btw-t4", 72);
+        follow(&refused("kitsubi-btw-t4", "usage limit reached"));
         assert_eq!(limit.await.unwrap(), Err("usage limit reached".into()));
-        let empty = wait_for("iko-btw-t5", 72);
-        follow(&answer("iko-btw-t5", json!({ "response": null })));
+        let empty = wait_for("kitsubi-btw-t5", 72);
+        follow(&answer("kitsubi-btw-t5", json!({ "response": null })));
         assert!(empty.await.unwrap().is_err());
     }
 
     #[tokio::test]
     async fn a_process_that_ends_lets_go_of_its_questions() {
-        let gone = wait_for("iko-btw-t6", 73);
-        let mut other = wait_for("iko-btw-t7", 74);
+        let gone = wait_for("kitsubi-btw-t6", 73);
+        let mut other = wait_for("kitsubi-btw-t7", 74);
         process_ended(73);
         assert!(gone.await.is_err());
         assert!(matches!(other.try_recv(), Err(oneshot::error::TryRecvError::Empty)));
-        drop(Pending("iko-btw-t7".into()));
-        assert!(!waiting().contains_key("iko-btw-t7"));
+        drop(Pending("kitsubi-btw-t7".into()));
+        assert!(!waiting().contains_key("kitsubi-btw-t7"));
     }
 
     #[tokio::test]
@@ -264,7 +264,7 @@ mod tests {
         let id = std::env::var("THOCK_LIVE_SESSION").unwrap();
         let stored = thock_engine_claude::claude_reuse::transcript(&id).unwrap();
         let before = std::fs::read(&stored).unwrap();
-        let dir = std::env::temp_dir().join(format!("iko-btw-{}", uuid::Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!("kitsubi-btw-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let db = Arc::new(crate::db::Db::open_at(&dir.join("live.db")).unwrap());
         let target = ContextTarget {

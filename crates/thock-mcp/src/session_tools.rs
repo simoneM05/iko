@@ -6,8 +6,8 @@
 use super::McpToolDetail;
 use serde_json::{json, Value};
 
-const REQUEST_ID: &str = "iko-mcp-status";
-const RECONNECT_ID: &str = "iko-mcp-reconnect";
+const REQUEST_ID: &str = "kitsubi-mcp-status";
+const RECONNECT_ID: &str = "kitsubi-mcp-reconnect";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ServerTools {
@@ -97,7 +97,7 @@ mod tests {
     /// Recorded from Claude Code 2.1.358 with a test server.
     #[test]
     fn a_real_answer_gives_the_tools_and_drops_the_config() {
-        let line = r#"{"type":"control_response","response":{"subtype":"success","request_id":"iko-mcp-status","response":{"mcpServers":[{"name":"my.srv x","status":"connected","config":{"type":"stdio","command":"python3","env":{"K":"secret"}},"scope":"dynamic","tools":[{"name":"look","annotations":{"readOnly":true}},{"name":"change","annotations":{}}]},{"name":"off","status":"needs-auth","scope":"user"}]}}}"#;
+        let line = r#"{"type":"control_response","response":{"subtype":"success","request_id":"kitsubi-mcp-status","response":{"mcpServers":[{"name":"my.srv x","status":"connected","config":{"type":"stdio","command":"python3","env":{"K":"secret"}},"scope":"dynamic","tools":[{"name":"look","annotations":{"readOnly":true}},{"name":"change","annotations":{}}]},{"name":"off","status":"needs-auth","scope":"user"}]}}}"#;
         let servers = parse_answer(line).unwrap();
         assert_eq!(servers[0].scope.as_deref(), Some("dynamic"));
         assert_eq!(
@@ -111,12 +111,12 @@ mod tests {
     /// Both answers recorded from Claude Code 2.1.358.
     #[test]
     fn an_answered_reconnect_is_recognised() {
-        assert!(answers_reconnect(r#"{"type":"control_response","response":{"subtype":"success","request_id":"iko-mcp-reconnect"}}"#));
+        assert!(answers_reconnect(r#"{"type":"control_response","response":{"subtype":"success","request_id":"kitsubi-mcp-reconnect"}}"#));
         assert!(answers_reconnect(
-            r#"{"type":"control_response","response":{"subtype":"error","request_id":"iko-mcp-reconnect","error":"Server status: needs-auth","error_code":"mcp_server_needs_auth"}}"#
+            r#"{"type":"control_response","response":{"subtype":"error","request_id":"kitsubi-mcp-reconnect","error":"Server status: needs-auth","error_code":"mcp_server_needs_auth"}}"#
         ));
         assert!(!answers_reconnect(&reconnect_line("a")));
-        assert!(!answers_reconnect(r#"{"type":"assistant","text":"iko-mcp-reconnect"}"#));
+        assert!(!answers_reconnect(r#"{"type":"assistant","text":"kitsubi-mcp-reconnect"}"#));
         let line: Value = serde_json::from_str(&reconnect_line("a \"b\"\n")).unwrap();
         assert_eq!(line["request"], json!({ "subtype": "mcp_reconnect", "serverName": "a \"b\"\n" }));
         assert!(!reconnect_line("a\nb").contains('\n'), "one line on the pipe");
@@ -124,8 +124,8 @@ mod tests {
 
     #[test]
     fn other_lines_are_left_alone() {
-        assert!(parse_answer(r#"{"type":"assistant","text":"iko-mcp-status"}"#).is_none());
-        assert!(parse_answer(r#"{"type":"control_response","response":{"subtype":"error","request_id":"iko-mcp-status","error":"?"}}"#).is_none());
+        assert!(parse_answer(r#"{"type":"assistant","text":"kitsubi-mcp-status"}"#).is_none());
+        assert!(parse_answer(r#"{"type":"control_response","response":{"subtype":"error","request_id":"kitsubi-mcp-status","error":"?"}}"#).is_none());
         assert!(starts_with_servers(r#"{"type":"system","subtype":"init","mcp_servers":[{"name":"a","status":"pending"}]}"#));
         for other in [
             r#"{"type":"system","subtype":"init","mcp_servers":[]}"#,

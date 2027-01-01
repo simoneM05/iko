@@ -1,6 +1,5 @@
 import type { SessionMeta, Workspace } from "@thock/ipc";
-import type { AiChatThread } from "../../components/application/ai-chat/sidebar-types";
-import type { ChatOrder } from "./chat-order";
+import type { AiChatRepo, AiChatThread } from "../../components/application/ai-chat/sidebar-types";
 
 const DAY_MS = 86_400_000;
 
@@ -35,22 +34,6 @@ export function byLastMessage(
   );
 }
 
-/**
- * A project's chats in the order the user gave them; without one they stay as
- * they come, by last message. Pinned ones are always first. A chat the order
- * does not name goes on top when its last message is newer than the order,
- * else below: what was put somewhere stays there, and what is new is in sight.
- */
-export function arrangeChats<T extends { id?: string; pinned?: boolean; updatedAt?: number }>(
-  threads: readonly T[],
-  order: ChatOrder | null | undefined,
-): T[] {
-  if (!order) return [...threads];
-  const place = new Map(order.ids.map((id, index) => [id, index]));
-  const rank = (thread: T) => place.get(thread.id ?? "") ?? ((thread.updatedAt ?? 0) > order.at ? -1 : order.ids.length);
-  return [...threads].sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || rank(a) - rank(b));
-}
-
 /** `all` with `key` moved before `others[index]`, or right after the last of
  *  `others`: the rows in sight. Those hidden among them keep their place. */
 export function moveAmong(all: readonly string[], key: string, others: readonly string[], index: number): string[] {
@@ -63,49 +46,85 @@ export function moveAmong(all: readonly string[], key: string, others: readonly 
   return next;
 }
 
-/**
- * What an order names after a move: the chats in sight as they are now, then
- * those already placed and hidden. The hidden ones it does not name keep going
- * by last message. With `limit` chats before "show more" (null = all shown),
- * the moved one never goes past it: only one that is `kept` shows there.
- */
-export function orderAfterMove(
-  inSight: readonly string[],
-  key: string,
-  others: readonly string[],
-  index: number,
-  options: { placed: readonly string[]; limit: number | null; kept: boolean },
-): string[] {
-  let next = moveAmong(inSight, key, others, index);
-  if (options.limit !== null && !options.kept && next.indexOf(key) >= options.limit) {
-    next = next.filter((id) => id !== key);
-    next.splice(Math.max(0, options.limit - 1), 0, key);
-  }
-  const seen = new Set(next);
-  return [...next, ...options.placed.filter((id) => !seen.has(id))];
+/** A chat of the sidebar's one list, with the project or worktree it is in. */
+export interface ListedChat {
+  thread: AiChatThread;
+  repo: AiChatRepo;
+  /** The project `repo` is a worktree of. */
+  parent?: AiChatRepo;
 }
 
-/** One "show more" never hides, whatever its age or place. */
-export const isKept = (thread: AiChatThread, keep: (thread: AiChatThread) => boolean): boolean =>
-  Boolean(thread.isDraft || thread.pinned || thread.streaming || thread.retrying || thread.unseen || keep(thread));
+/** The chats of these projects, worktrees after their project. */
+export function chatsOf(repos: readonly AiChatRepo[], parent?: AiChatRepo): ListedChat[] {
+  return repos.flatMap((repo) => [
+    ...repo.threads.map((thread) => ({ thread, repo, parent })),
+    ...chatsOf(repo.worktrees ?? [], repo),
+  ]);
+}
+
+/** What a chat is doing for the user, most urgent first. */
+export const CHAT_STATES = ["waiting", "working", "unread", "idle"] as const;
+export type ChatState = (typeof CHAT_STATES)[number];
+
+export function chatState(thread: AiChatThread, waitingIds: ReadonlySet<string>): ChatState {
+  if (thread.id != null && waitingIds.has(thread.id)) return "waiting";
+  if (thread.streaming || thread.retrying) return "working";
+  return thread.unseen ? "unread" : "idle";
+}
+
+/** The parts of the list: by day of the last message, after the chats not sent
+ *  yet and the pinned ones. A chat's state never moves it. */
+export const CHAT_PARTS = ["draft", "pinned", "today", "yesterday", "week", "older"] as const;
+export type ChatPart = (typeof CHAT_PARTS)[number];
+
+/** The midnight that starts the day `days` before the one of `now`. */
+function dayStart(now: number, days = 0): number {
+  const day = new Date(now);
+  // Set as a date, not in milliseconds: a day can last 23 or 25 hours.
+  day.setHours(0, 0, 0, 0);
+  day.setDate(day.getDate() - days);
+  return day.getTime();
+}
+
+export function chatPart(thread: AiChatThread, now: number): ChatPart {
+  if (thread.isDraft) return "draft";
+  if (thread.pinned) return "pinned";
+  const at = thread.updatedAt ?? 0;
+  if (at >= dayStart(now)) return "today";
+  if (at >= dayStart(now, 1)) return "yesterday";
+  return at >= dayStart(now, 6) ? "week" : "older";
+}
+
+/** By last message, newest first; ties keep the order they came in. */
+export function newestFirst(chats: readonly ListedChat[]): ListedChat[] {
+  return [...chats].sort((a, b) => (b.thread.updatedAt ?? 0) - (a.thread.updatedAt ?? 0));
+}
 
 /**
- * The conversations a project shows before "show more": the first `limit`
- * among those with a message in the last `days` (0 = any age). One that needs
- * the user, is at work, open, pinned or not sent yet is never left out,
- * whatever its age or place.
+ * The chats before "show more". Always there: those `keep` asks for, the ones
+ * not sent yet or pinned, and those of today and yesterday. Of the older ones,
+ * the last `perProject` of each project, so a busy one does not bury the
+ * others, with a message in the last `days` (0 = any age). `extra` more are
+ * taken from the rest, newest first. The order never changes.
  */
-export function shownThreads(
-  threads: readonly AiChatThread[],
-  options: { limit: number; days: number; now: number; keep: (thread: AiChatThread) => boolean },
-): AiChatThread[] {
+export function shownChats(
+  chats: readonly ListedChat[],
+  options: { perProject: (repo: AiChatRepo) => number; days: number; now: number; keep: (thread: AiChatThread) => boolean; extra: number },
+): ListedChat[] {
   const since = options.days > 0 ? options.now - options.days * DAY_MS : 0;
-  let room = options.limit;
-  return threads.filter((thread) => {
-    const kept = isKept(thread, options.keep);
-    const recent = !thread.updatedAt || thread.updatedAt >= since;
-    if (!kept && (!recent || room <= 0)) return false;
-    room -= 1;
-    return true;
+  const recent = dayStart(options.now, 1);
+  const taken = new Map<AiChatRepo, number>();
+  let extra = options.extra;
+  return chats.filter(({ thread, repo }) => {
+    // It takes no place: starting a chat must not hide another.
+    if (thread.isDraft) return true;
+    const at = thread.updatedAt;
+    const count = taken.get(repo) ?? 0;
+    if ((!at || at >= since) && count < options.perProject(repo)) {
+      taken.set(repo, count + 1);
+      return true;
+    }
+    if (thread.pinned || (at !== undefined && at >= recent) || options.keep(thread)) return true;
+    return extra-- > 0;
   });
 }

@@ -16,7 +16,7 @@ vi.mock("@thock/chat/features/chat/notifications", () => ({
 import { REMINDER_CHECK_MS, ringDueReminders, startReminders } from "./reminders";
 import { useTasks } from "./store";
 
-const due = [{ id: 7, kind: "reminder", text: "Call the bank" }];
+const due = [{ id: 7, text: "Call the bank" }];
 const calls = (name: string) => m.invoke.mock.calls.filter(([command]) => command === name).length;
 
 beforeEach(() => {

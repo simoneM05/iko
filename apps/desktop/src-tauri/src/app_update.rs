@@ -29,13 +29,13 @@ use thock_settings::settings::UpdateChannel;
 /// Manifest of the stable channel: asset of the fixed `updater` release,
 /// replaced by release.yml only for versions without a pre-release suffix.
 pub const STABLE_MANIFEST_URL: &str =
-    "https://github.com/simoneM05/iko/releases/download/updater/latest-stable.json";
+    "https://github.com/simoneM05/kitsubi/releases/download/updater/latest-stable.json";
 /// Manifest of the pre-release channel: replaced by every release.
 pub const PRERELEASE_MANIFEST_URL: &str =
-    "https://github.com/simoneM05/iko/releases/download/updater/latest-prerelease.json";
+    "https://github.com/simoneM05/kitsubi/releases/download/updater/latest-prerelease.json";
 /// Release page of a version, for "Notes" and for installs that cannot
 /// update themselves.
-const RELEASE_PAGE_PREFIX: &str = "https://github.com/simoneM05/iko/releases/tag/v";
+const RELEASE_PAGE_PREFIX: &str = "https://github.com/simoneM05/kitsubi/releases/tag/v";
 /// A check that takes longer than this is a failed check, not a stuck startup.
 const CHECK_TIMEOUT: Duration = Duration::from_secs(20);
 
@@ -64,10 +64,10 @@ pub fn is_newer(current: &semver::Version, candidate: &semver::Version) -> bool 
 /// Written by the Arch package (scripts/release/arch/PKGBUILD) with the name of
 /// its package manager: its program is the one of the .deb, so the bundle type
 /// inside it says "deb".
-const PACKAGE_MARKER: &str = "/usr/share/iko/package";
+const PACKAGE_MARKER: &str = "/usr/share/kitsubi/package";
 /// Where the Arch package puts the program. A copy running from elsewhere is
 /// not the packaged one, whatever is installed next to it.
-const PACKAGED_PROGRAM: &str = "/usr/bin/iko";
+const PACKAGED_PROGRAM: &str = "/usr/bin/kitsubi";
 /// There when the system is replaced as a whole (Silverblue and the like).
 const IMAGE_BASED_SYSTEM: &str = "/run/ostree-booted";
 
@@ -100,7 +100,7 @@ impl Package {
 
     fn of_this_copy() -> Option<Self> {
         // The path at startup: after an upgrade from outside the app, the
-        // system calls this same program "/usr/bin/iko (deleted)".
+        // system calls this same program "/usr/bin/kitsubi (deleted)".
         let packaged = tauri::utils::platform::current_exe().is_ok_and(|exe| exe == Path::new(PACKAGED_PROGRAM));
         let marker = if packaged { std::fs::read_to_string(PACKAGE_MARKER).ok() } else { None };
         Self::of(tauri::utils::platform::bundle_type(), marker.as_deref())
@@ -383,14 +383,14 @@ async fn download_and_install(
 #[cfg(target_os = "linux")]
 fn install_as_admin(command: &[&str], extension: &str, package: &[u8]) -> Result<(), String> {
     use std::os::unix::fs::DirBuilderExt;
-    let folder = std::env::temp_dir().join(format!("iko-update-{}", uuid::Uuid::new_v4()));
+    let folder = std::env::temp_dir().join(format!("kitsubi-update-{}", uuid::Uuid::new_v4()));
     // Fails if the name is taken: never somebody else's folder.
     std::fs::DirBuilder::new()
         .mode(0o700)
         .create(&folder)
         .map_err(|error| error.to_string())?;
     let result = (|| {
-        let file = folder.join(format!("iko.{extension}"));
+        let file = folder.join(format!("kitsubi.{extension}"));
         std::fs::write(&file, package).map_err(|error| error.to_string())?;
         let mut pkexec = std::process::Command::new("pkexec");
         pkexec.args(command).arg(&file).stdin(std::process::Stdio::null());
@@ -520,9 +520,9 @@ mod tests {
     fn release_page_points_at_the_tag() {
         assert_eq!(
             release_page("0.2.0-rc.5"),
-            "https://github.com/simoneM05/iko/releases/tag/v0.2.0-rc.5"
+            "https://github.com/simoneM05/kitsubi/releases/tag/v0.2.0-rc.5"
         );
-        assert_eq!(release_page("v0.2.0"), "https://github.com/simoneM05/iko/releases/tag/v0.2.0");
+        assert_eq!(release_page("v0.2.0"), "https://github.com/simoneM05/kitsubi/releases/tag/v0.2.0");
     }
 
     #[test]

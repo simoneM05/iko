@@ -4,7 +4,7 @@ import type { Task } from "@thock/ipc/tasks";
 import { groupTasks, localDay, nextHour, parseTime, whenText } from "./due";
 
 const task = (id: number, over: Partial<Task> = {}): Task =>
-  ({ id, kind: "task", text: `t${id}`, dueDay: null, dueTime: null, createdAt: 0, doneAt: null, notifiedAt: null, ...over });
+  ({ id, text: `t${id}`, notes: "", dueDay: null, dueTime: null, remindBefore: null, issue: null, createdAt: 0, doneAt: null, notifiedAt: null, ...over });
 const now = new Date(2026, 11, 31, 23, 30);
 const words = { today: "Today", tomorrow: "Tomorrow" };
 

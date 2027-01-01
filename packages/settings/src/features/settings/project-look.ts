@@ -8,42 +8,9 @@ import { useChatStore } from "@thock/chat/features/chat/store";
 import { ownerWorkspacePath } from "@thock/chat/features/chat/session-owner";
 import type { SessionMeta, Workspace } from "@thock/ipc";
 import { sessionTitle } from "@thock/ipc/session-title";
-import { isProjectIcon, type ProjectIconName } from "@thock/ui/kit/project-icons";
+import { PROJECT_COLORS, projectColor } from "@thock/ui/kit/project-icons";
 
-/** The colour comes from the icon: nothing else is stored for it. */
-export const PROJECT_COLORS: Record<ProjectIconName, string> = {
-  folder: "#8e98a6",
-  code: "#4c8dff",
-  terminal: "#3fb27f",
-  rocket: "#f0703a",
-  globe: "#22a7cd",
-  smartphone: "#a58bf0",
-  server: "#6d8bb0",
-  database: "#3fb27f",
-  cloud: "#5aa9f0",
-  cpu: "#8e98a6",
-  keyboard: "#a58bf0",
-  bot: "#7a6cff",
-  shield: "#3fb27f",
-  wrench: "#c08a5a",
-  flask: "#c65bd8",
-  puzzle: "#e0608a",
-  gamepad: "#7a5cff",
-  music: "#f0506e",
-  camera: "#22b8cd",
-  palette: "#e0608a",
-  book: "#d9a03a",
-  "graduation-cap": "#4c8dff",
-  briefcase: "#b98554",
-  "shopping-cart": "#f0a53a",
-  house: "#3fa9a0",
-  coffee: "#b98554",
-  leaf: "#5fb14a",
-  heart: "#e0607a",
-  star: "#e3b341",
-  zap: "#e3b341",
-};
-export const projectColor = (icon: string | null | undefined) => PROJECT_COLORS[isProjectIcon(icon) ? icon : "folder"];
+export { PROJECT_COLORS, projectColor };
 
 export const folderName = (path: string) => path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
 

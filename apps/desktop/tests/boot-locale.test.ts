@@ -7,10 +7,10 @@ const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const watchdog = fs.readFileSync(new URL("../public/boot-watchdog.js", import.meta.url), "utf8");
 
 for (const [locale, lang, splash, failure, reload] of [
-  ["it", "it", "Avvio di Iko…", "Impossibile avviare Iko", "Ricarica"],
-  ["en", "en", "Starting Iko…", "Failed to start Iko", "Reload"],
-  ["zh", "en", "Starting Iko…", "Failed to start Iko", "Reload"],
-  ["unknown", "en", "Starting Iko…", "Failed to start Iko", "Reload"],
+  ["it", "it", "Avvio di Kitsubi…", "Impossibile avviare Kitsubi", "Ricarica"],
+  ["en", "en", "Starting Kitsubi…", "Failed to start Kitsubi", "Reload"],
+  ["zh", "en", "Starting Kitsubi…", "Failed to start Kitsubi", "Reload"],
+  ["unknown", "en", "Starting Kitsubi…", "Failed to start Kitsubi", "Reload"],
 ]) {
   test(`boot and recovery use saved ${locale} before the module loads`, () => {
     const dom = new JSDOM(html, { url: "https://thock.test", runScripts: "outside-only" });
@@ -34,7 +34,7 @@ test("blocked startup storage still renders a safe default", () => {
   try {
     assert.doesNotThrow(() => dom.window.eval(watchdog));
     assert.equal(dom.window.document.documentElement.lang, "en");
-    assert.equal(dom.window.document.querySelector("#boot-splash span")?.textContent, "Starting Iko…");
+    assert.equal(dom.window.document.querySelector("#boot-splash span")?.textContent, "Starting Kitsubi…");
   } finally {
     dom.window.close();
   }

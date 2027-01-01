@@ -33,9 +33,9 @@ export function openChatFilePath(rawPath: string, workspacePath: string): void {
   });
 }
 
-/** The editor chosen in Settings › General opens the file instead of Iko.
- *  Desktop only: from the browser it would open on the computer that runs Iko.
- *  False = Iko opens it. */
+/** The editor chosen in Settings › General opens the file instead of Kitsubi.
+ *  Desktop only: from the browser it would open on the computer that runs Kitsubi.
+ *  False = Kitsubi opens it. */
 function openInEditorApp(path: string): boolean {
   const { openFilesWith } = readUiPrefs();
   const target = isWeb ? undefined : OPEN_APP_TARGETS.find((app) => app.id === openFilesWith);

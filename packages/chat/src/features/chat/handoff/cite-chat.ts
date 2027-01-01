@@ -60,7 +60,7 @@ function card(target: HandoffTarget, working: boolean, handle: string): string {
     `- Session id: ${target.sessionId}`,
     `- Project: ${target.workspacePath}`,
     `- State: ${working ? "working" : "not working"} when it was cited`,
-    `- To write to its agent, if the user wants that: message_chat of iko-app, with chat "${handle}", without looking anything up first.`,
+    `- To write to its agent, if the user wants that: message_chat of kitsubi-app, with chat "${handle}", without looking anything up first.`,
   ].join("\n");
 }
 

@@ -1,7 +1,7 @@
 /** Settings › Prompt: files kept in memory, so writing, renaming, moving and
  *  deleting work. A title "errore" makes the save fail. */
 interface File { name: string; path: string; description?: string; argumentHint?: string; content: string; scope: "global" | "workspace" }
-const dirOf = (scope: string, root: string) => (scope === "global" ? "/home/ada/.iko/prompts" : `${root}/.iko/prompts`);
+const dirOf = (scope: string, root: string) => (scope === "global" ? "/home/ada/.kitsubi/prompts" : `${root}/.kitsubi/prompts`);
 const file = (root: string | null, name: string, content: string, description?: string, argumentHint?: string): File => ({
   name, path: `${dirOf(root ? "workspace" : "global", root ?? "")}/${name}.md`, content, description, argumentHint, scope: root ? "workspace" : "global",
 });

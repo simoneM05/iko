@@ -1,9 +1,9 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Iko",
-  "mainBinaryName": "iko",
-  "version": "0.7.25",
-  "identifier": "io.github.simonem05.iko",
+  "productName": "Kitsubi",
+  "mainBinaryName": "kitsubi",
+  "version": "0.8.0",
+  "identifier": "io.github.simonem05.kitsubi",
   "build": {
     "beforeDevCommand": "node scripts/dev-frontend.mjs",
     "devUrl": "http://localhost:1420",
@@ -24,6 +24,7 @@
             "$HOME/.ssh/**",
             "$HOME/.aws/**",
             "$HOME/.gnupg/**",
+            "$HOME/.kitsubi/**",
             "$HOME/.iko/**",
             "$HOME/.thock/**"
           ]
@@ -44,8 +45,8 @@
         "bundleMediaFramework": true
       },
       "deb": {
-        "conflicts": ["thock"],
-        "replaces": ["thock"],
+        "conflicts": ["iko", "thock"],
+        "replaces": ["iko", "thock"],
         "recommends": [
           "gstreamer1.0-plugins-base",
           "gstreamer1.0-plugins-good",
@@ -53,6 +54,7 @@
         ]
       },
       "rpm": {
+        "obsoletes": ["iko"],
         "compression": {
           "type": "zstd",
           "level": 3

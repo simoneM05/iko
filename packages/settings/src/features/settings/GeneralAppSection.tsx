@@ -150,7 +150,7 @@ function GeneralAppRows({ note, onReplaced }: { note: string | null; onReplaced:
               description={t("prefs.app.openFilesDesc")}
               value={prefs.openFilesWith}
               options={[
-                { id: "iko", label: "Iko" },
+                { id: "kitsubi", label: "Kitsubi" },
                 { id: "vscode", label: "VS Code" },
                 { id: "cursor", label: "Cursor" },
               ]}
@@ -260,7 +260,7 @@ function TrayRow() {
   );
 }
 
-/** Shells found on the computer that runs Iko; the stored one stays listed
+/** Shells found on the computer that runs Kitsubi; the stored one stays listed
  *  even when it is not one of the usual. */
 function TerminalRow({ path, onChange }: { path: string | null; onChange: (path: string | null) => void }) {
   const { t } = useTranslation();
@@ -330,7 +330,7 @@ function TransferRows({ note, onReplaced }: { note: string | null; onReplaced: (
             >
               {t("prefs.app.save")}
             </button>
-            {/* The browser cannot read a file of the computer that runs Iko. */}
+            {/* The browser cannot read a file of the computer that runs Kitsubi. */}
             {!isWeb && (
               <button
                 type="button"

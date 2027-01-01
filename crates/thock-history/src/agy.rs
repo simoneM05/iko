@@ -7,6 +7,7 @@
 
 use super::{Message, ParsedSession, ScanSummary};
 use serde::Deserialize;
+use serde_json::Value;
 use std::collections::HashSet;
 use std::path::Path;
 
@@ -129,6 +130,11 @@ pub(super) fn scan_agy_summary(
         title = "Antigravity".to_string();
     }
 
+    let issue_url = parsed
+        .messages
+        .iter()
+        .find(|m| m.role == "user" && !m.text.trim().is_empty())
+        .and_then(|m| super::github_links::issue_in(&m.text));
     let message_count = parsed
         .messages
         .iter()
@@ -143,7 +149,19 @@ pub(super) fn scan_agy_summary(
         first_ts,
         last_ts,
         message_count,
+        issue_url,
+        pull_url: opened_pull(path),
     }
+}
+
+/// The steps hold the commands and what they printed, which the history leaves out.
+fn opened_pull(path: &Path) -> Option<String> {
+    let mut pulls = super::github_links::PullWatch::default();
+    for (_, payload) in load_steps(path)? {
+        let texts = proto_strings(&payload).into_iter().map(|found| Value::String(found.text)).collect();
+        pulls.line("agy", &Value::Array(texts));
+    }
+    pulls.pull
 }
 
 fn conversation_id(path: &Path) -> Option<String> {

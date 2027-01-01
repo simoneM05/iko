@@ -45,9 +45,9 @@ describe("the offer of the icon", () => {
   it("adds it, says where it is and does not come back", async () => {
     await render(<TrayOffer />);
     await click("Add to the bar");
-    expect(calls("tray_show")).toEqual([["tray_show", { labels: { tasks: "Tasks", app: "Open Iko" } }]]);
+    expect(calls("tray_show")).toEqual([["tray_show", { labels: { tasks: "Tasks", app: "Open Kitsubi" } }]]);
     expect(readUiPrefs().trayIcon).toBe("on");
-    expect(host.textContent).toBe("Done: look for Iko in your computer's bar.");
+    expect(host.textContent).toBe("Done: look for Kitsubi in your computer's bar.");
     await render(null);
     await render(<TrayOffer />);
     expect(host.textContent).toBe("");
@@ -80,7 +80,7 @@ describe("the icon at launch", () => {
     expect(invoke).not.toHaveBeenCalled();
     setUiPref("trayIcon", "on");
     await i18n.changeLanguage("it");
-    expect(calls("tray_show").map(([, args]) => args.labels.app)).toEqual(["Open Iko", "Apri Iko"]);
+    expect(calls("tray_show").map(([, args]) => args.labels.app)).toEqual(["Open Kitsubi", "Apri Kitsubi"]);
     setUiPref("clock", "24");
     expect(calls("tray_show")).toHaveLength(2);
     setUiPref("trayIcon", "off");
@@ -117,7 +117,7 @@ describe("the window of the icon", () => {
 
   it("opens the app and leaves", async () => {
     await render(<TasksWindow />);
-    await click("Open Iko");
+    await click("Open Kitsubi");
     expect([hidden(), calls("main_window_show").length]).toEqual([1, 1]);
   });
 });

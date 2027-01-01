@@ -6,7 +6,7 @@
 //! what it starts in turn, the browser first of all. `ARGV0` alone breaks every
 //! command of a terminal: zsh gives it to them as their own name (#183).
 //!
-//! Every program Iko starts goes through here: by [`super::login_path::apply`]
+//! Every program Kitsubi starts goes through here: by [`super::login_path::apply`]
 //! (so by `command_for_binary`), or by [`clean`] / [`clean_std`]. The app's own
 //! binary, started again as a helper, finds its libraries by its RUNPATH.
 
@@ -93,7 +93,7 @@ mod tests {
     /// Runs itself again as if from an AppImage, and there starts a program.
     #[test]
     fn a_program_started_from_an_appimage_gets_the_users_environment() {
-        const INSIDE: &str = "IKO_TEST_INSIDE_APPIMAGE";
+        const INSIDE: &str = "KITSUBI_TEST_INSIDE_APPIMAGE";
         if std::env::var_os(INSIDE).is_some() {
             let mut command = std::process::Command::new("env");
             clean_std(&mut command);
@@ -109,13 +109,13 @@ mod tests {
             command
                 .args(["--exact", "--nocapture", "process::appimage::tests::a_program_started_from_an_appimage_gets_the_users_environment"])
                 .env(INSIDE, "1")
-                .env("APPDIR", "/tmp/.mount_Iko")
+                .env("APPDIR", "/tmp/.mount_Kitsubi")
                 .env_remove("APPIMAGE")
-                .env("ARGV0", "Iko.AppImage")
+                .env("ARGV0", "Kitsubi.AppImage")
                 // Unset by the user: only what the start script writes.
-                .env("XDG_DATA_DIRS", "/tmp/.mount_Iko/usr/share:/usr/share:");
+                .env("XDG_DATA_DIRS", "/tmp/.mount_Kitsubi/usr/share:/usr/share:");
             if appimage {
-                command.env("APPIMAGE", "/home/me/Iko.AppImage");
+                command.env("APPIMAGE", "/home/me/Kitsubi.AppImage");
             }
             String::from_utf8(command.output().unwrap().stdout).unwrap()
         };
@@ -125,27 +125,27 @@ mod tests {
             assert!(!inside.contains(gone), "{gone} {inside}");
         }
         // A folder set by someone else, with no AppImage: nothing is touched.
-        assert!(run(false).contains("\nARGV0=Iko.AppImage"));
+        assert!(run(false).contains("\nARGV0=Kitsubi.AppImage"));
     }
 
     #[test]
     fn only_what_the_appimage_added_goes() {
         let env = [
-            ("LD_LIBRARY_PATH", "/tmp/.mount_Iko/usr/lib:/tmp/.mount_Iko/usr/lib64:/tmp/.mount_Before/usr/lib:"),
-            ("XDG_DATA_DIRS", "/tmp/.mount_Iko/usr/share:/usr/share:/tmp/.mount_Before/usr/share:/usr/share:/usr/local/share:/usr/share"),
-            ("GIO_MODULE_DIR", "/tmp/.mount_Iko/usr/lib/gio/modules"),
-            ("APPDIR", "/tmp/.mount_Iko"),
-            ("APPIMAGE", "/home/me/Iko.AppImage"),
-            ("ARGV0", "Iko.AppImage"),
+            ("LD_LIBRARY_PATH", "/tmp/.mount_Kitsubi/usr/lib:/tmp/.mount_Kitsubi/usr/lib64:/tmp/.mount_Before/usr/lib:"),
+            ("XDG_DATA_DIRS", "/tmp/.mount_Kitsubi/usr/share:/usr/share:/tmp/.mount_Before/usr/share:/usr/share:/usr/local/share:/usr/share"),
+            ("GIO_MODULE_DIR", "/tmp/.mount_Kitsubi/usr/lib/gio/modules"),
+            ("APPDIR", "/tmp/.mount_Kitsubi"),
+            ("APPIMAGE", "/home/me/Kitsubi.AppImage"),
+            ("ARGV0", "Kitsubi.AppImage"),
             ("GTK_THEME", "Adwaita:dark"),
-            ("PATH", "/home/me/bin:/tmp/.mount_Iko/usr/bin:/usr/bin::/bin"),
-            ("PYTHONHOME", "/tmp/.mount_Iko/usr/"),
+            ("PATH", "/home/me/bin:/tmp/.mount_Kitsubi/usr/bin:/usr/bin::/bin"),
+            ("PYTHONHOME", "/tmp/.mount_Kitsubi/usr/"),
             ("OTHER", "/tmp/.mounted/lib"),
-            ("TEXT", "a: b, see /tmp/.mount_Iko"),
+            ("TEXT", "a: b, see /tmp/.mount_Kitsubi"),
             ("LANG", "it_IT.UTF-8"),
         ];
         let env = env.iter().map(|(name, value)| (OsString::from(name), OsString::from(value)));
-        let changed: Vec<_> = changes(env, OsStr::new("/tmp/.mount_Iko"))
+        let changed: Vec<_> = changes(env, OsStr::new("/tmp/.mount_Kitsubi"))
             .into_iter()
             .map(|(name, value)| (name.into_string().unwrap(), value.map(|value| value.into_string().unwrap())))
             .collect();

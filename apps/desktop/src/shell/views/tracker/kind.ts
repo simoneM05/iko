@@ -2,8 +2,8 @@ import type { GithubChoices, GithubIssue, GithubIssueUpdate } from "@thock/ipc/i
 import { openBlockers, type IssueIndex } from "./map";
 
 /**
- * What an issue is (kind), where it belongs (area) and where it stands
- * (status), and grouping by them. Pure functions, no React.
+ * What an issue is (kind) and where it stands (status). Pure functions, no
+ * React.
  *
  * The kind is GitHub's issue type when the owner uses them, else it is read
  * from the labels (this repository uses "bug", "enhancement" and the
@@ -85,19 +85,11 @@ export function kindUpdate(
   };
 }
 
-const AREA = /^area:\s*/i;
-export const isAreaLabel = (name: string) => AREA.test(name);
 /** "area: interfaccia" → "interfaccia". */
-export const areaName = (label: string) => label.replace(AREA, "");
+export const areaName = (label: string) => label.replace(/^area:\s*/i, "");
 
-/** The issue's area, null when it has none. */
-export function areaOf(issue: GithubIssue): string | null {
-  const label = issue.labels.find((l) => isAreaLabel(l.name));
-  return label ? areaName(label.name) : null;
-}
-
-/** Where an issue stands, in the order work moves. */
-export const STATUSES = ["doing", "ready", "blocked", "done"] as const;
+/** Where an issue stands: the board's columns, in their order. */
+export const STATUSES = ["ready", "doing", "blocked", "done"] as const;
 export type Status = (typeof STATUSES)[number];
 const DOING_LABEL = /^(status: ?)?(in[ -]progress|in corso|wip|doing)$/i;
 
@@ -109,52 +101,4 @@ export function statusOf(issue: GithubIssue, index: IssueIndex): Status {
   if (openBlockers(issue, index).length > 0) return "blocked";
   if (issue.assignees.length > 0 || issue.labels.some((l) => DOING_LABEL.test(l.name.trim()))) return "doing";
   return "ready";
-}
-
-/** What issues can be filtered and grouped by. An issue has one value for
- *  each, except people: one per assignee. "" is "none". */
-export const FACETS = ["status", "kind", "area", "assignee"] as const;
-export type Facet = (typeof FACETS)[number];
-
-export function facetValues(issue: GithubIssue, facet: Facet, index: IssueIndex): string[] {
-  switch (facet) {
-    case "status":
-      return [statusOf(issue, index)];
-    case "kind":
-      return [kindOf(issue)];
-    case "area":
-      return [areaOf(issue) ?? ""];
-    case "assignee":
-      return issue.assignees.length > 0 ? issue.assignees : [""];
-  }
-}
-
-/** Kinds and statuses in their own order, areas and people alphabetically,
- *  "none" last. */
-export function compareFacet(facet: Facet, a: string, b: string): number {
-  if (facet === "kind") return KINDS.indexOf(a as Kind) - KINDS.indexOf(b as Kind);
-  if (facet === "status") return STATUSES.indexOf(a as Status) - STATUSES.indexOf(b as Status);
-  return Number(a === "") - Number(b === "") || a.localeCompare(b);
-}
-
-export const GROUPS = ["status", "kind", "area", "assignee", "none"] as const;
-export type GroupBy = (typeof GROUPS)[number];
-
-export interface IssueGroup {
-  key: string;
-  issues: GithubIssue[];
-}
-
-/** Groups in a stable order; inside each, issues keep theirs. */
-export function groupIssues(issues: GithubIssue[], by: GroupBy, index: IssueIndex): IssueGroup[] {
-  if (by === "none") return [{ key: "", issues }];
-  const groups = new Map<string, GithubIssue[]>();
-  for (const issue of issues) {
-    for (const key of facetValues(issue, by, index)) {
-      const list = groups.get(key);
-      if (list) list.push(issue);
-      else groups.set(key, [issue]);
-    }
-  }
-  return [...groups].map(([key, list]) => ({ key, issues: list })).sort((a, b) => compareFacet(by, a.key, b.key));
 }

@@ -22,7 +22,7 @@ const RING: Duration = Duration::from_millis(350);
 const REACH: f64 = 30.0;
 /// The arrow, from its tip.
 const ARROW: [Spot; 7] = [(0.0, 0.0), (0.0, 19.0), (4.6, 15.0), (7.6, 22.0), (11.0, 20.5), (8.0, 13.8), (14.0, 13.8)];
-/// Iko's own colour, that of the ring in `site_act.js`.
+/// Kitsubi's own colour, that of the ring in `site_act.js`.
 const COLOUR: (f64, f64, f64) = (124.0 / 255.0, 92.0 / 255.0, 1.0);
 
 #[derive(Clone, Copy)]
@@ -133,7 +133,7 @@ fn of(web: &WebView) -> Rc<Pointer> {
     let pointer = Rc::new(Pointer { web: web.downgrade(), motion: Cell::default(), drawn: Cell::default(), moving: Cell::default() });
     let drawing = pointer.clone();
     // After WebKit has drawn the page, and inside what site_view.rs leaves of
-    // it: never over a menu or a window of Iko.
+    // it: never over a menu or a window of Kitsubi.
     web.connect_local("draw", true, move |values| {
         if let Ok(picture) = values[1].get::<cairo::Context>() {
             drawing.draw(&picture);

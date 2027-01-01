@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act } from "react";
+import { act, type ComponentProps } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "@thock/i18n";
@@ -34,17 +34,25 @@ const other = { id: "o", path: "/other", name: "other" } as never;
 let root: Root;
 let host: HTMLDivElement;
 const onWork = vi.fn();
+const onClose = vi.fn();
+type Extra = Partial<ComponentProps<typeof TrackerPage>>;
+const page = (path: string, extra?: Extra) => (
+  <TrackerPage workspaces={[workspace, other]} activePath={path} onWork={onWork} onClose={onClose} {...extra} />
+);
 
-async function render(path = "/repo") {
+async function render(path = "/repo", extra?: Extra) {
   host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
-  await act(async () => root.render(<TrackerPage workspaces={[workspace, other]} activePath={path} onWork={onWork} />));
+  await act(async () => root.render(page(path, extra)));
 }
 const text = () => document.body.textContent ?? "";
 const button = (name: string) => [...document.body.querySelectorAll("button")].filter((b) => b.textContent?.trim() === name).at(-1);
 const named = (label: string, within: ParentNode = document.body) => within.querySelector<HTMLElement>(`[aria-label="${label}"]`);
 const row = (n: number) => document.body.querySelector<HTMLElement>(`button[aria-label^="#${n} "]`)?.closest("li") ?? null;
+const column = (status: string) => document.body.querySelector<HTMLElement>(`[data-column="${status}"]`);
+/** The columns on screen, each with how many issues it holds. */
+const columns = () => [...document.body.querySelectorAll("[data-column] h2")].map((h) => h.textContent);
 const openIssue = (n: number) => act(async () => row(n)!.querySelector("button")!.click());
 const dialog = () => document.body.querySelector<HTMLElement>("[role=dialog]")!;
 /** A property's menu in the issue dialog, by its name. */
@@ -58,7 +66,7 @@ const type = async (input: Element | null, value: string) =>
     input!.dispatchEvent(new Event("input", { bubbles: true }));
   });
 /** A Markdown field by its label: the comment when none is given. */
-const editor = (label = "Write a comment (Markdown, Ctrl+Enter to send)") => EditorView.findFromDOM(named(label, dialog())!.closest<HTMLElement>(".cm-editor")!)!;
+const editor = (label = "Write a comment (Markdown, Ctrl+Enter to send)") => EditorView.findFromDOM(dialog().querySelector<HTMLElement>(`.cm-content[aria-label="${label}"]`)!)!;
 const write = (view: EditorView, text: string) => act(async () => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } }));
 const key = (el: Element, name: string) =>
   act(async () => {
@@ -132,81 +140,70 @@ describe("Tracker: views", () => {
     ipc.gitGithubIssues.mockResolvedValue(data());
   });
 
-  it("lists open work in rows under its status, and searches", async () => {
+  it("puts the issues in four columns by status, and searches", async () => {
     await render();
-    const headings = [...document.body.querySelectorAll("button[aria-expanded]")].map((b) => b.textContent);
-    expect(headings).toEqual(expect.arrayContaining(["In progress1", "Ready2", "Blocked1"]));
-    expect(row(3)!.textContent).toContain("Waits on#4");
-    expect(row(9)!.textContent).toContain("Bug");
-    // No kind, no word: "Issue" on every row said nothing.
+    expect(columns()).toEqual(["Ready2", "In progress1", "Blocked1", "Done1"]);
+    expect(column("ready")!.contains(row(9))).toBe(true);
+    expect(column("doing")!.contains(row(4))).toBe(true);
+    expect(column("blocked")!.contains(row(3))).toBe(true);
+    expect(column("done")!.contains(row(2))).toBe(true);
+    // No kind, no word: "Issue" on every card said nothing.
     expect(row(4)!.textContent).not.toContain("No type");
     expect(text()).toMatch(/Updated at/);
     await type(document.body.querySelector("input[type=search]"), "#9");
     expect(row(9)).not.toBeNull();
     expect(row(3)).toBeNull();
-  });
-
-  it("says how many done issues are not shown, and shows them", async () => {
-    await render();
-    expect(row(2)).toBeNull();
-    expect(text()).toContain("1 done issue not shown");
-    await click(button("Show"));
-    expect(row(2)).not.toBeNull();
-    expect(text()).toContain("In progress, Ready, Blocked, Done");
-    await click(named("Remove the Status filter"));
-    expect(row(2)).toBeNull();
-  });
-
-  it("filters from one menu and lists what is active as removable chips", async () => {
-    await render();
-    await click(button("Filters"));
-    const choice = [...document.body.querySelectorAll("label")].find((l) => l.textContent === "Bug1")!;
-    await click(choice.querySelector<HTMLElement>("[role=checkbox]"));
-    expect(row(9)).not.toBeNull();
-    expect(row(3)).toBeNull();
-    await click(named("Remove the Type filter"));
+    await type(document.body.querySelector("input[type=search]"), "nothing like this");
+    expect(text()).toContain("No issue matches the search");
+    await click(button("Clear search"));
     expect(row(3)).not.toBeNull();
   });
 
-  it("puts the same issues on the board, title first", async () => {
-    localStorage.setItem("thock.tracker.view", "board");
+  it("writes a card title first, then its kind and number", async () => {
     await render();
-    expect(row(9)!.textContent).toBe("Loose bug#9Bug");
-    expect(text()).not.toContain("By status");
+    expect(row(9)!.textContent).toBe("Loose bugBug#9");
   });
 
-  it("lays out the map as what to start from and what follows", async () => {
-    localStorage.setItem("thock.tracker.view", "map");
+  it("says on a blocked card what it waits on, and opens it from there", async () => {
+    ipc.gitGithubIssue.mockResolvedValue({ number: 4, author: "me", createdAt: "2026-12-13T09:00:00Z", body: "", comments: [] });
     await render();
-    expect(text()).toContain("1 of 3 done");
-    expect(row(4)!.textContent).toContain("unblocks 1");
-    // #3 is drawn after #4: no need to say that it waits on it.
-    expect(row(4)!.contains(row(3))).toBe(true);
-    expect(row(3)!.textContent).not.toContain("aits on");
-    expect(text()).toContain("Independent1");
-    expect(row(9)).not.toBeNull();
-    // Pointing at a card keeps its chain lit: here, all of it.
-    const faded = () => document.body.querySelectorAll("[data-faded]").length;
-    await act(async () => row(3)!.querySelector("button")!.focus());
-    expect(faded()).toBe(0);
-    // A filter hides cards, it does not move them: #4 stays to lead to #3.
-    await type(document.body.querySelector("input[type=search]"), "#3");
-    expect(row(4)!.contains(row(3))).toBe(true);
-    expect(row(9)).toBeNull();
+    const strip = named("Waits on #4 Blocker, In progress", row(3)!);
+    expect(strip!.textContent).toBe("Waits on Blocker");
+    expect(document.body.querySelectorAll('[aria-label^="Waits on #"]')).toHaveLength(1);
+    await click(strip);
+    expect(ipc.gitGithubIssue).toHaveBeenCalledWith("/repo", 4);
+    expect(dialog().textContent).toContain("#4");
   });
 
-  it("asks for the gh login when the map has no relations", async () => {
-    localStorage.setItem("thock.tracker.view", "map");
-    ipc.gitGithubIssues.mockResolvedValue(data(false));
+  it("hides and shows columns from one menu; a search looks in the hidden ones too", async () => {
     await render();
-    expect(text()).toContain("The Map needs the gh login");
-    expect(button("Use gh login")).toBeDefined();
+    const toggle = (name: string) => [...document.body.querySelectorAll<HTMLElement>("[role=switch]")].find((s) => s.getAttribute("aria-label") === name);
+    await click(button("Show"));
+    expect(toggle("Done")!.getAttribute("aria-checked")).toBe("true");
+    await click(toggle("Done"));
+    expect(columns()).toEqual(["Ready2", "In progress1", "Blocked1"]);
+    expect(button("1 hidden")).toBeDefined();
+    await type(document.body.querySelector("input[type=search]"), "#2");
+    expect(row(2)).not.toBeNull();
+    await type(document.body.querySelector("input[type=search]"), "");
+    expect(row(2)).toBeNull();
+    for (const name of ["Ready", "In progress", "Blocked"]) await click(toggle(name));
+    expect(columns()).toEqual([]);
+    expect(text()).toContain("You hid everything.");
+    await click(button("Show all"));
+    expect(columns()).toHaveLength(4);
+  });
+
+  it("goes back to the chats", async () => {
+    await render();
+    await click(named("Back to the chats"));
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it("keeps the issues on screen when a refresh fails", async () => {
     await render();
     ipc.gitGithubIssues.mockRejectedValue("github.err.network");
-    await click(button("Refresh"));
+    await click(named("Refresh"));
     expect(row(9)).not.toBeNull();
     expect(document.body.querySelector("[role=alert]")!.textContent).toContain("Could not reach GitHub");
   });
@@ -228,7 +225,7 @@ describe("Tracker: more open issues than were read", () => {
     expect(row(500)).not.toBeNull();
     expect(text()).toContain("Showing 5 of 1234 open issues");
     // A refresh (also the one after every edit) keeps what was loaded.
-    await click(button("Refresh"));
+    await click(named("Refresh"));
     expect(ipc.gitGithubIssues).toHaveBeenLastCalledWith("/repo", 6);
     expect(row(500)).not.toBeNull();
   });
@@ -242,7 +239,7 @@ describe("Tracker: more open issues than were read", () => {
     expect(document.body.querySelector("[role=alert]")).not.toBeNull();
     expect(row(9)).not.toBeNull();
     ipc.gitGithubIssues.mockResolvedValue(partial());
-    await click(button("Refresh"));
+    await click(named("Refresh"));
     expect(ipc.gitGithubIssues).toHaveBeenLastCalledWith("/repo", 3);
   });
 
@@ -275,7 +272,7 @@ describe("Tracker: more open issues than were read", () => {
     expect(text()).toContain("1 issue found on GitHub");
     expect(text()).toContain("Showing 5 of 1234");
     // A read that does not hold it keeps it: it may be open in the dialog.
-    await click(button("Refresh"));
+    await click(named("Refresh"));
     expect(row(812)).not.toBeNull();
     // Other text: the search was for something else.
     await type(search(), "invoices");
@@ -309,6 +306,34 @@ describe("Tracker: more open issues than were read", () => {
     await type(search(), "invoice");
     expect(text()).toContain("No issue matches");
     expect(button("Search on GitHub")).toBeUndefined();
+  });
+});
+
+describe("Tracker: an issue asked for from outside", () => {
+  beforeEach(() => {
+    ipc.gitGithubIssues.mockResolvedValue(data());
+    ipc.gitGithubIssue.mockResolvedValue({ number: 9, author: "me", createdAt: "2026-12-13T09:00:00Z", body: "", comments: [] });
+  });
+
+  it("opens in its own project, once", async () => {
+    const openIssue = { workspacePath: "/other", number: 9 };
+    await render("/repo", { openIssue });
+    expect(ipc.gitGithubIssues.mock.calls.map((c) => c[0])).not.toContain("/repo");
+    expect(ipc.gitGithubIssue.mock.calls).toEqual([["/other", 9]]);
+    await key(dialog(), "Escape");
+    expect(document.body.querySelector("[role=dialog]")).toBeNull();
+    // Neither a render nor a new reading of the issues brings it back.
+    await act(async () => root.render(page("/repo", { openIssue })));
+    await click(named("Refresh"));
+    expect(document.body.querySelector("[role=dialog]")).toBeNull();
+    await act(async () => root.render(page("/repo", { openIssue: { ...openIssue } })));
+    expect(document.body.querySelector("[role=dialog]")).not.toBeNull();
+  });
+
+  it("says when it is not among the loaded ones", async () => {
+    await render("/repo", { openIssue: { workspacePath: "/repo", number: 4321 } });
+    expect(document.body.querySelector("[role=dialog]")).toBeNull();
+    expect(document.body.querySelector("[role=alert]")!.textContent).toContain("Issue #4321 is not among the loaded ones");
   });
 });
 
@@ -449,7 +474,8 @@ describe("Tracker: issue dialog", () => {
     await click(named("Remove #4"));
     expect(ipc.gitGithubIssueRelation.mock.calls.map((c) => c[2])).toEqual([{ kind: "removeBlocker", other: 4 }]);
     expect(dialog().textContent).toContain("Saved on GitHub");
-    await click(button("Close issue"));
+    await click(property("Status"));
+    await click(option("Closed"));
     expect(ipc.gitGithubIssueUpdate.mock.calls.map((c) => c[2])).toEqual([{ state: "closed" }]);
   });
 
@@ -494,10 +520,23 @@ describe("Tracker: issue dialog", () => {
     ]);
   });
 
+  it("has one main button, and none for a done issue", async () => {
+    await render();
+    await openIssue(3);
+    const main = () => [...dialog().querySelectorAll("button")].filter((b) => b.dataset.variant === "default").map((b) => b.textContent);
+    expect(main()).toEqual(["Start chat"]);
+    await click([...dialog().querySelectorAll("button")].find((b) => b.textContent?.startsWith("First finish this")));
+    expect(dialog().textContent).toContain("#4");
+    expect(dialog().textContent).not.toContain("First finish this");
+    await key(dialog(), "Escape");
+    await openIssue(2);
+    expect(main()).toEqual([]);
+  });
+
   it("starts a conversation with the issue's text, without sending anything", async () => {
     await render();
     await openIssue(3);
-    await click(button("Work on this"));
+    await click(button("Start chat"));
     expect(onWork).not.toHaveBeenCalled();
     // It still waits on #4, and says so before anything starts.
     expect(dialog().textContent).toContain("It still waits on:#4Blocker");
@@ -519,14 +558,14 @@ describe("Tracker: issue dialog", () => {
   it("leaves the comments out when asked, and remembers what to do first", async () => {
     await render();
     await openIssue(9);
-    await click(button("Work on this"));
+    await click(button("Start chat"));
     await click(named("Do it", dialog()));
     await click(dialog().querySelector<HTMLElement>("[role=checkbox]"));
     await click(button("Start conversation"));
     expect(onWork.mock.calls[0][1]).toContain("Do what this issue asks");
     expect(onWork.mock.calls[0][1]).not.toContain("Agreed");
     await openIssue(9);
-    await click(button("Work on this"));
+    await click(button("Start chat"));
     expect(named("Do it", dialog())!.getAttribute("aria-checked")).toBe("true");
   });
 
@@ -535,11 +574,10 @@ describe("Tracker: issue dialog", () => {
     const items = () => [...document.body.querySelectorAll<HTMLElement>("[role=menuitem]")];
     const item = (name: string) => items().find((i) => i.textContent === name);
 
-    it.each(["list", "board", "map"])("offers its actions in the %s", async (view) => {
-      localStorage.setItem("thock.tracker.view", view);
+    it("offers the issue's actions", async () => {
       await render();
       await menu(document.body.querySelector('button[aria-label^="#9 "]')!);
-      expect(items().map((i) => i.textContent)).toEqual(["Open", "Work on this", "Open on GitHub", "Copy link", "Copy number and title", "Close issue"]);
+      expect(items().map((i) => i.textContent)).toEqual(["Open", "Start chat", "Open on GitHub", "Copy link", "Copy number and title", "Close issue"]);
       await click(item("Close issue"));
       expect(ipc.gitGithubIssueUpdate.mock.calls).toEqual([["/repo", 9, { state: "closed" }]]);
     });
@@ -547,7 +585,7 @@ describe("Tracker: issue dialog", () => {
     it("starts work without opening the issue first", async () => {
       await render();
       await menu(row(9)!);
-      await click(item("Work on this"));
+      await click(item("Start chat"));
       expect(dialog().textContent).toContain("Work on #9");
     });
 
@@ -614,64 +652,78 @@ describe("Tracker: issue dialog", () => {
     expect(button("New issue")).toBeUndefined();
   });
 
-  describe("linking by dragging in the Map", () => {
-    const card = (n: number) => document.body.querySelector<HTMLElement>(`[data-map-issue="${n}"]`)!;
+  describe("dragging a card", () => {
+    const card = (n: number) => document.body.querySelector<HTMLElement>(`[data-issue="${n}"]`)!;
     const pointer = (el: EventTarget, kind: string, x: number) =>
       act(async () => {
         const e = new MouseEvent(kind, { bubbles: true, button: 0, clientX: x, clientY: 0 });
         Object.defineProperty(e, "pointerType", { value: "mouse" });
         el.dispatchEvent(e);
+        // The drop eats the click that a browser sends right after it.
+        if (kind === "pointerup") await new Promise((resolve) => setTimeout(resolve, 5));
       });
     /** jsdom has no layout: what is under the pointer is told by hand. */
-    const drag = async (from: number, to: number) => {
-      document.elementFromPoint = () => card(to);
+    const drag = async (from: number, to: string) => {
+      document.elementFromPoint = () => column(to);
       await pointer(card(from), "pointerdown", 0);
       await pointer(window, "pointermove", 50);
     };
-    const item = (name: string) => [...document.body.querySelectorAll<HTMLElement>("[role=menuitem]")].find((i) => i.textContent === name);
-    beforeEach(() => localStorage.setItem("thock.tracker.view", "map"));
+    const updates = () => ipc.gitGithubIssueUpdate.mock.calls;
     afterEach(() => {
       delete (document as { elementFromPoint?: unknown }).elementFromPoint;
     });
 
-    it("asks what the link means and sends only that", async () => {
+    it("into Done closes the issue, and Undo opens it again", async () => {
       await render();
-      await drag(9, 4);
+      await drag(9, "done");
+      expect(document.documentElement.hasAttribute("data-drag")).toBe(true);
       await pointer(window, "pointerup", 50);
-      expect(ipc.gitGithubIssueRelation).not.toHaveBeenCalled();
-      await click(item("First #9, then #4"));
-      expect(ipc.gitGithubIssueRelation.mock.calls).toEqual([["/repo", 4, { kind: "addBlocker", other: 9 }]]);
-    });
-
-    it("marks where it would land, and leaves no mark behind", async () => {
-      await render();
-      await drag(9, 4);
-      await act(async () => void (await new Promise((r) => requestAnimationFrame(r))));
-      expect(card(4).hasAttribute("data-drop")).toBe(true);
-      expect(card(9).hasAttribute("data-dragged")).toBe(true);
-      expect(text()).toContain("Link #9 with #4 Blocker");
-      await pointer(window, "pointerup", 50);
-      expect(document.querySelector("[data-drop],[data-dragged],[data-drag]")).toBeNull();
+      expect(updates()).toEqual([["/repo", 9, { state: "closed" }]]);
+      expect(document.documentElement.hasAttribute("data-drag")).toBe(false);
+      // No copy of the card stays behind.
+      expect(document.body.querySelectorAll("[inert]")).toHaveLength(0);
       expect(document.body.style.getPropertyValue("user-select")).toBe("");
+      expect(text()).toContain("#9 closed");
+      await click(button("Undo"));
+      expect(updates()[1]).toEqual(["/repo", 9, { state: "open" }]);
     });
 
-    it("Esc drops nothing, and a drag onto itself neither", async () => {
+    it("out of Done opens it again, only where it would land", async () => {
       await render();
-      await drag(9, 4);
+      await drag(2, "blocked");
+      await pointer(window, "pointerup", 50);
+      expect(updates()).toEqual([]);
+      await drag(2, "ready");
+      await pointer(window, "pointerup", 50);
+      expect(updates()).toEqual([["/repo", 2, { state: "open" }]]);
+    });
+
+    it("Esc drops nothing, and neither does a column GitHub has no word for", async () => {
+      await render();
+      await drag(9, "done");
       await key(document.body, "Escape");
       await pointer(window, "pointerup", 50);
-      await drag(9, 9);
+      await drag(9, "doing");
       await pointer(window, "pointerup", 50);
-      expect(document.body.querySelector("[role=menu]")).toBeNull();
+      expect(updates()).toEqual([]);
     });
 
-    it("says why when GitHub refuses the link", async () => {
-      ipc.gitGithubIssueRelation.mockRejectedValue("github.err.invalid");
+    it("says why when GitHub refuses it", async () => {
+      ipc.gitGithubIssueUpdate.mockRejectedValue("github.err.forbidden");
       await render();
-      await drag(9, 4);
+      await drag(9, "done");
       await pointer(window, "pointerup", 50);
-      await click(item("First #9, then #4"));
-      expect(document.body.querySelector("[role=alert]")!.textContent).toContain("GitHub did not accept the change");
+      expect(document.body.querySelector("[role=alert]")!.textContent).toContain("GitHub denied access");
+      expect(column("ready")!.contains(row(9))).toBe(true);
+      expect(button("Undo")).toBeUndefined();
+    });
+
+    it("moves nothing without the gh login", async () => {
+      ipc.ghLoginGet.mockResolvedValue(gh(false));
+      await render();
+      await drag(9, "done");
+      await pointer(window, "pointerup", 50);
+      expect(updates()).toEqual([]);
     });
   });
 });
@@ -684,24 +736,27 @@ describe("Tracker: remembered per project", () => {
     await render(path);
   };
 
-  it("keeps each project's filters; a new one starts from the last statuses only", async () => {
-    localStorage.setItem("thock.tracker.filters:/repo", JSON.stringify({ status: ["done"], kind: [], area: ["ui"], assignee: [] }));
-    localStorage.setItem("thock.tracker.filters", JSON.stringify({ status: ["done"], kind: [], area: ["ui"], assignee: [] }));
+  it("keeps each project's hidden columns; a new one starts from the last choice", async () => {
+    localStorage.setItem("thock.tracker.hidden:/repo", JSON.stringify(["done"]));
+    localStorage.setItem("thock.tracker.hidden", JSON.stringify(["done"]));
     await render("/repo");
-    expect(named("Remove the Area filter")).not.toBeNull();
+    expect(column("done")).toBeNull();
     await again("/other");
-    expect(named("Remove the Area filter")).toBeNull();
-    expect(named("Remove the Status filter")).not.toBeNull();
-    await click(button("Clear filters"));
+    expect(column("done")).toBeNull();
+    await click(button("1 hidden"));
+    await click(document.body.querySelector<HTMLElement>('[role=switch][aria-label="Done"]'));
+    expect(column("done")).not.toBeNull();
     await again("/repo");
-    expect(named("Remove the Area filter")).not.toBeNull();
+    expect(column("done")).toBeNull();
+    await again("/other");
+    expect(column("done")).not.toBeNull();
   });
 
-  it("ignores saved filters it cannot read", async () => {
-    for (const bad of ["{", "3", '{"status":["nope"],"area":4}']) {
-      localStorage.setItem("thock.tracker.filters:/repo", bad);
+  it("ignores saved columns it cannot read", async () => {
+    for (const bad of ["{", "3", '["nope", 4]', '{"status":["done"]}']) {
+      localStorage.setItem("thock.tracker.hidden:/repo", bad);
       await render();
-      expect(text()).toContain("Tracker");
+      expect(columns()).toHaveLength(4);
       act(() => root.unmount());
       host.remove();
     }

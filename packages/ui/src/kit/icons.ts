@@ -8,6 +8,7 @@
 import type { ComponentType } from "react";
 import type { IconType } from "../icons/icon";
 import ArrowLeft from "../icons/arrow-left";
+import Layers from "../icons/layers";
 import Folder from "../icons/folder";
 import FolderPlus from "../icons/folder-plus";
 import FolderGit2 from "../icons/folder-git-2";
@@ -39,6 +40,7 @@ import Globe from "../icons/globe";
 import Plug from "../icons/plug";
 import ListChecks from "../icons/list-checks";
 import Bell from "../icons/bell";
+import Calendar from "../icons/calendar";
 import Pencil from "../icons/pencil";
 import Trash2 from "../icons/trash-2";
 import Brain from "../icons/brain";
@@ -86,9 +88,7 @@ import Download from "../icons/download";
 import RefreshCw from "../icons/refresh-cw";
 import House from "../icons/house";
 import Activity from "../icons/activity";
-import SquareKanban from "../icons/square-kanban";
 import Shapes from "../icons/shapes";
-import Server from "../icons/server";
 import Sparkles from "../icons/sparkles";
 import Maximize2 from "../icons/maximize-2";
 import Minimize2 from "../icons/minimize-2";
@@ -102,6 +102,7 @@ export type { IconType };
 const drawnIcons = {
   // Navigation
   project: Folder,
+  allProjects: Layers,
   addProject: FolderPlus,
   projectGit: FolderGit2,
   projectOpen: FolderOpen,
@@ -118,14 +119,15 @@ const drawnIcons = {
   artifact: Shapes,
   usage: Receipt,
   wip: Activity,
-  tracker: SquareKanban,
-  tasks: ListChecks,
+  tracker: CircleDot,
+  tasks: CircleCheck,
   reminder: Bell,
+  day: Calendar,
   kill: Skull,
   edit: Pencil,
   remove: Trash2,
   skill: Sparkles,
-  mcp: Server,
+  mcp: Plug,
   // Engines
   agent: Bot,
   pointer: MousePointer,

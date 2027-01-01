@@ -1,10 +1,10 @@
 //! An agent reads the page on screen in the Browser panel (Linux): its text, or
-//! a picture of the part in view. SECURITY.md, "What an agent can do in Iko's
+//! a picture of the part in view. SECURITY.md, "What an agent can do in Kitsubi's
 //! window".
 //!
 //! Who may read what is decided before (app_link.rs, app-control.ts): here the
 //! view and the site come from that answer, and a page that went to another
-//! site in the meantime is not read. Nothing of it passes through Iko's own
+//! site in the meantime is not read. Nothing of it passes through Kitsubi's own
 //! page. What comes back was written by the site, so it goes to the agent
 //! between two marks the site cannot guess.
 
@@ -86,7 +86,7 @@ pub use platform::{image, text};
 mod platform {
     use super::{Allowed, Picture};
 
-    const ONLY_LINUX: &str = "Here pages of the web open in the system browser: Iko cannot read them.";
+    const ONLY_LINUX: &str = "Here pages of the web open in the system browser: Kitsubi cannot read them.";
 
     pub async fn text(_: &tauri::AppHandle, _: Allowed, _: usize) -> Result<String, String> {
         Err(ONLY_LINUX.into())
@@ -112,7 +112,7 @@ mod platform {
     /// The longest side of a picture: more is made smaller by the models anyway.
     const MOST_PIXELS: f64 = 1568.0;
     /// The world of our script: the page has no way into it.
-    const WORLD: &str = "iko-reader";
+    const WORLD: &str = "kitsubi-reader";
     const SCRIPT: &str = include_str!("site_read.js");
 
     type Reply<T> = oneshot::Sender<Result<T, String>>;
@@ -134,7 +134,7 @@ mod platform {
             }
             ask(&web, allowed.origin, reply);
         })
-        .map_err(|error| format!("Iko could not reach the page: {error}"))?;
+        .map_err(|error| format!("Kitsubi could not reach the page: {error}"))?;
         match tokio::time::timeout(PAGE_TIMEOUT, answer).await {
             Ok(Ok(result)) => result,
             Ok(Err(_)) => Err("The page was closed meanwhile.".into()),
@@ -238,7 +238,7 @@ mod platform {
         target.flush();
         let stride = target.stride() as usize;
         let data = target.data().map_err(|error| error.to_string())?;
-        // Four bytes a pixel, blue first on every machine Iko is built for.
+        // Four bytes a pixel, blue first on every machine Kitsubi is built for.
         let rgb = data.chunks(stride).flat_map(|row| row[..to_width as usize * 4].chunks_exact(4)).flat_map(|pixel| [pixel[2], pixel[1], pixel[0]]).collect();
         Ok(Pixels { width: to_width as u32, height: to_height as u32, rgb })
     }

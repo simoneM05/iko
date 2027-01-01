@@ -232,7 +232,7 @@ mod tests {
 
     impl Fake {
         fn new(account: &str, start: &str, login: &str) -> Self {
-            let dir = std::env::temp_dir().join(format!("iko-codex-login-{}", uuid::Uuid::new_v4()));
+            let dir = std::env::temp_dir().join(format!("kitsubi-codex-login-{}", uuid::Uuid::new_v4()));
             std::fs::create_dir_all(&dir).unwrap();
             let script = format!(
                 r#"#!/bin/sh

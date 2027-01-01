@@ -8,7 +8,7 @@ pub use thock_core::homes::agy_home;
 
 pub struct AgyEngine;
 
-/// A folder of ours that carries the server for Iko's window: Antigravity has
+/// A folder of ours that carries the server for Kitsubi's window: Antigravity has
 /// no option for it at launch, it reads `.agents/mcp_config.json` of each folder
 /// given with `--add-dir`. One per project, so chats never swap theirs, and
 /// nothing is written in the project.

@@ -158,7 +158,7 @@ async fn turn_inner(
     let server = opencode_server::ensure_server(server, bin, probe_port).await?;
     let directory = req.workspace.to_string_lossy().to_string();
     if let Some(app) = &req.app_server {
-        // Without it the turn still works, only Iko's own tools are missing.
+        // Without it the turn still works, only Kitsubi's own tools are missing.
         if let Err(error) = opencode_server::mount_app(&server, &directory, app).await {
             eprintln!("[app-mcp] opencode: {error}");
         }

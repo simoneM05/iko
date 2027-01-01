@@ -1,4 +1,4 @@
-//! Iko in the computer's own bar: the menu bar on macOS, the notification area
+//! Kitsubi in the computer's own bar: the menu bar on macOS, the notification area
 //! on Windows, the StatusNotifier area on Linux (GNOME through its extension,
 //! KDE, the bars of tiling desktops). One icon that opens a small window with
 //! the tasks. Off until the user adds it; the main window decides (packages/
@@ -23,7 +23,7 @@ use tauri::{AppHandle, Manager, PhysicalPosition, Rect, WebviewWindow};
 /// The window with the tasks: page `#/tasks`, capabilities/tasks.json.
 pub const LABEL: &str = "tasks";
 
-const ICON_ID: &str = "iko";
+const ICON_ID: &str = "kitsubi";
 const OPEN_TASKS: &str = "tasks";
 const OPEN_APP: &str = "app";
 
@@ -107,7 +107,7 @@ fn add_icon(app: &AppHandle, menu: &Menu<tauri::Wry>) -> tauri::Result<()> {
     TrayIconBuilder::with_id(ICON_ID)
         .icon(platform::ICON)
         .icon_as_template(cfg!(target_os = "macos"))
-        .tooltip("Iko")
+        .tooltip("Kitsubi")
         .menu(menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
@@ -172,7 +172,7 @@ fn create(app: &AppHandle) -> Result<WebviewWindow, String> {
     tauri::WebviewWindowBuilder::new(app, LABEL, tauri::WebviewUrl::App("index.html".into()))
         // Before the page's own scripts: it must never boot the whole app.
         .initialization_script("window.location.hash = '#/tasks';")
-        .title("Iko")
+        .title("Kitsubi")
         .transparent(true)
         .decorations(false)
         .shadow(false)

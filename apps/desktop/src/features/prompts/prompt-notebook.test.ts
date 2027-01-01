@@ -17,7 +17,7 @@ const disk = vi.hoisted(() => ({
 }));
 
 const files = () => disk.files as Map<string, CustomPromptEntry>;
-const dirOf = (scope: PromptScope, root: string) => (scope === "global" ? "/home/.iko/prompts" : `${root}/.iko/prompts`);
+const dirOf = (scope: PromptScope, root: string) => (scope === "global" ? "/home/.kitsubi/prompts" : `${root}/.kitsubi/prompts`);
 const nameError = (name: string) => (/[\\/]/.test(name) ? "Prompt name cannot include path separators." : null);
 
 const ipcMock = vi.hoisted(() => ({
@@ -194,7 +194,7 @@ describe("names", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(disk.calls).toEqual(["update uno.md name", "update rivedi-questa-modifica.md content"]);
     expect(text("uno")).toBeUndefined();
-    expect(files().get("/home/.iko/prompts/rivedi-questa-modifica.md")).toMatchObject({ content: "Dopo", description: "il primo" });
+    expect(files().get("/home/.kitsubi/prompts/rivedi-questa-modifica.md")).toMatchObject({ content: "Dopo", description: "il primo" });
   });
 
   it("a taken name is said, and the text is saved under the old one", async () => {
@@ -322,11 +322,11 @@ describe("failures", () => {
   it("a file deleted elsewhere: the draft stays and can be written again", async () => {
     const id = book.openPrompt(ROOT, entry("uno"));
     book.editPrompt(id, { content: "Ancora qui" });
-    files().delete("/home/.iko/prompts/uno.md");
+    files().delete("/home/.kitsubi/prompts/uno.md");
     await settle();
     expect(doc(id).problem).toEqual({ kind: "gone" });
     await book.flushPrompt(id);
-    expect(files().get("/home/.iko/prompts/uno.md")).toMatchObject({ content: "Ancora qui", description: "il primo" });
+    expect(files().get("/home/.kitsubi/prompts/uno.md")).toMatchObject({ content: "Ancora qui", description: "il primo" });
   });
 
   it("a refused deletion leaves the prompt and its unsaved text", async () => {
@@ -352,7 +352,7 @@ describe("deleting and moving", () => {
     slow.open();
     expect(await removed).toBe(true);
     await settle();
-    expect([...files().keys()]).toEqual(["/home/.iko/prompts/due.md"]);
+    expect([...files().keys()]).toEqual(["/home/.kitsubi/prompts/due.md"]);
   });
 
   it("moving takes the unsaved text along", async () => {

@@ -43,7 +43,7 @@ export class MarkScanner {
   private readonly suffix: string;
 
   constructor(nonce: string) {
-    this.suffix = `;iko=${nonce}`;
+    this.suffix = `;kitsubi=${nonce}`;
   }
 
   push(chunk: string): TermEvent[] {

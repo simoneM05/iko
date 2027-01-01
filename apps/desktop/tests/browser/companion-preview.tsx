@@ -32,6 +32,6 @@ function show(id: string, state: CompanionState) {
 const started = performance.now();
 for (const state of STATES) show("net-orange", state);
 for (const model of MODEL_IDS) for (const tint of TINT_IDS) show(companionId(model, tint), "working");
-for (const model of ["iko-white", "visor-orange"]) for (const state of STATES.slice(1)) show(model, state);
+for (const model of ["kitsubi-white", "visor-orange"]) for (const state of STATES.slice(1)) show(model, state);
 console.log(`drawn in ${Math.round(performance.now() - started)}ms`);
 document.body.dataset.ready = "true";

@@ -34,6 +34,7 @@
     "./handoff": "./src/handoff.ts",
     "./looking": "./src/looking.ts",
     "./components/application/selection-bar": "./src/components/application/selection-bar.tsx",
+    "./panel-page": "./src/panel-page.ts",
     "./session": "./src/session.ts",
     "./workspace-terminals": "./src/workspace-terminals.ts",
     "./features/settings/providers": "./src/features/settings/providers.ts",

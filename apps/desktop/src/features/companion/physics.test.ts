@@ -50,7 +50,7 @@ describe("the light on a body", () => {
   };
 
   it("fills the body, leaves the corners empty and draws a soft outline", () => {
-    for (const model of ["iko", "visor"] as const) {
+    for (const model of ["kitsubi", "visor"] as const) {
       const body = shadeBody(designOf(companionId(model, "white")), 1);
       expect(alphaAt(body, body.width / 2, body.height / 2)).toBeGreaterThan(230);
       for (const x of [0, body.width - 1]) for (const y of [0, body.height - 1]) expect(alphaAt(body, x, y)).toBe(0);
@@ -60,7 +60,7 @@ describe("the light on a body", () => {
   });
 
   it("comes from above on the left", () => {
-    const body = shadeBody(designOf("iko-white"), 1);
+    const body = shadeBody(designOf("kitsubi-white"), 1);
     const { width, height } = body;
     expect(brightness(body, width * 0.25, height * 0.3)).toBeGreaterThan(brightness(body, width * 0.8, height * 0.85));
     const ball = shadeBall("#ff6a24", 2);

@@ -2,7 +2,7 @@
 //! conversation: a turn of its own reads the conversation as text.
 //!
 //! The turn never reaches the chat: its events go to a private sink, it runs in
-//! an empty folder of Iko (`paths::aside_dir`), and what the engine stored of it
+//! an empty folder of Kitsubi (`paths::aside_dir`), and what the engine stored of it
 //! is deleted when it ends, also when nobody waits for it any more.
 //!
 //! It runs without tools where the engine can leave them out. Elsewhere it gets

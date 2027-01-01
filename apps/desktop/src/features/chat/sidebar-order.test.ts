@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { SessionMeta, Workspace } from "@thock/ipc";
-import type { AiChatThread } from "@thock/chat/components/application/ai-chat/sidebar-types";
-import { arrangeChats, byLastMessage, moveAmong, orderAfterMove, shownThreads } from "@thock/chat/features/chat/sidebar-order";
+import type { AiChatRepo, AiChatThread } from "@thock/chat/components/application/ai-chat/sidebar-types";
+import { byLastMessage, chatPart, chatsOf, chatState, moveAmong, newestFirst, shownChats, type ListedChat } from "@thock/chat/features/chat/sidebar-order";
 
 const DAY = 86_400_000;
 const NOW = 1_000 * DAY;
@@ -29,64 +29,60 @@ describe("byLastMessage", () => {
   });
 });
 
-describe("shownThreads", () => {
-  const thread = (id: string, daysAgo: number, extra: Partial<AiChatThread> = {}): AiChatThread => ({
-    id, label: id, time: "", updatedAt: NOW - daysAgo * DAY, ...extra,
-  });
-  const shown = (threads: AiChatThread[], limit: number, days: number, keep: (t: AiChatThread) => boolean = () => false) =>
-    shownThreads(threads, { limit, days, now: NOW, keep }).map((t) => t.id);
+describe("the one list of all the chats", () => {
+  const thread = (id: string, daysAgo: number, extra: Partial<AiChatThread> = {}): AiChatThread => ({ id, label: id, time: "", updatedAt: NOW - daysAgo * DAY, ...extra });
+  const repo = (id: string, threads: AiChatThread[], extra: Partial<AiChatRepo> = {}) => ({ id, label: id, threads, ...extra }) as AiChatRepo;
+  const ids = (chats: ListedChat[]) => chats.map((chat) => chat.thread.id);
 
-  it("stops at the number chosen", () => {
-    expect(shown([thread("a", 0), thread("b", 1), thread("c", 2)], 2, 0)).toEqual(["a", "b"]);
-  });
-
-  it("leaves out what is older than the days chosen, and nothing when any age is fine", () => {
-    const threads = [thread("a", 1), thread("b", 29), thread("c", 31)];
-    expect(shown(threads, 30, 30)).toEqual(["a", "b"]);
-    expect(shown(threads, 30, 0)).toEqual(["a", "b", "c"]);
+  it("takes the worktrees' chats too, and knows whose they are", () => {
+    const all = chatsOf([repo("a", [thread("1", 0)], { worktrees: [repo("fix", [thread("2", 0)])] }), repo("b", [thread("3", 0)])]);
+    expect(ids(all)).toEqual(["1", "2", "3"]);
+    expect(all.map((chat) => chat.parent?.id)).toEqual([undefined, "a", undefined]);
   });
 
-  it("never leaves out one that is open, pinned, at work, unread or not sent yet", () => {
-    const threads = [
-      thread("a", 1),
-      thread("pinned", 60, { pinned: true }),
-      thread("working", 60, { streaming: true }),
-      thread("unread", 60, { unseen: true }),
-      { id: "draft", label: "", time: "", isDraft: true },
-      thread("open", 60),
-      thread("old", 60),
-    ];
-    expect(shown(threads, 1, 30, (t) => t.id === "open")).toEqual(["a", "pinned", "working", "unread", "draft", "open"]);
+  it("what a chat is doing: asking wins over working, working over a new reply", () => {
+    const state = (extra: Partial<AiChatThread>, waiting: string[] = []) => chatState(thread("a", 0, extra), new Set(waiting));
+    expect(state({ streaming: true, unseen: true }, ["a"])).toBe("waiting");
+    expect(state({ streaming: true, unseen: true })).toBe("working");
+    expect(state({ retrying: true })).toBe("working");
+    expect(state({ unseen: true, pinned: true })).toBe("unread");
+    expect(state({}, ["b"])).toBe("idle");
+  });
+
+  it("the days are those of the calendar, not the last 24 hours", () => {
+    const now = new Date(2026, 5, 10, 0, 30).getTime();
+    const part = (at: Date, extra: Partial<AiChatThread> = {}) => chatPart(thread("a", 0, { updatedAt: at.getTime(), ...extra }), now);
+    expect(part(new Date(2026, 5, 10, 0, 1))).toBe("today");
+    expect(part(new Date(2026, 5, 9, 23, 59))).toBe("yesterday");
+    expect(part(new Date(2026, 5, 9, 0, 0))).toBe("yesterday");
+    expect(part(new Date(2026, 5, 8, 23, 59))).toBe("week");
+    expect(part(new Date(2026, 5, 4, 0, 0))).toBe("week");
+    expect(part(new Date(2026, 5, 3, 23, 59))).toBe("older");
+    expect(chatPart(thread("a", 0, { updatedAt: undefined }), now)).toBe("older");
+    expect(part(new Date(2026, 5, 1), { pinned: true })).toBe("pinned");
+    expect(part(new Date(2026, 5, 1), { pinned: true, isDraft: true })).toBe("draft");
+  });
+
+  it("before show more, the last ones of every project; never hides those kept, recent, pinned or not sent", () => {
+    const chats = newestFirst(chatsOf([
+      repo("busy", [thread("1", 3), thread("2", 4), thread("3", 5), thread("4", 6)]),
+      repo("quiet", [thread("5", 20)]),
+    ]));
+    const shown = (extra: Partial<Parameters<typeof shownChats>[1]> = {}, list = chats) => ids(shownChats(list, { perProject: () => 2, days: 0, now: NOW, keep: () => false, extra: 0, ...extra }));
+    expect(shown()).toEqual(["1", "2", "5"]);
+    expect(shown({ keep: ({ id }) => id === "4" })).toEqual(["1", "2", "4", "5"]);
+    expect(shown({ days: 7 })).toEqual(["1", "2"]);
+    expect(shown({ extra: 1 })).toEqual(["1", "2", "3", "5"]);
+    expect(shown({ extra: 50 })).toEqual(["1", "2", "3", "4", "5"]);
+    const today = newestFirst(chatsOf([repo("a", [thread("n1", 0), thread("n2", 0), thread("n3", 0), thread("n4", 0), thread("old", 30), thread("pin", 40, { pinned: true }), thread("new", 50, { isDraft: true })])]));
+    expect(shown({}, today)).toEqual(["n1", "n2", "n3", "n4", "pin", "new"]);
   });
 });
 
-describe("the user's order of the chats", () => {
-  const chat = (id: string, updatedAt: number, pinned = false) => ({ id, updatedAt, pinned });
-  const ids = (list: { id: string }[]) => list.map((c) => c.id);
-
-  it("keeps what was placed, new messages on top, older ones below, pinned first", () => {
-    const list = [chat("p", 1, true), chat("new", 90), chat("a", 80), chat("b", 70), chat("old", 5)];
-    expect(ids(arrangeChats(list, null))).toEqual(["p", "new", "a", "b", "old"]);
-    expect(ids(arrangeChats(list, { ids: ["b", "a"], at: 85 }))).toEqual(["p", "new", "b", "a", "old"]);
-  });
-
-  it("moves a chat among those in sight; the hidden ones stay", () => {
+describe("moveAmong", () => {
+  it("moves a project among those in sight; the hidden ones stay", () => {
     expect(moveAmong(["a", "b", "c", "x"], "c", ["a", "b"], 0)).toEqual(["c", "a", "b", "x"]);
     expect(moveAmong(["a", "b", "c", "x"], "a", ["b", "c"], 2)).toEqual(["b", "c", "a", "x"]);
     expect(moveAmong(["a", "x", "b"], "a", ["gone"], 0)).toEqual(["a", "x", "b"]);
-  });
-
-  it("names the chats in sight, then the hidden ones already placed", () => {
-    const open = { limit: null, kept: false };
-    expect(orderAfterMove(["a", "b", "c"], "c", ["a", "b"], 0, { ...open, placed: ["b", "h"] })).toEqual(["c", "a", "b", "h"]);
-  });
-
-  it("a chat moved next to one shown only because it is open stays in sight", () => {
-    // Two before "show more"; "far" is the open one.
-    const at = (index: number) => orderAfterMove(["a", "b", "far"], "a", ["b", "far"], index, { placed: [], limit: 2, kept: false });
-    expect(at(1)).toEqual(["b", "a", "far"]);
-    expect(at(2)).toEqual(["b", "a", "far"]);
-    const list = at(2).map((id) => ({ id, label: id, time: "" })) as AiChatThread[];
-    expect(shownThreads(list, { limit: 2, days: 0, now: NOW, keep: (c) => c.id === "far" }).map((c) => c.id)).toEqual(["b", "a", "far"]);
   });
 });

@@ -4,7 +4,6 @@ import type { GlassPanelContent } from "@thock/ui/kit/glass-panel";
 import { FilesGlass } from "@thock/files/features/files/panel/FilesGlass";
 import { GitPanel } from "@thock/git/features/git/panel/GitPanel";
 import { TerminalGlass } from "@thock/terminal/features/terminal/blocks/TerminalGlass";
-import { TasksGlass } from "@/features/tasks/TasksGlass";
 import { ArtifactsPanel } from "@/features/artifacts-panel/ArtifactsPanel";
 import { SitePanel } from "@/features/site/SitePanel";
 import { isWeb } from "@thock/ipc/platform";
@@ -24,7 +23,6 @@ export interface Pane {
 
 /** The top-right panels, in the order of their buttons. */
 const PANES: Pane[] = [
-  { id: "tasks", icon: "tasks", label: "shell.pane.tasks", ofProject: false, component: TasksGlass },
   { id: "changes", icon: "branch", label: "shell.pane.changes", action: "toggleChanges", ofProject: true, component: GitPanel },
   { id: "terminal", icon: "terminal", label: "shell.pane.terminal", action: "toggleTerminal", ofProject: true, component: TerminalGlass },
   { id: "files", icon: "files", label: "shell.pane.files", action: "toggleSidePanel", ofProject: true, component: FilesGlass },

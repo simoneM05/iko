@@ -5,7 +5,7 @@ import { isWeb } from "@thock/ipc/platform";
 import { readUiPrefs, setUiPref, subscribeUiPrefs } from "@thock/ui/kit/ui-prefs";
 
 /**
- * Iko's icon in the computer's bar (src-tauri/src/tray.rs). The choice is the
+ * Kitsubi's icon in the computer's bar (src-tauri/src/tray.rs). The choice is the
  * `trayIcon` preference; the native side keeps nothing.
  */
 

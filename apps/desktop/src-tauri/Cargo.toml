@@ -1,7 +1,7 @@
 [package]
 name = "thock"
-version = "0.7.25"
-description = "Iko - multi-CLI AI chat desktop"
+version = "0.8.0"
+description = "Kitsubi - multi-CLI AI chat desktop"
 edition = "2021"
 rust-version = "1.90"
 

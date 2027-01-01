@@ -3,7 +3,7 @@ import { create } from "zustand";
 /**
  * What an agent needs the user's yes for, or wants to show them while they look
  * at another project. One card above the message field asks (AgentRequests.tsx),
- * whatever the engine: every request comes from Iko's own tools. A no holds
+ * whatever the engine: every request comes from Kitsubi's own tools. A no holds
  * until the user writes in that project again, or an agent could insist.
  */
 export type Switch = "read" | "use";

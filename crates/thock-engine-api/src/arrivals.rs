@@ -309,7 +309,7 @@ mod tests {
 
     #[test]
     fn a_command_says_how_it_ended_and_what_it_printed_last() {
-        let dir = std::env::temp_dir().join(format!("iko-arrivals-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("kitsubi-arrivals-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("b1.output");
         std::fs::write(&path, format!("{}\u{1b}[31mbuilding 1%\rbuilding 9%\u{1b}[0m\r\nmissing resi.ts\n\n[exited with code 3]\n", "x\n".repeat(5000))).unwrap();

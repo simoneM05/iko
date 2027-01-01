@@ -1,5 +1,5 @@
 /**
- * A skill from a folder: Iko makes its own copy and gives it to the chosen
+ * A skill from a folder: Kitsubi makes its own copy and gives it to the chosen
  * engines. Only folders inside an engine's own skills are accepted: the
  * backend takes a relative path, never one from anywhere on the disk.
  */

@@ -11,16 +11,14 @@ import { selectionId, useChatSelection } from "@thock/workbench/features/select/
 import { SelectionBar } from "@thock/workbench/features/select/SelectionBar";
 
 /** Choosing many conversations in the project list, to delete or archive them
- *  together. What is chosen lives in the store: folding the list keeps it. */
+ *  together. What is chosen lives in the store: going into a project keeps it. */
 
 /** One not sent yet has no file: there is nothing to delete or archive. */
 const choosable = (thread: AiChatThread) => thread.id != null && !thread.isDraft;
 
 /** The rows a person sees, in their order: what Shift+click goes through. */
 const rowsInSight = (list: HTMLElement) =>
-  [...list.querySelectorAll<HTMLElement>("[data-nav-row=conversation][role=checkbox]:not([aria-disabled=true])")]
-    .filter((row) => !row.closest("[inert]"))
-    .map((row) => row.dataset.threadId!);
+  [...list.querySelectorAll<HTMLElement>("[data-nav-row=conversation][role=checkbox]:not([aria-disabled=true])")].map((row) => row.dataset.threadId!);
 
 export function pickRow(row: HTMLElement, id: string, range: boolean) {
   const { extend, toggle } = useChatSelection.getState();
@@ -50,13 +48,13 @@ export function useLeaveOnEscape(list: RefObject<HTMLElement | null>) {
   }, [on, list]);
 }
 
-/** At the end of a project's row: all of its conversations, those under "show
- *  more" too. A worktree has its own. */
-export function PickProject({ repo }: { repo: AiChatRepo }) {
+/** On the row that says whose chats are listed: all of those, the ones under
+ *  "show more" too. */
+export function PickAll({ threads, name }: { threads: AiChatThread[]; name: string }) {
   const { t } = useTranslation();
   const picked = useChatSelection((s) => s.picked);
   const running = useChatSelection((s) => s.run !== null);
-  const ids = repo.threads.filter(choosable).map((thread) => thread.id!);
+  const ids = threads.filter(choosable).map((thread) => thread.id!);
   if (ids.length === 0) return null;
   const chosen = ids.filter((id) => picked.has(id)).length;
   const all = chosen === ids.length;
@@ -64,7 +62,7 @@ export function PickProject({ repo }: { repo: AiChatRepo }) {
     <PlainButton
       role="checkbox"
       aria-checked={all ? true : chosen > 0 ? "mixed" : false}
-      aria-label={t("chat.select.allOf", { count: ids.length, project: repo.label })}
+      aria-label={t("chat.select.allOf", { count: ids.length, project: name })}
       aria-disabled={running || undefined}
       onClick={() => useChatSelection.getState().set(ids, !all)}
       className="flex h-full shrink-0 cursor-pointer items-center gap-2 rounded-md pr-2.5 pl-2 text-small text-fg-3 tabular-nums hover:text-fg-1 aria-disabled:cursor-default"

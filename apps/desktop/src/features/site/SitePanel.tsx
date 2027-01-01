@@ -15,7 +15,7 @@ import { isWebPage, webPagesOpenHere } from "@thock/workbench/features/site/web-
 import { WebPage, type WebPageStatus } from "./WebPage";
 
 /** The site keeps its own origin, or its storage and modules would not work:
- *  that origin is never Iko's (local-site.ts), and it can neither move the app
+ *  that origin is never Kitsubi's (local-site.ts), and it can neither move the app
  *  away nor open windows. */
 const SITE_SANDBOX = "allow-scripts allow-same-origin allow-forms allow-modals";
 const PHONE_WIDTH = 390;
@@ -330,7 +330,7 @@ function SectionButton({ path, shown }: { path: string; shown: boolean }) {
 }
 
 /** How much of the page has arrived. Between the tabs and the page, because the
- *  page is drawn by the system over anything Iko puts there; it takes no room. */
+ *  page is drawn by the system over anything Kitsubi puts there; it takes no room. */
 function LoadingLine({ site, state }: { site: string; state: SiteViewState | null | undefined }) {
   const { t } = useTranslation();
   if (!state?.loading || state.failed) return null;

@@ -1,4 +1,4 @@
-//! The server that lets an agent act on Iko's window (`<exe> --app-mcp`,
+//! The server that lets an agent act on Kitsubi's window (`<exe> --app-mcp`,
 //! thock-agents `app_control`): its name, its tools and how an engine starts
 //! it. Every engine gets it: on its command line where it takes servers there
 //! (`Engine::mount_on_demand`), else from `SendRequest::app_server`.
@@ -6,12 +6,12 @@
 use crate::request::BuiltCommand;
 use crate::on_demand::OnDemandServer;
 
-/// Not "iko": a user may have an entry of that name.
-pub const SERVER_NAME: &str = "iko-app";
+/// Not "kitsubi": a user may have an entry of that name.
+pub const SERVER_NAME: &str = "kitsubi-app";
 pub const FLAG: &str = "--app-mcp";
 pub const WORKSPACE_ARG: &str = "--workspace";
 
-/// Tools that only show, inside Iko, what the agent may read already: Claude
+/// Tools that only show, inside Kitsubi, what the agent may read already: Claude
 /// runs them without asking. `open_page` and `reload_page` are not here: an
 /// address can carry data out, so the permission mode of the chat decides.
 /// The same for `publish_artifact`, which sends a file to claude.ai.
@@ -69,7 +69,7 @@ mod tests {
     #[test]
     fn codex_waits_for_a_page_to_be_published() {
         let overrides = server(std::path::Path::new("/w")).unwrap().codex_overrides(|text| format!("{text:?}")).unwrap();
-        assert!(overrides.contains(&"mcp_servers.iko-app.tool_timeout_sec=300".to_string()), "{overrides:?}");
+        assert!(overrides.contains(&"mcp_servers.kitsubi-app.tool_timeout_sec=300".to_string()), "{overrides:?}");
         let other = OnDemandServer { name: "docs".into(), ..Default::default() };
         assert_eq!(other.codex_overrides(|text| text.into()).unwrap().len(), 2);
     }

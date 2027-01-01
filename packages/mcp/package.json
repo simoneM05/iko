@@ -3,11 +3,11 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "description": "Dominio MCP: server MCP configurati, sonda e conferma, accesso dal browser, pagina delle impostazioni. Livello 4: dipende da @thock/workbench (e da ciò che sta sotto).",
+  "description": "Dominio MCP: server MCP configurati, sonda e conferma, accesso dal browser, pagina del pannello. Livello 4: dipende da @thock/workbench (e da ciò che sta sotto).",
   "exports": {
     "./features/mcp/McpConfigFormDialog": "./src/features/mcp/McpConfigFormDialog.tsx",
     "./features/mcp/McpProbeConfirmHost": "./src/features/mcp/McpProbeConfirmHost.tsx",
-    "./features/mcp/McpSection": "./src/features/mcp/McpSection.tsx",
+    "./features/mcp/McpPage": "./src/features/mcp/McpPage.tsx",
     "./features/mcp/api": "./src/features/mcp/api.ts",
     "./features/mcp/blocks": "./src/features/mcp/blocks.ts",
     "./features/mcp/labels": "./src/features/mcp/labels.ts",

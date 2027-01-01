@@ -26,6 +26,7 @@ import type { ThreadAction } from "./sidebar-types";
 import { openSessionBeside, sessionFromThreadId, type OpenMode } from "../../../features/chat/split/store";
 import { claudeResumeCommand } from "../../../features/chat/claude-resume-command";
 import { isWeb } from "@thock/ipc/platform";
+import { openLink } from "@thock/workbench/features/site/open-link";
 
 export interface ThreadMenuState {
   x: number;
@@ -285,6 +286,17 @@ export function ThreadContextMenu({
   const isDraft = menu.threadId.startsWith("new:");
   const pinned = useChatStore((s) => s.sessions.some((row) => row.pinned && `${row.engine}/${row.sessionId}` === menu.threadId));
 
+  // Where the conversation's work is on GitHub, when it is there.
+  const links = useChatStore((s) => {
+    const row = s.sessions.find((row) => `${row.engine}/${row.sessionId}` === menu.threadId);
+    return `${row?.pullUrl ?? ""}\n${row?.issueUrl ?? ""}`;
+  });
+  const [pullUrl, issueUrl] = links.split("\n");
+  const github: MenuEntry[] = [
+    { id: "open-pull", url: pullUrl, icon: "pullRequest" as const, label: "chat.openPull" },
+    { id: "open-issue", url: issueUrl, icon: "issue" as const, label: "chat.openIssue" },
+  ].flatMap(({ id, url, icon, label }) => (url ? [{ id, label: t(label, { number: url.split("/").pop() }), icon: <Icon name={icon} />, onSelect: () => openLink(url) }] : []));
+
   const hostSections = buildHostSections({
     threadId: menu.threadId,
     isDraft,
@@ -296,6 +308,7 @@ export function ThreadContextMenu({
   });
   const entries = joinSections([
     buildSplitEntries(menu.threadId, t, onOpenWith),
+    github,
     ...hostSections,
   ]);
 

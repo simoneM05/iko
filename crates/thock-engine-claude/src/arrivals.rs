@@ -96,7 +96,7 @@ mod tests {
 
     fn home(test: impl FnOnce(&dyn Fn(&str))) {
         let _lock = thock_core::paths::HOME_ENV_LOCK.lock();
-        let dir = std::env::temp_dir().join(format!("iko-claude-arrivals-{}", uuid::Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!("kitsubi-claude-arrivals-{}", uuid::Uuid::new_v4()));
         let project = dir.join("projects/-work");
         std::fs::create_dir_all(&project).unwrap();
         let previous = std::env::var_os("CLAUDE_CONFIG_DIR");

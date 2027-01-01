@@ -1897,7 +1897,7 @@ fn load_user_omp_mcp_servers() -> Vec<Value> {
     parse_omp_mcp_servers_with_lazy(&root, &on_demand, crate::mcp::lazy::wrap)
 }
 
-/// The user's servers and, if turned on, the one for Iko's window.
+/// The user's servers and, if turned on, the one for Kitsubi's window.
 fn session_mcp_servers(workspace: &Path) -> Vec<Value> {
     let mut servers = load_user_omp_mcp_servers();
     if !app_control_on() {

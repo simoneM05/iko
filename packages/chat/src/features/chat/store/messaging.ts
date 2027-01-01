@@ -861,7 +861,7 @@ export function createMessagingActions(
     });
   }
 
-  /** A message of another agent, or of Iko (`auto`). It never stops a turn, nor goes past a stop,
+  /** A message of another agent, or of Kitsubi (`auto`). It never stops a turn, nor goes past a stop,
    *  a plan or a limit of the user: it waits in the queue and says why. */
   async function sendFromChat(target: ActiveSession, text: string, hop: number, overStop: boolean, auto?: boolean): Promise<Delivery> {
     const key = sessionKey(target.engine, target.sessionId, target.workspacePath);

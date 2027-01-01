@@ -31,8 +31,8 @@
     language = first === "it" || first.indexOf("it-") === 0 || first.indexOf("it_") === 0 ? "it" : "en";
   }
   var bootMessages = {
-    it: ["Avvio di Iko…", "Impossibile avviare Iko", "Ricarica l'app per riprovare.", "Ricarica"],
-    en: ["Starting Iko…", "Failed to start Iko", "Reload the app to try again.", "Reload"],
+    it: ["Avvio di Kitsubi…", "Impossibile avviare Kitsubi", "Ricarica l'app per riprovare.", "Ricarica"],
+    en: ["Starting Kitsubi…", "Failed to start Kitsubi", "Reload the app to try again.", "Reload"],
   };
   var messages = bootMessages[language];
   document.documentElement.lang = language;
@@ -94,9 +94,9 @@
   // Startup intro. The native window stays hidden until the page has loaded
   // (window_state::RevealGate in lib.rs), by which time the app is usually
   // mounted: a splash that only played while loading was never seen. So the
-  // mark draws itself (.boot-play, public/boot.css) on the first frame the
+  // comets fly in (.boot-play, public/boot.css) on the first frame the
   // window is really shown, and the splash fades over the mounted
-  // app once the drawing is done and has been held a moment, however fast the
+  // app once the mark is whole and has been held a moment, however fast the
   // app loaded. A click or a key skips it; under reduced motion the finished
   // mark stands still for STILL_MS. markAppMounted (crash.ts) calls
   // window.__thockBootMounted.

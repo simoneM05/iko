@@ -45,7 +45,7 @@ const SETTINGS = {
 } as unknown as AppSettings;
 
 const fileWith = (over: Record<string, unknown>) =>
-  JSON.stringify({ format: "iko-settings", version: 1, settings: {}, interface: {}, zoom: 100, chatWidth: 750, ...over });
+  JSON.stringify({ format: "kitsubi-settings", version: 1, settings: {}, interface: {}, zoom: 100, chatWidth: 750, ...over });
 
 beforeEach(() => {
   localStorage.clear();

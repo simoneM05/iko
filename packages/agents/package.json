@@ -17,7 +17,7 @@
     "./features/prompts/prompt-notebook": "./src/features/prompts/prompt-notebook.ts",
     "./features/prompts/prompt-store": "./src/features/prompts/prompt-store.ts",
     "./features/skills/SkillCard": "./src/features/skills/SkillCard.tsx",
-    "./features/skills/SkillsSection": "./src/features/skills/SkillsSection.tsx",
+    "./features/skills/SkillsPage": "./src/features/skills/SkillsPage.tsx",
     "./features/skills/api": "./src/features/skills/api.ts",
     "./features/skills/looks": "./src/features/skills/looks.ts",
     "./features/skills/slash-commands": "./src/features/skills/slash-commands.ts",

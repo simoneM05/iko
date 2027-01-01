@@ -329,9 +329,6 @@ importers:
       '@thock/ipc':
         specifier: workspace:*
         version: link:../ipc
-      '@thock/mcp':
-        specifier: workspace:*
-        version: link:../mcp
       '@thock/terminal':
         specifier: workspace:*
         version: link:../terminal
@@ -593,9 +590,6 @@ importers:
       '@thock/ipc':
         specifier: workspace:*
         version: link:../ipc
-      '@thock/mcp':
-        specifier: workspace:*
-        version: link:../mcp
       '@thock/pet':
         specifier: workspace:*
         version: link:../pet

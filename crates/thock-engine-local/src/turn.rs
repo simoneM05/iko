@@ -146,7 +146,7 @@ struct Turn<'a> {
     config: &'a LocalConfig,
     server: &'a Arc<LocalServerState>,
     killed: &'a AtomicBool,
-    /// The project, for the tools of Iko's window: none if they are off.
+    /// The project, for the tools of Kitsubi's window: none if they are off.
     app: Option<String>,
     /// Tokens read by the last request, tokens written by all of them.
     spent: (u64, u64),

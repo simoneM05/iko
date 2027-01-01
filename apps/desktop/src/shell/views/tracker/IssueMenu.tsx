@@ -19,7 +19,7 @@ interface Place {
   y: number;
 }
 
-/** The right click of every view: one handler on their container finds the
+/** The right click of the board: one handler on its container finds the
  *  issue under the pointer (`data-issue`). The keyboard's menu key has no
  *  pointer, so the menu opens under the focused issue. */
 export function useIssueMenu() {

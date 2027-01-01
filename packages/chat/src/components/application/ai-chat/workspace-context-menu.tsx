@@ -65,7 +65,6 @@ interface WorkspaceMenuEntriesOptions {
   /** Starts choosing many conversations. */
   onSelectMany?: () => void;
   /** Given only while the user's own order is in use. */
-  onSortChats?: (workspaceId: string) => void;
   onSortProjects?: () => void;
 }
 
@@ -85,7 +84,6 @@ function buildWorkspaceMenuEntries({
   onNewWorktree,
   onDeleteWorktree,
   onSelectMany,
-  onSortChats,
   onSortProjects,
 }: WorkspaceMenuEntriesOptions): ContextMenuItems {
   const id = menu.workspaceId;
@@ -140,14 +138,6 @@ function buildWorkspaceMenuEntries({
       label: t("chat.select.startMany"),
       icon: <ListChecks className="size-4" aria-hidden />,
       onSelect: onSelectMany,
-    });
-  }
-  if (onSortChats && !menu.archived) {
-    project.push({
-      id: "sort-chats",
-      label: t("shell.sortChats"),
-      icon: <Clock className="size-4" aria-hidden />,
-      onSelect: () => onSortChats(id),
     });
   }
   if (onSortProjects && !menu.archived) {
@@ -257,7 +247,6 @@ export function WorkspaceContextMenu({
   onNewWorktree,
   onDeleteWorktree,
   onSelectMany,
-  onSortChats,
   onSortProjects,
 }: {
   menu: WorkspaceMenuState;
@@ -272,7 +261,6 @@ export function WorkspaceContextMenu({
   /** Starts choosing many conversations. */
   onSelectMany?: () => void;
   /** Back to the order by last message. */
-  onSortChats?: (workspaceId: string) => void;
   onSortProjects?: () => void;
 }) {
   const { t } = useTranslation();
@@ -301,8 +289,7 @@ export function WorkspaceContextMenu({
     onNewWorktree,
     onDeleteWorktree,
     onSelectMany,
-    onSortChats,
-    onSortProjects,
+      onSortProjects,
   });
   // Nothing to show: close instead of leaving an empty popover.
   useEffect(() => {

@@ -70,12 +70,12 @@ pub fn prepare(shell_path: &str, nonce: &str) -> Option<Integration> {
 
 fn for_shell(shell: Shell, nonce: &str, dir: &Path, user_zdotdir: Option<String>) -> Integration {
     let file = |name: &str| dir.join(name).to_string_lossy().into_owned();
-    let mut out = Integration { args: Vec::new(), env: vec![("IKO_SHELL_NONCE", nonce.to_string())] };
+    let mut out = Integration { args: Vec::new(), env: vec![("KITSUBI_SHELL_NONCE", nonce.to_string())] };
     match shell {
         Shell::Zsh => {
             out.env.push(("ZDOTDIR", file("zsh")));
             if let Some(user) = user_zdotdir {
-                out.env.push(("IKO_USER_ZDOTDIR", user));
+                out.env.push(("KITSUBI_USER_ZDOTDIR", user));
             }
         }
         // Long options come before `-i`.
@@ -133,7 +133,7 @@ mod tests {
     struct Scratch(PathBuf);
     impl Scratch {
         fn new() -> Self {
-            let dir = std::env::temp_dir().join(format!("iko-shell-{}", uuid::Uuid::new_v4()));
+            let dir = std::env::temp_dir().join(format!("kitsubi-shell-{}", uuid::Uuid::new_v4()));
             std::fs::create_dir_all(dir.join("home/.config/fish")).unwrap();
             Self(dir)
         }
@@ -159,17 +159,17 @@ mod tests {
 
     #[test]
     fn arguments_and_environment_per_shell() {
-        let dir = Path::new("/home/o'neil/.iko/s");
+        let dir = Path::new("/home/o'neil/.kitsubi/s");
         let zsh = for_shell(Shell::Zsh, NONCE, dir, Some("/cfg/zsh".into()));
         assert!(zsh.args.is_empty());
-        assert!(zsh.env.contains(&("ZDOTDIR", "/home/o'neil/.iko/s/zsh".into())));
-        assert!(zsh.env.contains(&("IKO_USER_ZDOTDIR", "/cfg/zsh".into())));
+        assert!(zsh.env.contains(&("ZDOTDIR", "/home/o'neil/.kitsubi/s/zsh".into())));
+        assert!(zsh.env.contains(&("KITSUBI_USER_ZDOTDIR", "/cfg/zsh".into())));
         let none = for_shell(Shell::Zsh, NONCE, dir, None);
-        assert!(none.env.iter().all(|(key, _)| *key != "IKO_USER_ZDOTDIR"));
+        assert!(none.env.iter().all(|(key, _)| *key != "KITSUBI_USER_ZDOTDIR"));
         let bash = for_shell(Shell::Bash, NONCE, dir, None);
-        assert_eq!(bash.args, ["--rcfile", "/home/o'neil/.iko/s/bashrc.bash"]);
+        assert_eq!(bash.args, ["--rcfile", "/home/o'neil/.kitsubi/s/bashrc.bash"]);
         let fish = for_shell(Shell::Fish, NONCE, dir, None);
-        assert_eq!(fish.args[1], r"source '/home/o\'neil/.iko/s/init.fish'");
+        assert_eq!(fish.args[1], r"source '/home/o\'neil/.kitsubi/s/init.fish'");
     }
 
     #[test]
@@ -237,7 +237,7 @@ mod tests {
         let mut answered = 0;
         let mut wait_prompts = |count: usize, writer: &mut Box<dyn Write + Send>, out: &mut String| {
             let deadline = Instant::now() + Duration::from_secs(20);
-            let prompt = format!("\x1b]133;A;iko={NONCE}\x07");
+            let prompt = format!("\x1b]133;A;kitsubi={NONCE}\x07");
             while out.matches(&prompt).count() < count && Instant::now() < deadline {
                 if let Ok(bytes) = rx.recv_timeout(Duration::from_millis(100)) {
                     out.push_str(&String::from_utf8_lossy(&bytes));
@@ -261,12 +261,12 @@ mod tests {
     }
 
     fn check(shell: Shell, name: &str) {
-        let lines = ["hi; false", "echo \"<$FROM_ZSHENV-$LAST>\"", "cd /", "env | grep IKO; echo \"zdot=$ZDOTDIR.\""];
+        let lines = ["hi; false", "echo \"<$FROM_ZSHENV-$LAST>\"", "cd /", "env | grep KITSUBI; echo \"zdot=$ZDOTDIR.\""];
         let Some(out) = run(shell, name, &lines) else {
             eprintln!("{name} is not installed: skipped");
             return;
         };
-        let mark = |body: &str| format!("\x1b]{body};iko={NONCE}\x07");
+        let mark = |body: &str| format!("\x1b]{body};kitsubi={NONCE}\x07");
         let started = out.find(&mark(r"633;E;hi\x3b false")).unwrap_or_else(|| panic!("{name}: {out:?}"));
         let ended = out.find(&mark("133;D;1")).unwrap_or_else(|| panic!("{name}: {out:?}"));
         // The user's alias works and its output is between the two marks.
@@ -274,7 +274,7 @@ mod tests {
         assert!(out.contains(&mark("633;P;Cwd=/")), "{name}: {out:?}");
         // Programs see neither the word nor our directory.
         assert!(out.contains("zdot=."), "{name}: {out:?}");
-        assert!(!out.contains("IKO_SHELL_NONCE="), "{name}: {out:?}");
+        assert!(!out.contains("KITSUBI_SHELL_NONCE="), "{name}: {out:?}");
         // The user's own hooks still run and see the exit code; zsh's .zshenv was read.
         match shell {
             Shell::Zsh => assert!(out.contains("<yes-1>"), "{out:?}"),

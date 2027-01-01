@@ -331,7 +331,7 @@ describe("a call that needs the user", () => {
   it("stops waiting in time, and a yes that comes later wakes the chat that asked", async () => {
     const first = call("read_page");
     await vi.advanceTimersByTimeAsync(ANSWER_WAIT_MS);
-    await expect(first).rejects.toThrow("Iko starts you again");
+    await expect(first).rejects.toThrow("Kitsubi starts you again");
     expect(ANSWER_WAIT_MS).toBeLessThan(40_000);
     await answer(true);
     expect(wake).toHaveBeenCalledTimes(1);
@@ -419,7 +419,7 @@ describe("a call that needs the user", () => {
     session.streamingByKey = { "claude:s1": true, "claude:o": true };
     const first = call("ask_file", { path: "/tmp/p.html" });
     await vi.advanceTimersByTimeAsync(ANSWER_WAIT_MS);
-    await expect(first).rejects.toThrow("Iko starts you again");
+    await expect(first).rejects.toThrow("Kitsubi starts you again");
     const second = answerAgent({ tool: "ask_file", workspace: "/other", path: "/tmp/p.html" });
     expect(questions()).toHaveLength(1);
     await answer(true);

@@ -31,7 +31,7 @@ const head = () => container.querySelector<HTMLButtonElement>("button");
 
 describe("ArrivalLine", () => {
   it("a permission the user gave is one line, not the words for the agent", async () => {
-    await show({ kind: "iko", name: "Iko" }, "The user has now allowed you to read https://example.com. Go on from there.");
+    await show({ kind: "kitsubi", name: "Kitsubi" }, "The user has now allowed you to read https://example.com. Go on from there.");
     expect(container.textContent).toContain("You allowed it: the agent goes on");
     expect(container.textContent).not.toContain("Another chat wrote this");
   });

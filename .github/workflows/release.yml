@@ -210,7 +210,7 @@ jobs:
       # Single-binary app (openssl vendored, no daemon subcomponent), so Tauri
       # can codesign mid-bundle — unlike the 0.9.x flow that re-signed after.
       # With TAURI_SIGNING_PRIVATE_KEY set, `createUpdaterArtifacts` also emits
-      # "Iko.app.tar.gz" + .sig for the updater channel.
+      # "Kitsubi.app.tar.gz" + .sig for the updater channel.
       - name: Build app bundle (signed)
         env:
           NODE_OPTIONS: "--max-old-space-size=8192"
@@ -335,20 +335,20 @@ jobs:
           mkdir -p release-artifacts
 
           mv target/release/bundle/dmg/*.dmg \
-            "release-artifacts/iko_${VERSION}_${ARCH}.dmg"
-          mv "target/release/bundle/macos/Iko.app.tar.gz" \
-            "release-artifacts/iko_${ARCH}.app.tar.gz"
-          mv "target/release/bundle/macos/Iko.app.tar.gz.sig" \
-            "release-artifacts/iko_${ARCH}.app.tar.gz.sig"
+            "release-artifacts/kitsubi_${VERSION}_${ARCH}.dmg"
+          mv "target/release/bundle/macos/Kitsubi.app.tar.gz" \
+            "release-artifacts/kitsubi_${ARCH}.app.tar.gz"
+          mv "target/release/bundle/macos/Kitsubi.app.tar.gz.sig" \
+            "release-artifacts/kitsubi_${ARCH}.app.tar.gz.sig"
 
       - name: Upload macOS artifacts
         uses: actions/upload-artifact@v4
         with:
           name: macos-${{ matrix.arch }}
           path: |
-            release-artifacts/iko_*_${{ matrix.arch }}.dmg
-            release-artifacts/iko_${{ matrix.arch }}.app.tar.gz
-            release-artifacts/iko_${{ matrix.arch }}.app.tar.gz.sig
+            release-artifacts/kitsubi_*_${{ matrix.arch }}.dmg
+            release-artifacts/kitsubi_${{ matrix.arch }}.app.tar.gz
+            release-artifacts/kitsubi_${{ matrix.arch }}.app.tar.gz.sig
           if-no-files-found: error
 
   build_linux:
@@ -574,7 +574,7 @@ jobs:
           path: built
           merge-multiple: true
 
-      - name: Install and open Iko
+      - name: Install and open Kitsubi
         env:
           IMAGE: ${{ matrix.image }}
           PACKAGE: ${{ matrix.package }}
@@ -881,7 +881,7 @@ jobs:
           PRERELEASE=()
           case "$VERSION" in *-*) PRERELEASE=(--prerelease) ;; esac
           gh release create "v${VERSION}" \
-            --title "Iko ${VERSION}" \
+            --title "Kitsubi ${VERSION}" \
             --notes-file release-artifacts/release-notes.md \
             --target "$GITHUB_SHA" \
             "${PRERELEASE[@]}" \
@@ -904,7 +904,7 @@ jobs:
             # manifests the app reads at fixed URLs.
             gh release create updater \
               --title "Updater manifests" \
-              --notes "Channel manifests read by Iko's in-app updater (latest-stable.json, latest-prerelease.json). Replaced by the release workflow; not a version of the app." \
+              --notes "Channel manifests read by Kitsubi's in-app updater (latest-stable.json, latest-prerelease.json). Replaced by the release workflow; not a version of the app." \
               --target "$GITHUB_SHA" \
               --prerelease \
               --latest=false

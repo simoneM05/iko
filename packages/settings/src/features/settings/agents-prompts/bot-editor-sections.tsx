@@ -12,6 +12,7 @@ import {
   duplicateProseLines,
   skillsIndexText,
 } from "@thock/agents/features/bots/bot-prompt";
+import { openPanelPage } from "@thock/workbench/panel-page";
 import type { BotAvatar, BotCapabilities, BotConfig } from "@thock/ipc";
 import { BotConceptDiagram } from "./bot-concept-diagram";
 import { PLANNED_TAB_COPY, type PlannedTabId } from "./bot-concept-model";
@@ -220,13 +221,14 @@ export function CapabilitiesSection({
             <p className="text-ui text-muted-foreground">
               {t("settings.botSkillsEmpty")}
             </p>
-            <a
-              href="#/settings?page=skills"
-              className="inline-flex w-fit items-center gap-1 text-body-2-regular text-text-link-primary"
+            <button
+              type="button"
+              onClick={() => openPanelPage("skills")}
+              className="inline-flex w-fit cursor-pointer items-center gap-1 text-body-2-regular text-text-link-primary"
             >
               {t("settings.botSkillsOpenHub")}
               <ExternalLink className="size-3.5" aria-hidden />
-            </a>
+            </button>
           </div>
         ) : (
           <>

@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Compiles the Linux program inside linux-base (see its Dockerfile), with the
 # Rust, Node and pnpm of this machine, then checks what it asks of a system.
-# Leaves target/release/iko where `tauri bundle` looks for it.
+# Leaves target/release/kitsubi where `tauri bundle` looks for it.
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
 OLDEST_GLIBC=2.35
 
-docker build -t iko-linux-base scripts/release/linux-base
+docker build -t kitsubi-linux-base scripts/release/linux-base
 
 # Same paths and same user inside and outside: Cargo's cache holds absolute
 # paths, and the files must not end up belonging to root.
@@ -26,15 +26,15 @@ docker run --rm --init --user "$(id -u):$(id -g)" "${MOUNTS[@]}" -w "$PWD" \
   -e OPENSSL_STATIC=1 \
   -e OPENSSL_LIB_DIR=/usr/lib/x86_64-linux-gnu \
   -e OPENSSL_INCLUDE_DIR=/usr/include \
-  iko-linux-base pnpm --filter @thock/desktop exec tauri build --no-bundle
+  kitsubi-linux-base pnpm --filter @thock/desktop exec tauri build --no-bundle
 
-NEEDED=$(readelf -d target/release/iko | grep NEEDED)
+NEEDED=$(readelf -d target/release/kitsubi | grep NEEDED)
 echo "$NEEDED"
 if grep -E 'libssl|libcrypto' <<< "$NEEDED"; then
   echo "::error::the program needs an OpenSSL that newer systems do not have"
   exit 1
 fi
-NEWEST=$(readelf -V target/release/iko | grep -oE 'GLIBC_[0-9]+\.[0-9]+' | sed 's/GLIBC_//' | sort -Vu | tail -n 1)
+NEWEST=$(readelf -V target/release/kitsubi | grep -oE 'GLIBC_[0-9]+\.[0-9]+' | sed 's/GLIBC_//' | sort -Vu | tail -n 1)
 echo "oldest glibc it starts on: $NEWEST"
 if [ "$(printf '%s\n' "$NEWEST" "$OLDEST_GLIBC" | sort -V | tail -n 1)" != "$OLDEST_GLIBC" ]; then
   echo "::error::the program needs glibc $NEWEST, newer than the $OLDEST_GLIBC of Ubuntu 22.04"

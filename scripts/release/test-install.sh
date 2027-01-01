@@ -19,7 +19,7 @@ if [ "${1:-}" != --inside ]; then
   trap 'rm -rf "$SITE"' EXIT
   chmod 755 "$SITE"
   bash "$HERE/checksums.sh" "$PACKAGES" > /dev/null
-  VERSION=$(sed -n 's/.* Iko_\(.*\)_amd64\.AppImage$/\1/p' "$PACKAGES/SHA256SUMS")
+  VERSION=$(sed -n 's/.* Kitsubi_\(.*\)_amd64\.AppImage$/\1/p' "$PACKAGES/SHA256SUMS")
   mkdir -p "$SITE/latest/download" "$SITE/download/v$VERSION"
   cp "$PACKAGES/SHA256SUMS" "$SITE/latest/download/"
   cp "$PACKAGES"/* "$SITE/download/v$VERSION/"
@@ -62,7 +62,7 @@ prepare || { sleep 20; prepare; }
 if [ "$EXPECTED" = appimage ]; then mkdir -p /run && touch /run/ostree-booted; fi
 useradd -m tester
 echo 'tester ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/tester
-as_tester() { sudo -u tester -H env IKO_RELEASES_URL="$RELEASES" "$@"; }
+as_tester() { sudo -u tester -H env KITSUBI_RELEASES_URL="$RELEASES" "$@"; }
 
 echo "== install"
 # As in the README: from a pipe.
@@ -70,23 +70,23 @@ as_tester sh -c 'cat /site/install.sh | sh'
 
 echo "== what is installed"
 case "$EXPECTED" in
-  deb) dpkg-query -W -f '${Version}\n' iko | grep -Fx "$VERSION" ;;
-  rpm) rpm -q --qf '%{VERSION}\n' iko | grep -Fx "$VERSION" ;;
-  pacman) pacman -Q iko | grep -F "$VERSION-"; grep -Fx pacman /usr/share/iko/package ;;
-  appimage) test -x /home/tester/.local/share/iko/Iko.AppImage ;;
+  deb) dpkg-query -W -f '${Version}\n' kitsubi | grep -Fx "$VERSION" ;;
+  rpm) rpm -q --qf '%{VERSION}\n' kitsubi | grep -Fx "$VERSION" ;;
+  pacman) pacman -Q kitsubi | grep -F "$VERSION-"; grep -Fx pacman /usr/share/kitsubi/package ;;
+  appimage) test -x /home/tester/.local/share/kitsubi/Kitsubi.AppImage ;;
 esac
 if [ "$EXPECTED" = appimage ]; then
-  PROGRAM=/home/tester/.local/bin/iko
+  PROGRAM=/home/tester/.local/bin/kitsubi
 else
-  PROGRAM=/usr/bin/iko
-  test ! -e /home/tester/.local/share/iko/Iko.AppImage
+  PROGRAM=/usr/bin/kitsubi
+  test ! -e /home/tester/.local/share/kitsubi/Kitsubi.AppImage
 fi
 
 echo "== a second time changes nothing"
 as_tester sh /site/install.sh | grep -E 'already (installed|here)'
 
 echo "== open it"
-LOG=/tmp/iko.log
+LOG=/tmp/kitsubi.log
 # shellcheck disable=SC2016 # expanded by the inner shell
 as_tester env PROGRAM="$PROGRAM" sh -c '
   export XDG_RUNTIME_DIR=$(mktemp -d) DISPLAY=:77 GDK_BACKEND=x11 LIBGL_ALWAYS_SOFTWARE=1
@@ -103,8 +103,8 @@ done
 # Long enough for a missing library or plugin to end it.
 sleep 8
 if ! kill -0 "$APP" 2> /dev/null || ! pgrep -f WebKitWebProcess > /dev/null; then
-  echo "::error::Iko did not stay open" >&2
+  echo "::error::Kitsubi did not stay open" >&2
   tail -n 60 "$LOG" >&2
   exit 1
 fi
-echo "Iko $VERSION is open"
+echo "Kitsubi $VERSION is open"

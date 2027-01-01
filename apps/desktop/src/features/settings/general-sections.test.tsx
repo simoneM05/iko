@@ -266,7 +266,7 @@ describe("General › Notifications", () => {
   });
 });
 
-describe("agents opening things in Iko", () => {
+describe("agents opening things in Kitsubi", () => {
   it("is off until chosen, and goes back when the choice cannot be saved", async () => {
     await render(<AgentsWorkSection />);
     expect(toggle("appControl").getAttribute("aria-checked")).toBe("false");

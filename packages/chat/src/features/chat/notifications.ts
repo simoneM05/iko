@@ -469,7 +469,7 @@ async function postSessionNotice(
   }
 }
 
-/** An agent asks through one of Iko's tools: its card is not one of the chat's
+/** An agent asks through one of Kitsubi's tools: its card is not one of the chat's
  *  own, so `over` says when it is gone. */
 export async function notifyAgentRequest(key: string, request: AgentRequest, over: () => boolean): Promise<void> {
   await postSessionNotice(key, "onQuestion", () => ({

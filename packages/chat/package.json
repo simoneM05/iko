@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "description": "Dominio chat: store delle sessioni, eventi del motore, conversazione, composer, sidebar, split, palette comandi, limiti degli agenti, notifiche di sessione. Livello 6: dipende da @thock/git, @thock/terminal, @thock/agents, @thock/mcp (e da ciò che sta sotto).",
+  "description": "Dominio chat: store delle sessioni, eventi del motore, conversazione, composer, sidebar, split, palette comandi, limiti degli agenti, notifiche di sessione. Livello 6: dipende da @thock/git, @thock/terminal, @thock/agents (e da ciò che sta sotto).",
   "exports": {
     "./features/chat/handoff/agent-message": "./src/features/chat/handoff/agent-message.ts",
     "./features/chat/handoff/chat-grants": "./src/features/chat/handoff/chat-grants.ts",
@@ -285,7 +285,6 @@
     "@thock/git": "workspace:*",
     "@thock/i18n": "workspace:*",
     "@thock/ipc": "workspace:*",
-    "@thock/mcp": "workspace:*",
     "@thock/terminal": "workspace:*",
     "@thock/ui": "workspace:*",
     "@thock/workbench": "workspace:*",

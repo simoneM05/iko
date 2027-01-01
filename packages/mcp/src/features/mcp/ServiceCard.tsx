@@ -385,7 +385,7 @@ export function ServiceCard({ tileId, engine, block, service, pending, error, ju
   }
 
   return (
-    <GrowingCard tileId={tileId} label={title} lit={lit} style={lookStyle(lookOf(name, entry))} view={view} onClosed={onClosed}>
+    <GrowingCard tileId={tileId} label={title} lit={lit} style={lookStyle(lookOf(name, entry))} view={view} width={506} onClosed={onClosed}>
       {(close) => {
         const shut = () => close();
         if (view !== "main" && block) {

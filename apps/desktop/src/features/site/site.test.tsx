@@ -37,7 +37,7 @@ vi.mock("@thock/ipc/events", async (original) => ({
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-describe("which addresses open inside Iko", () => {
+describe("which addresses open inside Kitsubi", () => {
   it("takes a site of this computer, however it is written", () => {
     const site = "http://localhost:5173/";
     for (const text of ["5173", ":5173", "localhost:5173", " http://localhost:5173 ", "http://0.0.0.0:5173", "http://[::1]:5173/", "http://[::]:5173"]) {
@@ -47,7 +47,7 @@ describe("which addresses open inside Iko", () => {
     expect(localSite("127.0.0.1:8080")).toBe("http://127.0.0.1:8080/");
   });
 
-  it("refuses everything else, and Iko itself", () => {
+  it("refuses everything else, and Kitsubi itself", () => {
     for (const text of [
       "", "example.com", "https://localhost:5173", "http://localhost.example.com:80", "http://localhost@example.com", "http://ipc.localhost",
       "http://tauri.localhost", "http://user:pass@localhost:5173", "file:///etc/passwd", "javascript:alert(1)", "tauri://localhost", "asset://localhost/etc", "99999",
@@ -82,7 +82,7 @@ describe("pages of the web", () => {
     ]) expect(webPage(text), text).toBeNull();
   });
 
-  it("takes a site of this computer with a name of its own, and no name of Iko's", () => {
+  it("takes a site of this computer with a name of its own, and no name of Kitsubi's", () => {
     for (const text of ["http://shop.localhost", "shop.localhost", " http://shop.localhost/ "]) {
       expect(webPage(text), text).toBe("http://shop.localhost/");
     }
@@ -464,7 +464,7 @@ describe("the Browser panel", () => {
       });
       expect(questions()).toEqual([expect.stringMatching(/use claude\.ai/i)]);
       await later();
-      await press(button(/^until i close iko$/i));
+      await press(button(/^until i close kitsubi$/i));
       expect(questions()).toEqual([]);
       expect([useReaders.getState().uses["/ws"][site], consentOf(useReaders.getState(), "/ws", site)]).toEqual(["allowed", "allowed"]);
       expect(document.activeElement).toBe(button(/agents can use claude\.ai/i));
@@ -514,11 +514,11 @@ describe("the Browser panel", () => {
       // And the line under the header gives it for good again.
       expect(button(/^always$/i)).toBeUndefined();
       await press(button(/agents cannot read claude\.ai/i));
-      expect(container.textContent).toContain("Allowed until you close Iko.");
+      expect(container.textContent).toContain("Allowed until you close Kitsubi.");
       await press(button(/^always$/i));
       expect(useReaders.getState().always).toEqual({ [site]: "read" });
       expect(document.activeElement).toBe(button(/agents can always read claude\.ai/i));
-      expect(container.textContent).not.toContain("Allowed until you close Iko.");
+      expect(container.textContent).not.toContain("Allowed until you close Kitsubi.");
     });
 
     it("takes no click meant for the question before, and a no said meanwhile wins over a yes for good", async () => {
@@ -636,7 +636,7 @@ describe("the Browser panel", () => {
       expect(container.querySelector('[role="status"]')!.textContent).toContain("claude.ai");
     });
 
-    it("leaves in front what Iko draws over it", async () => {
+    it("leaves in front what Kitsubi draws over it", async () => {
       useSites.getState().open(page, "/ws");
       await render();
       await news({});
@@ -827,7 +827,7 @@ describe("the Browser panel", () => {
 
     it("a link in Settings goes outside: they cover the panel", () => {
       const open = vi.spyOn(useSites.getState(), "open");
-      window.location.hash = "#/settings?page=skills";
+      window.location.hash = "#/settings?page=proxy";
       try {
         expect(openLink("https://example.com/a")).toBe(false);
       } finally {

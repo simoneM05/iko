@@ -27,26 +27,9 @@ use rusqlite::OptionalExtension;
 // I tipi stanno in thock-engine-api; qui restano le funzioni sul db.
 pub use thock_engine_api::plan_review::*;
 
-/// La tabella `plan_reviews` come archivio dei piani dei turni
-/// (`thock_engine_api::turn::PlanStore`).
-struct DbPlanStore(std::sync::Arc<Db>);
-
-impl thock_engine_api::turn::PlanStore for DbPlanStore {
-    fn record_review(&self, review: &PlanReview) -> Result<i64, String> {
-        record_review(&self.0, review)
-    }
-
-    fn expire_reviews(&self, parked: &[(String, i64)]) -> Result<Vec<(String, i64)>, String> {
-        Ok(expire_reviews(&self.0, parked)?
-            .into_iter()
-            .map(|(plan_id, revision, _previous)| (plan_id, revision))
-            .collect())
-    }
-}
-
-/// Archivio dei piani per `TurnCore::plans`.
+/// Approval follow-up uses the plan ledger without saving a model selection.
 pub(crate) fn plan_store(db: &std::sync::Arc<Db>) -> std::sync::Arc<dyn thock_engine_api::turn::PlanStore> {
-    std::sync::Arc::new(DbPlanStore(std::sync::Arc::clone(db)))
+    super::turn_store::turn_store(db, None)
 }
 
 /// Records a new plan version: revision = the planId's current max revision + 1,

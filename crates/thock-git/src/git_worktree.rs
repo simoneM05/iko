@@ -433,7 +433,7 @@ pub async fn worktree_of_project(project: &Path, path: &str) -> Result<WorktreeI
 }
 
 /// The user chose, in a panel, to look at another worktree of `project`: the
-/// file commands may reach that folder until Iko closes. Not for the web
+/// file commands may reach that folder until Kitsubi closes. Not for the web
 /// client nor for agents: nothing but the desktop window calls it.
 #[cfg(feature = "tauri")]
 #[tauri::command]
@@ -1176,7 +1176,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_worktree_iko_did_not_make_can_be_looked_at() {
+    async fn a_worktree_kitsubi_did_not_make_can_be_looked_at() {
         let scratch = Scratch::new();
         let (repo, outside) = (scratch.join("repo"), scratch.join("elsewhere/feat"));
         std::fs::create_dir_all(&repo).unwrap();

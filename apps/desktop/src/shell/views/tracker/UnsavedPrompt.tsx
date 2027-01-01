@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { Button } from "@thock/ui/shadcn/button";
 
-/** Takes the place of a dialog's footer when closing would lose text. */
+/** Asked in the dialog when closing would lose text. */
 export function UnsavedPrompt({ onDiscard, onKeep }: { onDiscard: () => void; onKeep: () => void }) {
   const { t } = useTranslation();
   return (

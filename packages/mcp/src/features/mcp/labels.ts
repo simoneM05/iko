@@ -40,17 +40,3 @@ export function configErrorText(t: Translate, error: unknown): string {
   if (!reason) return message;
   return t(`mcp.crudError.${reason[1]}`, { detail: reason[2] ?? "", defaultValue: message });
 }
-
-/** Engine deep link (`#/settings?page=mcp&engine=codex`) — read from the hash so the settings
- *  section also renders outside the Router (tests, embedded use). */
-export function engineIdFromHash(hash: string): string | null {
-  const query = hash.split("?")[1];
-  if (!query) return null;
-  return new URLSearchParams(query).get("engine");
-}
-
-/** The MCP page of the settings (what `/mcp` opens); without an engine, the one
- *  of the conversation on screen. */
-export function openMcpSettings(engineId?: string): void {
-  window.location.hash = `#/settings?page=mcp${engineId ? `&engine=${encodeURIComponent(engineId)}` : ""}`;
-}

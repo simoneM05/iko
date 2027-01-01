@@ -20,7 +20,7 @@ import {
  * (worktree-bridge / session-run-bridge), and the answer goes back through `mcp_server_reply`.
  * So a worktree created via MCP gets a creation progress row, and the session it opens lands in the sidebar where it can be watched and stopped,
  * exactly like one the user started themselves.
- * The same channel brings what the agents of Iko's own chats ask of the window (app-control.ts).
+ * The same channel brings what the agents of Kitsubi's own chats ask of the window (app-control.ts).
  */
 
 /** Owner id the host bridges use when recording these turns and worktrees. */
@@ -177,7 +177,7 @@ async function startRun(args: Record<string, unknown>) {
 
 function notOpen(field: string, path: string, open: Workspace[]): string {
   const listed = open.slice(0, LISTED_WORKSPACES).map((workspace) => workspace.path);
-  return `${field} ${path} is not open in Iko. Open ones: ${listed.join(", ") || "none"}`;
+  return `${field} ${path} is not open in Kitsubi. Open ones: ${listed.join(", ") || "none"}`;
 }
 
 function text(value: unknown): string {

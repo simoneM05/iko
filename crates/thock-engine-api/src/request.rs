@@ -116,7 +116,7 @@ pub struct SendRequest {
     /// text, so it must truly have zero tools; when the engine
     /// cannot honor it (`Engine::supports_no_tools`) prepare_launch refuses outright.
     pub no_tools: bool,
-    /// The server that acts on Iko's window (`app_mcp`), when the user turned it
+    /// The server that acts on Kitsubi's window (`app_mcp`), when the user turned it
     /// on and the turn is not restricted: decided once by prepare_launch. An
     /// engine that mounts servers on its command line gets it from
     /// `mount_on_demand`; the others read it here.

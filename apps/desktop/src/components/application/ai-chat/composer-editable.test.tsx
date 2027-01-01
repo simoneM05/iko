@@ -276,9 +276,9 @@ describe("ComposerEditable pasting files", () => {
   });
 
   it("asks the host for an image the event does not show (WebKitGTK)", async () => {
-    vi.mocked(ipc.clipboardPastePaths).mockResolvedValueOnce(["/home/ada/.iko/pasted-images/paste-1.png"]);
+    vi.mocked(ipc.clipboardPastePaths).mockResolvedValueOnce(["/home/ada/.kitsubi/pasted-images/paste-1.png"]);
     await paste({});
-    expect(props.onPastePaths).toHaveBeenCalledExactlyOnceWith(["/home/ada/.iko/pasted-images/paste-1.png"]);
+    expect(props.onPastePaths).toHaveBeenCalledExactlyOnceWith(["/home/ada/.kitsubi/pasted-images/paste-1.png"]);
     expect(editable.textContent).toBe("draft😀");
   });
 

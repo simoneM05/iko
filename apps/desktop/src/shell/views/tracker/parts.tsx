@@ -22,23 +22,22 @@ import { cn } from "@thock/ui/shadcn/utils";
 import { areaName, customType, kindOf, type Kind, type Status } from "./kind";
 
 /**
- * Small pieces every Tracker view repeats. Two icon families that cannot be
- * mistaken for each other: a kind is a coloured tile, a status a bare circle.
- * Neither appears without its word next to it.
+ * Small pieces the board and the dialogs repeat. A kind and a status never
+ * appear without their word: next to them, or for screen readers on a card.
  */
 
 /** Change a kind's look here and nowhere else. */
-const KIND_LOOK: Record<Kind, { icon: IconType; tone: string }> = {
-  bug: { icon: Bug, tone: "bg-red-500/15 text-red-600 dark:text-red-400" },
-  feature: { icon: Sparkles, tone: "bg-violet-500/15 text-violet-600 dark:text-violet-400" },
-  task: { icon: SquareCheckBig, tone: "bg-blue-500/15 text-blue-600 dark:text-blue-400" },
-  decision: { icon: Scale, tone: "bg-amber-500/20 text-amber-700 dark:text-amber-400" },
-  research: { icon: Search, tone: "bg-cyan-500/15 text-cyan-700 dark:text-cyan-400" },
-  prototype: { icon: FlaskConical, tone: "bg-pink-500/15 text-pink-600 dark:text-pink-400" },
-  map: { icon: MapIcon, tone: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400" },
-  question: { icon: MessageCircleQuestion, tone: "bg-orange-500/15 text-orange-700 dark:text-orange-400" },
-  docs: { icon: BookOpen, tone: "bg-slate-500/15 text-slate-600 dark:text-slate-300" },
-  other: { icon: StickyNote, tone: "bg-muted text-muted-foreground" },
+const KIND_LOOK: Record<Kind, { icon: IconType; tile: string; tone: string }> = {
+  bug: { icon: Bug, tile: "bg-red-500/15", tone: "text-red-600 dark:text-red-400" },
+  feature: { icon: Sparkles, tile: "bg-violet-500/15", tone: "text-violet-600 dark:text-violet-400" },
+  task: { icon: SquareCheckBig, tile: "bg-blue-500/15", tone: "text-blue-600 dark:text-blue-400" },
+  decision: { icon: Scale, tile: "bg-amber-500/20", tone: "text-amber-700 dark:text-amber-400" },
+  research: { icon: Search, tile: "bg-cyan-500/15", tone: "text-cyan-700 dark:text-cyan-400" },
+  prototype: { icon: FlaskConical, tile: "bg-pink-500/15", tone: "text-pink-600 dark:text-pink-400" },
+  map: { icon: MapIcon, tile: "bg-emerald-500/15", tone: "text-emerald-700 dark:text-emerald-400" },
+  question: { icon: MessageCircleQuestion, tile: "bg-orange-500/15", tone: "text-orange-700 dark:text-orange-400" },
+  docs: { icon: BookOpen, tile: "bg-slate-500/15", tone: "text-slate-600 dark:text-slate-300" },
+  other: { icon: StickyNote, tile: "bg-muted", tone: "text-muted-foreground" },
 };
 
 const STATUS_LOOK: Record<Status, { icon: IconType; tone: string }> = {
@@ -50,12 +49,18 @@ const STATUS_LOOK: Record<Status, { icon: IconType; tone: string }> = {
 
 /** Decorative: always next to the kind's name. */
 export function KindTile({ kind }: { kind: Kind }) {
-  const { icon: Glyph, tone } = KIND_LOOK[kind];
+  const { icon: Glyph, tile, tone } = KIND_LOOK[kind];
   return (
-    <span aria-hidden className={cn("inline-flex size-[18px] shrink-0 items-center justify-center rounded-[5px]", tone)}>
+    <span aria-hidden className={cn("inline-flex size-[18px] shrink-0 items-center justify-center rounded-[5px]", tile, tone)}>
       <Glyph className="size-3" />
     </span>
   );
+}
+
+/** The bare icon in its colour, before a card's title. Decorative too. */
+export function KindGlyph({ kind, className }: { kind: Kind; className?: string }) {
+  const { icon: Glyph, tone } = KIND_LOOK[kind];
+  return <Glyph aria-hidden className={cn("size-[13px] shrink-0", tone, className)} />;
 }
 
 /** The kind as tile and name; nothing when the issue does not have one. */
@@ -101,8 +106,8 @@ export function Face({ login }: { login: string }) {
 }
 
 /** One person by picture and name, more as pictures with every name on hover
- *  and for screen readers. */
-export function People({ logins, className }: { logins: string[]; className?: string }) {
+ *  and for screen readers; `faceOnly` does the same with one. */
+export function People({ logins, className, faceOnly }: { logins: string[]; className?: string; faceOnly?: boolean }) {
   if (logins.length === 0) return null;
   const names = logins.join(", ");
   return (
@@ -112,7 +117,7 @@ export function People({ logins, className }: { logins: string[]; className?: st
           <Face key={login} login={login} />
         ))}
       </span>
-      <span className={logins.length === 1 ? "truncate" : "sr-only"}>{names}</span>
+      <span className={logins.length === 1 && !faceOnly ? "truncate" : "sr-only"}>{names}</span>
       {logins.length > 3 && <span aria-hidden>+{logins.length - 3}</span>}
     </span>
   );

@@ -138,7 +138,7 @@ fn open_from_appimage(target: &std::ffi::OsStr) -> bool {
     let mut command = std::process::Command::new("xdg-open");
     thock_core::process::appimage::clean_std(&mut command);
     let null = std::process::Stdio::null;
-    // A browser started here must outlive a Ctrl+C in the terminal of Iko.
+    // A browser started here must outlive a Ctrl+C in the terminal of Kitsubi.
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(&mut command, 0);
     match command.arg(target).stdin(null()).stdout(null()).stderr(null()).spawn() {

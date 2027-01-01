@@ -291,7 +291,7 @@ describe("projects", () => {
     });
     await show(<WorkspacesSection />);
     await open("shop");
-    await click(button("Togli da Iko"));
+    await click(button("Togli da Kitsubi"));
     expect(one('[role="dialog"]').textContent).toContain("Toglie anche il suo worktree tree");
     expect(ipc.removeWorkspace).not.toHaveBeenCalled();
     await click(button("Confermi?"));
@@ -303,7 +303,7 @@ describe("projects", () => {
     ipc.removeWorkspace.mockRejectedValue(new Error("occupato"));
     await show(<WorkspacesSection />);
     await open("shop");
-    await click(button("Togli da Iko"));
+    await click(button("Togli da Kitsubi"));
     await click(button("Confermi?"));
     expect(ipc.removeWorkspace).toHaveBeenCalledTimes(1);
     expect(one('[role="dialog"] [role="alert"]').textContent).toBe("occupato");

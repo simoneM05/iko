@@ -51,6 +51,10 @@ struct TaskIdArgs {
     id: i64,
 }
 #[derive(Deserialize)]
+struct TaskRestoreArgs {
+    task: crate::db::tasks::Task,
+}
+#[derive(Deserialize)]
 struct UsageSummaryArgs {
     query: crate::db::usage::UsageQuery,
 }
@@ -1496,6 +1500,10 @@ pub(crate) async fn dispatch(
             let a: GitIdArgs = parse_args(&raw)?;
             ser(thock_git::stash::git_stash_drop(a.path, a.id).await)
         }
+        "git_heads" => {
+            let a: PathsArgs = parse_args(&raw)?;
+            ser(crate::git::git_heads(a.paths).await)
+        }
         "git_branches" => {
             let a: PathArgs = parse_args(&raw)?;
             ser(crate::git::git_branches(a.path).await)
@@ -1579,6 +1587,10 @@ pub(crate) async fn dispatch(
             let a: TaskIdArgs = parse_args(&raw)?;
             ser(crate::tasks::tasks_remove(app.state(), a.id).await)
         }
+        "tasks_restore" => {
+            let a: TaskRestoreArgs = parse_args(&raw)?;
+            ser(crate::tasks::tasks_restore(app.state(), a.task).await)
+        }
         // metrics
         "app_metrics" => ser(crate::metrics::app_metrics(app.state())),
         "performance_diagnostics" => ser(crate::metrics::performance_diagnostics(app.state())),
@@ -1606,7 +1618,7 @@ mod tests {
 
     #[test]
     fn a_worktree_looked_at_in_the_window_is_closed_to_the_web() {
-        let dir = std::env::temp_dir().join(format!("iko-web-look-{}", uuid::Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!("kitsubi-web-look-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(dir.join("tree")).unwrap();
         let db = crate::db::Db::open_at(&dir.join("test.db")).unwrap();
         crate::files::look_at(&dir.join("tree")).unwrap();

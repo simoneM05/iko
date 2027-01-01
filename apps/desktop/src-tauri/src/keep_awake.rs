@@ -80,8 +80,8 @@ mod platform {
     pub fn hold() -> Option<Hold> {
         let bus = bus_get_sync(BusType::Session, Cancellable::NONE).ok()?;
         let attempts = [
-            (&GNOME, ("Iko", 0u32, REASON, GNOME_SUSPEND).to_variant()),
-            (&FREEDESKTOP, ("Iko", REASON).to_variant()),
+            (&GNOME, ("Kitsubi", 0u32, REASON, GNOME_SUSPEND).to_variant()),
+            (&FREEDESKTOP, ("Kitsubi", REASON).to_variant()),
         ];
         for (manager, args) in attempts {
             let cookie = call(&bus, manager, "Inhibit", &args).and_then(|reply| reply.get::<(u32,)>());

@@ -40,7 +40,7 @@ const openTab = (tab: LookTab) =>
   document.querySelector<HTMLElement>(`[role="tab"][data-tab-key="${tab}"]`)?.click();
 
 /**
- * Iko in small, with the choices of Appearance as they are now. Its three
+ * Kitsubi in small, with the choices of Appearance as they are now. Its three
  * parts open the tab that changes them. It stays in view while the page
  * scrolls, on windows tall enough for both.
  */

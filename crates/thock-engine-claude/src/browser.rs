@@ -124,7 +124,7 @@ mod tests {
     struct Config(PathBuf);
     impl Config {
         fn new() -> Self {
-            let dir = std::env::temp_dir().join(format!("iko-browser-{}", uuid::Uuid::new_v4()));
+            let dir = std::env::temp_dir().join(format!("kitsubi-browser-{}", uuid::Uuid::new_v4()));
             std::fs::create_dir_all(&dir).unwrap();
             Self(dir)
         }

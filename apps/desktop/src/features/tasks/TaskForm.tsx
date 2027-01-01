@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
-import type { Task, TaskInput, TaskKind } from "@thock/ipc/tasks";
+import type { RemindBefore, Task, TaskInput } from "@thock/ipc/tasks";
 import { Input } from "@thock/ui/components/base/input/input";
 import { PillTab, PillTabList } from "@thock/ui/components/base/tabs/pill-tab";
 import { Icon, IconButton, kx } from "@thock/ui/kit/primitives";
@@ -43,7 +43,9 @@ export function TaskForm({ task, onSubmit, onCancel }: {
   onCancel?: () => void;
 }) {
   const { t } = useTranslation();
-  const [kind, setKind] = useState<TaskKind>(task?.kind ?? "task");
+  // The bell is a plain yes or no: "10 minutes before", chosen in the page, stays.
+  const [remind, setRemind] = useState<RemindBefore | null>(task?.remindBefore ?? null);
+  const reminder = remind !== null;
   const [text, setText] = useState(task?.text ?? "");
   const [day, setDay] = useState(task?.dueDay ?? "");
   const [time, setTime] = useState(task?.dueTime ?? "");
@@ -51,17 +53,17 @@ export function TaskForm({ task, onSubmit, onCancel }: {
   const textField = useRef<HTMLInputElement>(null);
   // Back to the text after a choice: Enter on a pill would undo it, not save.
   const resume = () => textField.current?.focus();
-  const started = !!task || !!text.trim() || !!day || !!time.trim() || kind === "reminder";
-  const incomplete = !text.trim() || (kind === "reminder" && (!day || !time.trim())) || (!!time.trim() && !day);
+  const started = !!task || !!text.trim() || !!day || !!time.trim() || reminder;
+  const incomplete = !text.trim() || (reminder && (!day || !time.trim())) || (!!time.trim() && !day);
 
   const toggleReminder = () => {
     resume();
-    if (kind === "reminder") {
-      setKind("task");
+    if (reminder) {
+      setRemind(null);
       setTime("");
       return;
     }
-    setKind("reminder");
+    setRemind(0);
     // It needs both: start from the next hour, or from 9 on a chosen day.
     if (time.trim()) return;
     const start = nextHour(new Date());
@@ -80,13 +82,13 @@ export function TaskForm({ task, onSubmit, onCancel }: {
     if (incomplete || saving) return;
     setSaving(true);
     // An unreadable time goes as it is: the refusal says how to write it.
-    const saved = await onSubmit({ kind, text, dueDay: day || null, dueTime: (parseTime(time) ?? time) || null });
+    const saved = await onSubmit({ text, dueDay: day || null, dueTime: (parseTime(time) ?? time) || null, remindBefore: remind });
     setSaving(false);
     if (!saved || task) return;
     setText("");
     setDay("");
     setTime("");
-    setKind("task");
+    setRemind(null);
   };
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key !== "Escape" || !onCancel) return;
@@ -116,7 +118,7 @@ export function TaskForm({ task, onSubmit, onCancel }: {
           maxLength={2000}
           autoFocus
           aria-label={t("views.tasks.textLabel")}
-          placeholder={kind === "reminder" ? t("views.tasks.reminderPlaceholder") : t("views.tasks.taskPlaceholder")}
+          placeholder={reminder ? t("views.tasks.reminderPlaceholder") : t("views.tasks.taskPlaceholder")}
           className="min-w-0 flex-1"
           inputClassName={kx(PLAIN, "h-9 px-0 text-[13.5px] md:text-[13.5px]")}
         />
@@ -133,11 +135,11 @@ export function TaskForm({ task, onSubmit, onCancel }: {
             ))}
             <DayInput value={near.some(({ value }) => value === day) ? "" : day} onChange={setDay} label={t("views.tasks.otherDay")} />
           </PillTabList>
-          <PillTab isSelected={kind === "reminder"} onSelect={toggleReminder} title={t("views.tasks.reminder")} className="mb-1.5">
+          <PillTab isSelected={reminder} onSelect={toggleReminder} title={t("views.tasks.reminder")} className="mb-1.5">
             <Icon name="reminder" />
           </PillTab>
-          {/* A plain task has a time only when it came with one (iko --tasks). */}
-          {(kind === "reminder" || time !== "") && (
+          {/* A plain task has a time only when it came with one (kitsubi --tasks). */}
+          {(reminder || time !== "") && (
             // Not a native time field: WebKitGTK gives it no picker, and typing stops at each part.
             <Input
               size="small"

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { areaOf, customType, groupIssues, kindChoices, kindOf, kindUpdate, statusOf } from "./kind";
+import { areaName, customType, kindChoices, kindOf, kindUpdate, statusOf } from "./kind";
 import { indexOf } from "./map";
 import { issue, labels } from "./test-issue";
 
-describe("issue kind, area and status", () => {
+describe("issue kind, area name and status", () => {
   it("prefers GitHub's issue type, then the labels", () => {
     expect(kindOf(issue(1, { issueType: "Bug", ...labels("enhancement") }))).toBe("bug");
     expect(kindOf(issue(2, labels("wayfinder:grilling", "area: ui")))).toBe("decision");
@@ -14,9 +14,8 @@ describe("issue kind, area and status", () => {
     expect(customType(issue(6, { issueType: "Task" }))).toBeNull();
   });
 
-  it("reads the area label", () => {
-    expect(areaOf(issue(1, labels("bug", "area: costi e limiti")))).toBe("costi e limiti");
-    expect(areaOf(issue(2))).toBeNull();
+  it("says an area label without its prefix, any other as it is", () => {
+    expect(["area: costi e limiti", "Area:ui", "bug"].map(areaName)).toEqual(["costi e limiti", "ui", "bug"]);
   });
 
   it("says where an issue stands", () => {
@@ -28,17 +27,6 @@ describe("issue kind, area and status", () => {
       issue(5, { blockedBy: [4] }),
     ]);
     expect([...index.byNumber.values()].map((i) => statusOf(i, index))).toEqual(["ready", "blocked", "doing", "done", "ready"]);
-  });
-
-  it("groups by kind in a fixed order and by person with the unassigned last", () => {
-    const list = [issue(1, labels("area: b")), issue(2, labels("bug", "area: a")), issue(3, { assignees: ["zoe", "al"] })];
-    const index = indexOf(list);
-    expect(groupIssues(list, "kind", index).map((g) => g.key)).toEqual(["bug", "other"]);
-    expect(groupIssues(list, "area", index).map((g) => g.key)).toEqual(["a", "b", ""]);
-    const people = groupIssues(list, "assignee", index);
-    expect(people.map((g) => g.key)).toEqual(["al", "zoe", ""]);
-    expect(people[2].issues.map((i) => i.number)).toEqual([1, 2]);
-    expect(groupIssues(list, "none", index)[0].issues).toHaveLength(3);
   });
 });
 

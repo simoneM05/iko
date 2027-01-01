@@ -1,11 +1,10 @@
-import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import ChevronsDown from "@thock/ui/icons/chevrons-down";
 import ExternalLink from "@thock/ui/icons/external-link";
+import EyeOff from "@thock/ui/icons/eye-off";
 import FolderX from "@thock/ui/icons/folder-x";
 import Inbox from "@thock/ui/icons/inbox";
-import Network from "@thock/ui/icons/network";
 import Plus from "@thock/ui/icons/plus";
 import RefreshCw from "@thock/ui/icons/refresh-cw";
 import Search from "@thock/ui/icons/search";
@@ -13,44 +12,77 @@ import TriangleAlert from "@thock/ui/icons/triangle-alert";
 import { ipc, type GithubIssue, type Workspace } from "@thock/ipc/ipc";
 import { openLink } from "@thock/workbench/features/site/open-link";
 import { ActionFeedbackIcon, useActionFeedback } from "@thock/ui/components/base/action-feedback";
+import { PanelPage } from "@thock/ui/kit/panel-page";
 import { ProjectIcon } from "@thock/ui/kit/project-icons";
 import { clockOptions } from "@thock/ui/kit/clock";
 import { Button } from "@thock/ui/shadcn/button";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@thock/ui/shadcn/select";
 import { Skeleton } from "@thock/ui/shadcn/skeleton";
-import { EmptyState, PageFrame } from "../PageFrame";
+import { EmptyState } from "../PageFrame";
 import { BoardView } from "./BoardView";
 import { errorKey } from "./errors";
-import { applyFilters, DEFAULT_FILTERS, toggleValue, type Filters } from "./filters";
+import { searchIssues } from "./filters";
 import { GhBanner, GhConfirm, GhMenu, UseGhButton, useGhLogin } from "./GhLogin";
 import { IssueDialog } from "./IssueDialog";
 import { IssueMenu, useIssueMenu } from "./IssueMenu";
-import { GROUPS, type GroupBy } from "./kind";
-import { ListView } from "./ListView";
-import { indexOf, type LinkChoice } from "./map";
-import { MapView } from "./MapView";
+import { STATUSES, statusOf, type Status } from "./kind";
+import { indexOf } from "./map";
 import { NewIssueDialog } from "./NewIssueDialog";
-import { recallFilters, recallOneOf, remember } from "./prefs";
-import { Toolbar, TRACKER_VIEWS, type TrackerView } from "./Toolbar";
+import { recallHidden, remember } from "./prefs";
+import { ShowMenu } from "./ShowMenu";
 import { useIssues } from "./use-issues";
 import { WorkDialog } from "./WorkDialog";
 
+/** An issue asked for from outside the page. */
+interface Wanted {
+  workspacePath: string;
+  number: number;
+}
+
 /**
- * Tracker: a project's GitHub issues as a List (default), a Board or a Map of
- * what unblocks what, each issue opened in a dialog where it can be
- * edited. Private repositories, organizations, the Map, editing and new issues
- * need the gh login, which the user allows explicitly.
+ * Issues: a project's GitHub issues on a board, one column per status, each
+ * opened in a dialog where it can be edited. Private repositories,
+ * organizations, editing and new issues need the gh login, which the user
+ * allows explicitly.
  */
 export function TrackerPage(props: {
   workspaces: Workspace[];
   activePath: string | null;
   /** Starts a conversation in the project with `text` ready to be sent. */
   onWork: (path: string, text: string) => void;
+  onClose: () => void;
+  /** Opens this issue once, each time another object is given. */
+  openIssue?: Wanted | null;
+  /** For the chat that already works on an issue. Not called yet: nothing
+   *  says which chat an issue belongs to. */
+  onOpenChat?: (threadId: string) => void;
 }) {
+  const { openIssue } = props;
   const projects = props.workspaces.filter((w) => w.kind !== "worktree");
-  const [path, setPath] = useState<string | null>(props.activePath ?? projects[0]?.path ?? null);
-  // View, grouping and filters are each project's own: the page starts over with it.
-  return <ProjectTracker key={path ?? ""} projects={projects} path={path} onProject={setPath} onWork={props.onWork} />;
+  const [path, setPath] = useState<string | null>(openIssue?.workspacePath ?? props.activePath ?? projects[0]?.path ?? null);
+  const [wanted, setWanted] = useState<Wanted | null>(null);
+  useEffect(() => {
+    if (!openIssue) return;
+    setPath(openIssue.workspacePath);
+    setWanted(openIssue);
+  }, [openIssue]);
+  const onShown = useCallback(() => setWanted(null), []);
+  // Hidden columns and search are each project's own: the page starts over with it.
+  return (
+    <ProjectTracker
+      key={path ?? ""}
+      projects={projects}
+      path={path}
+      onProject={(next) => {
+        setWanted(null);
+        setPath(next);
+      }}
+      onWork={props.onWork}
+      onClose={props.onClose}
+      wanted={wanted !== null && wanted.workspacePath === path ? wanted.number : null}
+      onShown={onShown}
+    />
+  );
 }
 
 function ProjectPicker({ projects, path, onProject }: { projects: Workspace[]; path: string | null; onProject: (path: string) => void }) {
@@ -61,7 +93,7 @@ function ProjectPicker({ projects, path, onProject }: { projects: Workspace[]; p
     <Select value={path ?? undefined} onValueChange={onProject}>
       <SelectTrigger
         aria-label={t("views.tracker.chooseProject")}
-        className="h-9 max-w-full min-w-0 border-transparent bg-transparent px-2 text-hero shadow-none hover:bg-accent dark:bg-transparent"
+        className="h-8 max-w-full min-w-0 border-transparent bg-transparent px-2 text-sm font-medium shadow-none hover:bg-hover dark:bg-transparent dark:hover:bg-hover"
       >
         <span className="flex min-w-0 items-center gap-2">
           <ProjectIcon icon={project?.icon} className="text-muted-foreground" />
@@ -85,20 +117,22 @@ function ProjectTracker(props: {
   path: string | null;
   onProject: (path: string) => void;
   onWork: (path: string, text: string) => void;
+  onClose: () => void;
+  /** The issue to open as soon as the issues are read. */
+  wanted: number | null;
+  onShown: () => void;
 }) {
-  const { projects, path, onProject } = props;
+  const { projects, path, onProject, wanted, onShown } = props;
   const { t, i18n } = useTranslation();
   const issues = useIssues(path);
   const login = useGhLogin(() => void issues.refresh());
   const refreshAction = useActionFeedback({ spin: true });
   const moreAction = useActionFeedback({ spin: true });
   const searchAction = useActionFeedback({ spin: true });
-  const [view, setView] = useState<TrackerView>(() => recallOneOf("view", TRACKER_VIEWS, "list", path));
-  const [groupBy, setGroupBy] = useState<GroupBy>(() => recallOneOf("group", GROUPS, "status", path));
-  const [filters, setFiltersState] = useState<Filters>(() => recallFilters(path));
-  const setFilters = (next: Filters) => {
-    setFiltersState(next);
-    remember("filters", JSON.stringify(next), path);
+  const [hidden, setHiddenState] = useState<Status[]>(() => recallHidden(path));
+  const setHidden = (next: Status[]) => {
+    setHiddenState(next);
+    remember("hidden", JSON.stringify(next), path);
   };
   const [query, setQuery] = useState("");
   /** What GitHub's search found, and for which text: it counts only while
@@ -113,6 +147,8 @@ function ProjectTracker(props: {
   /** A change made outside the dialog is being sent, or why it was refused. */
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
+  /** The issue last closed or reopened from the board, until the next change. */
+  const [moved, setMoved] = useState<{ number: number; closed: boolean } | null>(null);
   const canEdit = !!login.gh?.enabled;
 
   const { data, error, loading } = issues;
@@ -120,13 +156,21 @@ function ProjectTracker(props: {
   const all = useMemo(() => [...index.byNumber.values()], [index]);
   const searched = found !== null && found.query === query.trim();
   const foundNumbers = useMemo(() => new Set(searched && found ? found.numbers : []), [searched, found]);
-  const { shown, hiddenDone } = useMemo(
-    () => applyFilters(all, filters, query, index, foundNumbers),
-    [all, filters, query, index, foundNumbers],
-  );
+  const shown = useMemo(() => searchIssues(all, query, foundNumbers), [all, query, foundNumbers]);
+  const counts = useMemo(() => {
+    const out: Record<Status, number> = { ready: 0, doing: 0, blocked: 0, done: 0 };
+    for (const issue of all) out[statusOf(issue, index)] += 1;
+    return out;
+  }, [all, index]);
   const openLoaded = useMemo(() => all.filter((i) => !i.closed).length, [all]);
   const openedIssue = opened !== null ? index.byNumber.get(opened) : undefined;
-  const showDone = () => setFilters(toggleValue(filters, "status", "done"));
+
+  useEffect(() => {
+    if (wanted === null || !data) return;
+    if (index.byNumber.has(wanted)) setOpened(wanted);
+    else setSendError(t("views.tracker.notLoaded", { number: wanted }));
+    onShown();
+  }, [wanted, data, index, onShown, t]);
 
   const created = (issue: GithubIssue, linked: boolean) => {
     setCreating(false);
@@ -134,20 +178,21 @@ function ProjectTracker(props: {
     issues.added(issue);
     setOpened(issue.number);
   };
-  const send = async (number: number, patch: Partial<GithubIssue>, write: (path: string) => Promise<void>) => {
+  const setClosed = async (issue: Pick<GithubIssue, "number">, closed: boolean) => {
     if (!path || sending) return;
     setSending(true);
     setSendError(null);
+    setMoved(null);
     try {
-      await write(path);
-      issues.changed(number, patch);
+      await ipc.gitGithubIssueUpdate(path, issue.number, { state: closed ? "closed" : "open" });
+      issues.changed(issue.number, { closed });
+      setMoved({ number: issue.number, closed });
     } catch (e) {
       setSendError(t(errorKey(e)));
     } finally {
       setSending(false);
     }
   };
-  const link = ({ number, change, patch }: LinkChoice) => void send(number, patch, (p) => ipc.gitGithubIssueRelation(p, number, change));
   const work = (number: number) => {
     setOpened(null);
     setWorking(number);
@@ -201,7 +246,7 @@ function ProjectTracker(props: {
   const content = () => {
     if (!path) return <EmptyState icon={<FolderX className="size-8" />} title={t("views.tracker.noProject")} />;
     if (!data) {
-      if (!error) return <LoadingRows />;
+      if (!error) return <LoadingBoard />;
       const maybePrivate = error === "github.err.not_found" && login.offer;
       return (
         <EmptyState
@@ -213,128 +258,130 @@ function ProjectTracker(props: {
       );
     }
     if (all.length === 0) return <EmptyState icon={<Inbox className="size-8" />} title={t("views.tracker.none")} action={canEdit ? newIssue : undefined} />;
-    if (view === "map" && !data.relations) {
-      return (
-        <EmptyState
-          icon={<Network className="size-8" />}
-          title={t("views.tracker.mapNeedsGh")}
-          body={t("views.tracker.mapNeedsGhHelp")}
-          action={login.offer ? <UseGhButton login={login} /> : undefined}
-        />
-      );
-    }
     if (shown.length === 0) {
       // GitHub's search needs the login (GraphQL), like the relations.
       const canSearch = query.trim() !== "" && data.relations && !searched;
-      const clear = hiddenDone > 0 ? null : (
-        <Button variant="outline" size="sm" onClick={() => (setQuery(""), setFilters(DEFAULT_FILTERS))}>
-          {t("views.tracker.clearFilters")}
-        </Button>
-      );
       return (
         <EmptyState
           icon={<Search className="size-8" />}
           title={t("views.tracker.noMatch")}
           body={searched && found?.numbers.length === 0 ? t("views.tracker.githubNone") : undefined}
           action={
-            canSearch || clear ? (
-              <span className="flex flex-wrap justify-center gap-2">
-                {canSearch && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    title={t("views.tracker.searchGithubHelp")}
-                    disabled={searchAction.feedback === "running"}
-                    onClick={searchGithub}
-                  >
-                    <ActionFeedbackIcon icon={Search} feedback={searchAction.feedback} spin />
-                    {t("views.tracker.searchGithub")}
-                  </Button>
-                )}
-                {clear}
-              </span>
-            ) : undefined
+            <span className="flex flex-wrap justify-center gap-2">
+              {canSearch && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  title={t("views.tracker.searchGithubHelp")}
+                  disabled={searchAction.feedback === "running"}
+                  onClick={searchGithub}
+                >
+                  <ActionFeedbackIcon icon={Search} feedback={searchAction.feedback} spin />
+                  {t("views.tracker.searchGithub")}
+                </Button>
+              )}
+              <Button variant="outline" size="sm" onClick={() => setQuery("")}>
+                {t("views.tracker.clearSearch")}
+              </Button>
+            </span>
           }
         />
       );
     }
-    if (view === "map") return <MapView issues={shown} index={index} onOpen={setOpened} onLink={canEdit && !sending ? link : undefined} />;
-    const View = view === "board" ? BoardView : ListView;
-    return <View issues={shown} index={index} groupBy={groupBy} onOpen={setOpened} />;
+    // What a search finds shows wherever it is.
+    const without = query.trim() ? [] : hidden;
+    if (without.length === STATUSES.length) {
+      return (
+        <EmptyState
+          icon={<EyeOff className="size-8" />}
+          title={t("views.tracker.allHidden")}
+          action={
+            <Button variant="outline" size="sm" onClick={() => setHidden([])}>
+              {t("views.tracker.showAll")}
+            </Button>
+          }
+        />
+      );
+    }
+    return (
+      <BoardView
+        issues={shown}
+        index={index}
+        hidden={without}
+        onOpen={setOpened}
+        onState={canEdit && !sending ? (issue, closed) => void setClosed(issue, closed) : undefined}
+      />
+    );
   };
 
+  const alert = "rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive";
   return (
-    <PageFrame
-      wide
-      title={
-        <span className="flex flex-wrap items-center gap-x-1">
-          {t("shell.tracker")}
+    <PanelPage
+      title={t("views.tracker.title")}
+      lead={
+        <>
+          {data && <span className="text-[13px] text-panel-dim tabular-nums">{data.openTotal ?? openLoaded}</span>}
           <ProjectPicker projects={projects} path={path} onProject={onProject} />
-        </span>
+        </>
       }
-      subtitle={
-        data ? (
-          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <PlainButton
-              className="flex cursor-pointer items-center gap-1 hover:text-fg-1 hover:underline"
-              onClick={(event) => openLink(`https://github.com/${data.repo}/issues`, event)}
-            >
-              {data.repo}
-              <ExternalLink aria-hidden className="size-3.5" />
-            </PlainButton>
-            <span aria-live="polite">
+      actions={canEdit && all.length > 0 && newIssue}
+      onClose={props.onClose}
+      className="gap-3 pt-3 pb-3 md:pb-5"
+    >
+      <div className="flex shrink-0 flex-wrap items-center gap-x-1 gap-y-2">
+        {data && all.length > 0 && (
+          <label className="flex h-9 min-w-0 flex-[1_1_180px] items-center gap-2 rounded-[10px] px-3 text-panel-dim inset-ring inset-ring-border focus-within:inset-ring-ring sm:max-w-80">
+            <Search aria-hidden className="size-4 shrink-0" />
+            <input
+              type="search"
+              value={query}
+              aria-label={t("views.tracker.search")}
+              title={t("views.tracker.searchHelp")}
+              placeholder={t("views.tracker.search")}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setSearchError(null);
+              }}
+              className="h-full w-full min-w-0 bg-transparent text-sm text-fg-1 outline-none placeholder:text-panel-dim"
+            />
+          </label>
+        )}
+        <div className="ml-auto flex items-center gap-1">
+          {data && (
+            <span aria-live="polite" className="mr-1 text-[13px] text-panel-dim max-md:sr-only">
               {sending
                 ? t("views.tracker.saving")
                 : loading
                 ? t("views.tracker.refreshing")
                 : t("views.tracker.updatedAt", { time: issues.at?.toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit", ...clockOptions() }) })}
             </span>
-          </span>
-        ) : (
-          t("views.tracker.subtitle")
-        )
-      }
-      actions={
-        <>
-          <GhMenu login={login} />
+          )}
           <Button
-            variant="outline"
-            size="sm"
+            variant="ghost"
+            size="icon-sm"
             title={t("views.tracker.refreshHelp")}
+            aria-label={t("views.tracker.refresh")}
             disabled={!path || loading || refreshAction.feedback === "running"}
             onClick={refresh}
           >
             <ActionFeedbackIcon icon={RefreshCw} feedback={refreshAction.feedback} spin />
-            {t("views.tracker.refresh")}
           </Button>
-          {canEdit && all.length > 0 && newIssue}
-        </>
-      }
-    >
+          {data && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              title={data.repo}
+              aria-label={t("views.tracker.openOnGithub")}
+              onClick={(event) => openLink(`https://github.com/${data.repo}/issues`, event)}
+            >
+              <ExternalLink />
+            </Button>
+          )}
+          <GhMenu login={login} />
+          {data && all.length > 0 && <ShowMenu counts={counts} hidden={hidden} onHidden={setHidden} />}
+        </div>
+      </div>
       <GhBanner login={login} />
-      {data && all.length > 0 && (
-        <Toolbar
-          issues={all}
-          index={index}
-          query={query}
-          onQuery={(q) => {
-            setQuery(q);
-            setSearchError(null);
-          }}
-          filters={filters}
-          onFilters={setFilters}
-          groupBy={groupBy}
-          onGroupBy={(g) => {
-            setGroupBy(g);
-            remember("group", g, path);
-          }}
-          view={view}
-          onView={(v) => {
-            setView(v);
-            remember("view", v, path);
-          }}
-        />
-      )}
       {data?.openPartial && all.length > 0 && (
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
           {typeof data.openTotal === "number"
@@ -360,21 +407,29 @@ function ProjectTracker(props: {
         <p className="text-sm text-muted-foreground">{t("views.tracker.githubFound", { count: foundNumbers.size })}</p>
       )}
       {(login.error || (error && data)) && (
-        <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+        <p role="alert" className={alert}>
           {t(errorKey(login.error ?? error))}
         </p>
       )}
       {searchError && (
-        <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+        <p role="alert" className={alert}>
           {searchError}
         </p>
       )}
       {sendError && (
-        <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+        <p role="alert" className={alert}>
           {sendError}
         </p>
       )}
-      {/* The views' own layout stays: this only listens. */}
+      {moved && (
+        <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+          {t(moved.closed ? "views.tracker.movedClosed" : "views.tracker.movedOpen", { number: moved.number })}
+          <Button variant="outline" size="xs" onClick={() => void setClosed(moved, !moved.closed)}>
+            {t("views.tracker.undo")}
+          </Button>
+        </p>
+      )}
+      {/* The board's own layout stays: this only listens. */}
       <div className="contents" onContextMenu={menu.onContextMenu}>
         {content()}
       </div>
@@ -386,16 +441,8 @@ function ProjectTracker(props: {
           onClose={menu.close}
           onOpen={setOpened}
           onWork={work}
-          onState={(issue, closed) => void send(issue.number, { closed }, (p) => ipc.gitGithubIssueUpdate(p, issue.number, { state: closed ? "closed" : "open" }))}
+          onState={(issue, closed) => void setClosed(issue, closed)}
         />
-      )}
-      {hiddenDone > 0 && (view !== "map" || data?.relations) && (
-        <p className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
-          {t("views.tracker.doneHidden", { count: hiddenDone })}
-          <Button variant="outline" size="sm" onClick={showDone}>
-            {t("views.tracker.showDone")}
-          </Button>
-        </p>
       )}
 
       {openedIssue && path && (
@@ -432,18 +479,19 @@ function ProjectTracker(props: {
         <NewIssueDialog path={path} repo={data.repo} index={index} onClose={() => setCreating(false)} onCreated={created} />
       )}
       <GhConfirm login={login} />
-    </PageFrame>
+    </PanelPage>
   );
 }
 
-function LoadingRows() {
+function LoadingBoard() {
   return (
-    <div aria-busy className="overflow-hidden rounded-lg border">
-      <Skeleton className="h-9 rounded-none" />
-      {[72, 55, 64, 48, 60].map((width) => (
-        <div key={width} className="flex h-9 items-center gap-3 px-3">
-          <Skeleton className="h-3 w-8" />
-          <Skeleton className="h-3" style={{ width: `${width}%` }} />
+    <div aria-busy className="grid min-h-0 flex-1 grid-cols-2 gap-2.5 md:grid-cols-4">
+      {STATUSES.map((status, i) => (
+        <div key={status} className="flex flex-col gap-1.5 rounded-[14px] bg-panel-well p-1.5">
+          <Skeleton className="m-2 h-3.5 w-20" />
+          {Array.from({ length: 3 - (i % 2) }, (_, n) => (
+            <Skeleton key={n} className="h-20 rounded-[11px]" />
+          ))}
         </div>
       ))}
     </div>

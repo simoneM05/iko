@@ -7,6 +7,7 @@ import { raise, settle, useAgentRequests, waitForAnswer, whenAllowedLater, type 
 import { consentOf, PAGE_ACTIONS, useConsentOf, useReaders, viewOfTab } from "@thock/workbench/features/site/readers";
 import { activeTab, browsedProject, tabsOf, useSites } from "@thock/workbench/features/site/store";
 import { isWebPage, webPagesOpenHere } from "@thock/workbench/features/site/web-page";
+import { openPanelPage } from "@thock/workbench/panel-page";
 import { sessionKey, workbenchSession } from "@thock/workbench/session";
 import { readUiMode, type PaneId } from "../../shell/layout-state";
 import { usePanelsStore } from "../../shell/pane/use-panels";
@@ -20,7 +21,15 @@ import { goToProject, notifyRequest, wakeChat } from "./agent-chats";
  */
 
 /** No terminal: opening it starts a shell, and only the user does that. */
-const PANELS: Record<string, PaneId> = { browser: "site", artifacts: "artifacts", files: "files", changes: "changes", tasks: "tasks" };
+const PANELS: Record<string, PaneId> = { browser: "site", artifacts: "artifacts", files: "files", changes: "changes" };
+const PANEL_NAMES = [...Object.keys(PANELS), "tasks"];
+
+/** The tasks are a page of the panel on the left, the others open beside the chat. */
+function showPanel(name: string, workspace: string): void {
+  if (name === "tasks") openPanelPage("tasks");
+  else if (name === "browser") showBrowser(workspace);
+  else usePanelsStore.getState().show(PANELS[name]);
+}
 
 /** What is not text is nothing: a list of one address would read like it. */
 const textOf = (value: unknown) => (typeof value === "string" ? value : "");
@@ -49,13 +58,13 @@ export async function answerAgent(args: Record<string, unknown>): Promise<string
       if (!(cause instanceof NeedsUser)) throw cause;
       const said = await waitForAnswer(cause.request, until - Date.now(), from);
       if (said === "denied") throw new Error(SAID_NO);
-      if (said === "dropped") throw new Error("Nothing was done, and the question is gone: the user changed something in Iko meanwhile. Tell them, and try again only if they want it.");
+      if (said === "dropped") throw new Error("Nothing was done, and the question is gone: the user changed something in Kitsubi meanwhile. Tell them, and try again only if they want it.");
       if (said === "allowed") {
         allowed.add(cause.kind);
         continue;
       }
       if (from) whenAllowedLater(cause.request, from, () => wakeChat(from, `The user has now allowed you to ${cause.to}. Go on from there.`));
-      throw new Error(`${cause.message} Iko asks them over the message field of the chat. Tell them and end your turn: ${from ? "Iko starts you again when they allow it." : "ask them to write to you after they answer."}`);
+      throw new Error(`${cause.message} Kitsubi asks them over the message field of the chat. Tell them and end your turn: ${from ? "Kitsubi starts you again when they allow it." : "ask them to write to you after they answer."}`);
     }
   }
 }
@@ -98,9 +107,9 @@ function needs(project: string, wanted: Wanted, yes: () => unknown, message: str
 /** `allowed`: what the user said yes to during this call. */
 export function controlApp(args: Record<string, unknown>, allowed: ReadonlySet<Wanted["kind"]> = new Set()): string | PageToRead {
   if (readUiMode() === "classic" && args.tool === "ask_file") {
-    throw new Error("That file is outside the projects open in Iko, and its classic interface cannot ask the user to allow it. Put a copy in the project, or tell the user.");
+    throw new Error("That file is outside the projects open in Kitsubi, and its classic interface cannot ask the user to allow it. Put a copy in the project, or tell the user.");
   }
-  if (readUiMode() === "classic") throw new Error("Iko's classic interface has no panels to show this in.");
+  if (readUiMode() === "classic") throw new Error("Kitsubi's classic interface has no panels to show this in.");
   const workspace = String(args.workspace ?? "");
   const onScreen = workbenchSession().active?.workspacePath === workspace;
   if (args.off && !allowed.has("switch")) switchOn(workspace, args.off === "both" || args.off === "use" ? args.off : "read");
@@ -141,12 +150,11 @@ export function controlApp(args: Record<string, unknown>, allowed: ReadonlySet<W
     }
     case "show_panel": {
       const panel = String(args.panel);
-      if (!Object.hasOwn(PANELS, panel)) throw new Error(`panel must be one of: ${Object.keys(PANELS).join(", ")}`);
+      if (!PANEL_NAMES.includes(panel)) throw new Error(`panel must be one of: ${PANEL_NAMES.join(", ")}`);
       if (!onScreen) {
-        return offer(workspace, { kind: "show", what: "panel", name: panel }, () => (panel === "browser" ? showBrowser(workspace) : usePanelsStore.getState().show(PANELS[panel])));
+        return offer(workspace, { kind: "show", what: "panel", name: panel }, () => showPanel(panel, workspace));
       }
-      if (panel !== "browser") usePanelsStore.getState().show(PANELS[panel]);
-      else if (!asksFromBehind(workspace)) showBrowser(workspace);
+      if (panel !== "browser" || !asksFromBehind(workspace)) showPanel(panel, workspace);
       else if (!panelIsOpen("site") || browsedProject(useSites.getState(), workspace) !== workspace) {
         throw new Error("The user may be looking at another conversation, so the browser panel was not opened. Tell them to open it.");
       }
@@ -172,7 +180,7 @@ function fileOutside(path: string, publish: boolean, workspace: string): never {
     workspace,
     { kind: "file", path, publish },
     () => ipc.allowAgentFile(path, publish),
-    `Nothing was done: ${path} is outside the projects and folders open in Iko, so the user has to allow this file first.`,
+    `Nothing was done: ${path} is outside the projects and folders open in Kitsubi, so the user has to allow this file first.`,
     `${publish ? "publish" : "open"} ${path}`,
   );
 }
@@ -186,7 +194,7 @@ function offer(workspace: string, wanted: Wanted, show: () => unknown): string {
     await show();
   };
   if (!raise(workspace, wanted, { yes })) throw new Error("The user is looking at another project and chose not to see this now. Do not offer it again.");
-  return "The user is looking at another project, so nothing on screen changed: Iko offers to take them there. Nothing else to do.";
+  return "The user is looking at another project, so nothing on screen changed: Kitsubi offers to take them there. Nothing else to do.";
 }
 
 /** The panel, on the pages of this project: it may be on those of another. */
@@ -222,7 +230,7 @@ function asksFromBehind(workspace: string): boolean {
 function openPage(url: string, workspace: string): string {
   const { active, openTabs } = workbenchSession();
   if (active?.workspacePath !== workspace && !openTabs.some((tab) => tab.workspacePath === workspace) && atWork(workspace).length === 0) {
-    throw new Error("No conversation of this project is open in Iko: give the user the link instead.");
+    throw new Error("No conversation of this project is open in Kitsubi: give the user the link instead.");
   }
   const sites = useSites.getState();
   if (!asksFromBehind(workspace)) {
@@ -331,7 +339,7 @@ function openFile(path: string, line: unknown, workspace: string): string {
     return `Opened ${path} as a page in the conversation.`;
   }
   void useFilesStore.getState().openFile(path, at);
-  return `Opened ${path}${at ? ` at line ${at.from}` : ""} in Iko's editor.`;
+  return `Opened ${path}${at ? ` at line ${at.from}` : ""} in Kitsubi's editor.`;
 }
 
 function status(workspace: string, onScreen: boolean): string {

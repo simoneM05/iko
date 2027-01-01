@@ -4,7 +4,7 @@
 //! computer could not sign in. So each gets a web view of its own, drawn over
 //! the place the panel keeps for it (SitePanel.tsx).
 //!
-//! What keeps that page apart from Iko (AGENTS.md: remote code never runs in a
+//! What keeps that page apart from Kitsubi (AGENTS.md: remote code never runs in a
 //! context that can call IPC):
 //!
 //! - it is a plain WebKitGTK view, not a Tauri one: no IPC handler, none of the app's protocols (`asset:`, `thock-preview:`).
@@ -14,8 +14,8 @@
 //! - it has its own WebKit context: other processes, cookies and cache, kept in
 //!   `site-view/` of the app home. A sign-in made there stays there; no other
 //!   browser's data is read;
-//! - only https pages and sites of this computer load, never Iko's own web
-//!   access: there an agent allowed to use the page would use Iko. A link to anything else goes to the system browser,
+//! - only https pages and sites of this computer load, never Kitsubi's own web
+//!   access: there an agent allowed to use the page would use Kitsubi. A link to anything else goes to the system browser,
 //!   and only when it was clicked;
 //! - camera, microphone, position and notifications are refused, and so are
 //!   downloads.
@@ -37,7 +37,7 @@ pub const NEW_TAB_EVENT: &str = "site-view://new-tab";
 /// A title is written by the page: no more of it than a tab can use.
 const MAX_TITLE: usize = 120;
 
-/// The place the panel keeps for the page, measured by Iko's own page.
+/// The place the panel keeps for the page, measured by Kitsubi's own page.
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Area {
@@ -45,7 +45,7 @@ pub struct Area {
     y: f64,
     width: f64,
     height: f64,
-    /// How wide Iko's page is in the same units: the user can zoom it, and the
+    /// How wide Kitsubi's page is in the same units: the user can zoom it, and the
     /// window is always in its own units.
     page_width: f64,
 }
@@ -123,7 +123,7 @@ fn is_page(url: &str) -> bool {
     is_page_beside(url, crate::web::running_port())
 }
 
-/// `own`: the port of Iko's web access. It answers to every name of this computer.
+/// `own`: the port of Kitsubi's web access. It answers to every name of this computer.
 fn is_page_beside(url: &str, own: Option<u16>) -> bool {
     const TAURIS: [&str; 4] = ["tauri.localhost", "ipc.localhost", "asset.localhost", "thock-preview.localhost"];
     tauri::Url::parse(url).is_ok_and(|parsed| match parsed.scheme() {
@@ -177,9 +177,9 @@ pub fn site_view_open(app: tauri::AppHandle, view: u32, url: String) -> Result<(
     platform::open(&app, view, &page_address(&url)?)
 }
 
-/// Where the page goes, None to hide it, and what of Iko's is in front of it
+/// Where the page goes, None to hide it, and what of Kitsubi's is in front of it
 /// (a menu, another panel): the page is above the whole window, so there it
-/// leaves both the picture and the clicks to Iko.
+/// leaves both the picture and the clicks to Kitsubi.
 #[tauri::command]
 pub fn site_view_place(view: u32, area: Option<Area>, in_front: Vec<Area>) -> Result<(), String> {
     platform::place(view, area, &in_front)
@@ -264,7 +264,7 @@ mod platform {
         web: WebView,
         overlay: gtk::Overlay,
         place: Rc<Cell<Option<gdk::Rectangle>>>,
-        /// The part of it the page draws, when Iko has something in front.
+        /// The part of it the page draws, when Kitsubi has something in front.
         visible: Rc<RefCell<Option<cairo::Region>>>,
         /// What was asked for: a page that never loaded has no address yet.
         asked: String,
@@ -292,7 +292,7 @@ mod platform {
 
     pub fn open(app: &AppHandle, view: u32, url: &str) -> Result<(), String> {
         on_main_thread()?;
-        // The panel only counts up: a number that is not new means Iko's page
+        // The panel only counts up: a number that is not new means Kitsubi's page
         // was loaded again, and nobody closed the views it had.
         let forgotten: Vec<u32> = OPEN.with(|open| open.borrow().range(view..).map(|(old, _)| *old).collect());
         if !forgotten.is_empty() {
@@ -313,7 +313,7 @@ mod platform {
         web.set_no_show_all(true);
         overlay.add_overlay(&web);
         // The box GTK puts around it takes no clicks of its own: where the page
-        // steps aside they reach Iko.
+        // steps aside they reach Kitsubi.
         overlay.set_overlay_pass_through(&web, true);
         web.load_uri(url);
         let opened = SiteView { web, overlay, place: Rc::default(), visible, asked: url.to_string(), failed, popups };
@@ -373,7 +373,7 @@ mod platform {
         let left = next.map(|page| uncovered(page, &in_front)).transpose()?;
         let shown = left.as_ref().is_some_and(|left| !left.is_empty());
         if !shown && web.has_focus() {
-            focus_iko(&overlay);
+            focus_kitsubi(&overlay);
         }
         place.set(next.filter(|_| shown).map(|(x, y, w, h)| gdk::Rectangle::new(x, y, w, h)));
         web.set_visible(shown);
@@ -460,25 +460,25 @@ mod platform {
             unsafe { popup.destroy() };
         }
         if view.web.has_focus() {
-            focus_iko(&view.overlay);
+            focus_kitsubi(&view.overlay);
         }
         view.web.stop_loading();
         view.overlay.remove(&view.web);
         Ok(())
     }
 
-    fn focus_iko(overlay: &gtk::Overlay) {
+    fn focus_kitsubi(overlay: &gtk::Overlay) {
         if let Some(page) = overlay.child() {
             page.grab_focus();
         }
     }
 
-    /// Iko's page and, over it, room for the other one. Done once, before the
+    /// Kitsubi's page and, over it, room for the other one. Done once, before the
     /// window is on screen: a page moved to another container while it is being
     /// drawn can stay blank.
     pub fn prepare(window: &WebviewWindow) -> Result<(), String> {
         let column = window.default_vbox().map_err(|error| format!("main window: {error}"))?;
-        let page = column.children().into_iter().find(|child| child.is::<WebView>()).ok_or("Iko's own page was not found")?;
+        let page = column.children().into_iter().find(|child| child.is::<WebView>()).ok_or("Kitsubi's own page was not found")?;
         let at = column.child_position(&page);
         let overlay = gtk::Overlay::new();
         overlay.connect_get_child_position(|_, child| {
@@ -536,7 +536,7 @@ mod platform {
     }
 
     /// Where a click on a link sends it when not to the page itself: Ctrl+click
-    /// goes out, as everywhere in Iko (`open-link.ts`), a middle click behind.
+    /// goes out, as everywhere in Kitsubi (`open-link.ts`), a middle click behind.
     pub(super) fn aside(button: u32, modifiers: u32) -> Option<Aside> {
         if modifiers & gdk::ModifierType::CONTROL_MASK.bits() != 0 {
             Some(Aside::SystemBrowser)
@@ -774,7 +774,7 @@ mod tests {
     }
 
     #[test]
-    fn the_place_follows_the_zoom_of_ikos_page() {
+    fn the_place_follows_the_zoom_of_kitsubis_page() {
         assert_eq!(area(700.0, 80.0, 600.0, 700.0, 1400.0).in_window(1400), Some((700, 80, 600, 700)));
         // At 125% the same window is 1120 units wide for the page.
         assert_eq!(area(560.0, 64.0, 480.0, 560.0, 1120.0).in_window(1400), Some((700, 80, 600, 700)));
@@ -884,8 +884,8 @@ mod tests {
     }
 
     #[test]
-    fn ikos_own_web_access_is_no_page_by_any_name() {
-        for url in ["http://localhost:8765/?token=x", "http://127.0.0.1:8765/", "http://iko.localhost:8765/"] {
+    fn kitsubis_own_web_access_is_no_page_by_any_name() {
+        for url in ["http://localhost:8765/?token=x", "http://127.0.0.1:8765/", "http://kitsubi.localhost:8765/"] {
             assert!(!is_page_beside(url, Some(8765)), "{url}");
             assert!(is_page_beside(url, Some(8766)) && is_page_beside(url, None), "{url}");
         }
@@ -894,7 +894,7 @@ mod tests {
     }
 
     #[test]
-    fn a_page_reaches_neither_files_nor_ikos_own_addresses() {
+    fn a_page_reaches_neither_files_nor_kitsubis_own_addresses() {
         for url in ["https://claude.ai/login", "about:blank", "about:srcdoc", "blob:https://claude.ai/1", "data:text/html,x", ""] {
             assert_eq!(target(url), Target::Here, "{url}");
         }

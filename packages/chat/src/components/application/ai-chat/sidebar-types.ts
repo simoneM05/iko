@@ -11,6 +11,10 @@ export interface AiChatThread {
   updatedAt?: number;
   /** Subfolder of the project it runs in, when not the project's own. */
   folder?: string;
+  /** GitHub issue it is about, by address. */
+  issueUrl?: string;
+  /** Pull request it opened, by address. */
+  pullUrl?: string;
   isSelected?: boolean;
   pinned?: boolean;
   /** Deleted when its tab is closed, unless the user keeps it. */

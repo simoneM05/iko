@@ -256,7 +256,7 @@ function Row({ item, next, handle, actions, onEdit }: {
   const { t, i18n } = useTranslation();
   const sent = readPrompt(item.text);
   const text = withNames(sent.text, sentRefs(sent, item.images, attachmentLabels(t)));
-  const from = sent.from && t(`chat.arrived.named.${sent.from.chat ? "chat" : "iko"}`, { name: sent.from.name });
+  const from = sent.from && t(`chat.arrived.named.${sent.from.chat ? "chat" : "kitsubi"}`, { name: sent.from.name });
   const others = sent.texts.filter((pasted) => !pasted.chat).length + sent.files.length;
   const why = item.steerId
     ? t("chat.queueSteering")

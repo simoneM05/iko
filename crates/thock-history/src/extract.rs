@@ -48,6 +48,10 @@ pub struct ScanSummary {
     pub first_ts: Option<i64>,
     pub last_ts: Option<i64>,
     pub message_count: i64,
+    /// The GitHub issue the first message names.
+    pub issue_url: Option<String>,
+    /// The last pull request the conversation opened.
+    pub pull_url: Option<String>,
 }
 
 /// The scan-time parse: same line walk as `parse_session_file`, but folds
@@ -67,8 +71,10 @@ pub fn scan_summary_file(
     let reader = open_line_reader(engine, path)?;
     let mut acc = ScanAcc::default();
     let native_title = std::cell::RefCell::new(None);
+    let pulls = std::cell::RefCell::new(super::github_links::PullWatch::default());
     let extract = extractor_for(engine, ImageMode::SkipDataUrls);
     let observing: LineExtractor<'_> = Box::new(|value| {
+        pulls.borrow_mut().line(engine, value);
         if engine == "claude" {
             if let Some(title) = super::claude_sessions::title_record(value, path) {
                 *native_title.borrow_mut() = Some(title.trim().to_string());
@@ -79,6 +85,7 @@ pub fn scan_summary_file(
     walk_lines(reader, &observing, accepted_internal_frames, |_, row| acc.accept(row));
     drop(observing);
     let mut summary = acc.finish();
+    summary.pull_url = pulls.into_inner().pull;
     if engine == "claude" {
         let title = match native_title.into_inner() {
             Some(title) => Ok(Some(title)),
@@ -530,6 +537,7 @@ struct ScanAcc {
     title: Option<String>,
     first_user_text: Option<String>,
     last_assistant_text: Option<String>,
+    issue_url: Option<String>,
 }
 
 impl ScanAcc {
@@ -553,6 +561,7 @@ impl ScanAcc {
                     let body = super::strip_title_noise(&row.text);
                     if !body.is_empty() {
                         self.title = Some(super::truncate_chars(&body, 80));
+                        self.issue_url = super::github_links::issue_in(&row.text);
                     }
                 }
                 if self.first_user_text.is_none() && !row.text.trim().is_empty() {
@@ -580,6 +589,8 @@ impl ScanAcc {
             first_ts: self.first_ts.as_deref().and_then(parse_ts_ms_str),
             last_ts: self.last_ts.as_deref().and_then(parse_ts_ms_str),
             message_count: self.count,
+            issue_url: self.issue_url,
+            pull_url: None,
         }
     }
 }
@@ -2524,15 +2535,21 @@ fn scan_opencode_summary(
     accepted_internal_frames: &HashSet<String>,
 ) -> ScanSummary {
     let mut acc = ScanAcc::default();
+    let mut pulls = super::github_links::PullWatch::default();
     for row in opencode_rows(
         path,
         ImageMode::SkipDataUrls,
         Some(SCAN_OPENCODE_PART_BYTES),
         accepted_internal_frames,
     ) {
+        if row.role == "tool" {
+            pulls.line("opencode", &serde_json::json!([row.args, row.result]));
+        }
         acc.accept(row);
     }
-    acc.finish()
+    let mut summary = acc.finish();
+    summary.pull_url = pulls.pull;
+    summary
 }
 
 #[cfg(test)]

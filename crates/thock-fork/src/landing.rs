@@ -664,6 +664,8 @@ fn branch_row(
                 first_ts: None,
                 last_ts: None,
                 message_count: 0,
+                issue_url: None,
+                pull_url: None,
             },
             0,
             0,
