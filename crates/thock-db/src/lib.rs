@@ -72,7 +72,33 @@ pub struct WorkspaceMetadata {
 /// Writer plus a dedicated read-only connection. WAL lets the reader run on
 /// its own snapshot while the writer holds an index transaction; sharing one
 /// connection made every `list_sessions`/`search` wait for a full FTS rebuild.
-pub struct Db(pub Mutex<Connection>, Mutex<Connection>);
+pub struct Db(pub Mutex<Connection>, Mutex<Connection>, PendingSessionModels);
+
+type PendingSessionModels = Mutex<HashMap<(String, String), (i64, String)>>;
+
+/// A completed turn's choice can be read by the next send before SQLite's
+/// writer is available. Drop retires only this write, never a newer choice.
+pub struct SessionModelWrite {
+    db: std::sync::Arc<Db>,
+    key: (String, String),
+    model: String,
+    stamp: i64,
+}
+
+impl SessionModelWrite {
+    pub fn persist(self) -> Result<(), String> {
+        self.db.remember_session_model(&self.key.0, &self.key.1, &self.model, self.stamp)
+    }
+}
+
+impl Drop for SessionModelWrite {
+    fn drop(&mut self) {
+        let mut pending = self.db.2.lock();
+        if pending.get(&self.key).is_some_and(|(stamp, _)| *stamp == self.stamp) {
+            pending.remove(&self.key);
+        }
+    }
+}
 
 impl Db {
     /// Reader for hot query paths. Never use it for INSERT/UPDATE/DELETE:
@@ -138,7 +164,7 @@ impl Db {
         // the next write restarts the log and trims it to `journal_size_limit`.
         // PASSIVE never waits on other connections; failure only skips it.
         let _ = conn.query_row("PRAGMA wal_checkpoint(PASSIVE)", [], |_| Ok(()));
-        Ok(Self(Mutex::new(conn), Mutex::new(reader)))
+        Ok(Self(Mutex::new(conn), Mutex::new(reader), Mutex::default()))
     }
 
     /// All registered workspace roots (session attribution + path confinement).
@@ -225,9 +251,43 @@ impl Db {
             .map_err(|e| e.to_string())?;
         Ok(())
     }
-    /// Devices that have reached the LAN bridge, newest first. `approved_at`
-    /// being set is what lets a device through: the user approves each new
-    /// device in the app before it can see or drive anything.
+    /// The latest request selector, not the model reported by the provider.
+    pub fn session_model(&self, engine: &str, session_id: &str) -> Result<Option<String>, String> {
+        // Sample before reading SQLite. If the job drops its in-memory entry
+        // after that sample, either we saw it or its newer row is now on disk.
+        let pending = self.2.lock().get(&(engine.to_owned(), session_id.to_owned())).cloned();
+        let saved: Option<(i64, String)> = self.read()
+            .query_row(
+                "SELECT updated_at, model FROM session_models WHERE engine=?1 AND session_id=?2",
+                rusqlite::params![engine, session_id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()
+            .map_err(|error| error.to_string())?;
+        Ok(match (pending, saved) {
+            (Some((stamp, model)), Some((saved_at, _))) if stamp > saved_at => Some(model),
+            (pending, saved) => saved.or(pending).map(|(_, model)| model),
+        })
+    }
+
+    /// Publish a completed turn's selector, then persist the returned write on
+    /// a blocking thread. Stamps are assigned when turns are sent, not when
+    /// different engines happen to report completion.
+    pub fn stage_session_model(
+        self: &std::sync::Arc<Self>,
+        engine: String,
+        session_id: String,
+        model: String,
+        stamp: i64,
+    ) -> SessionModelWrite {
+        let key = (engine, session_id);
+        let mut pending = self.2.lock();
+        if pending.get(&key).is_none_or(|(current, _)| stamp > *current) {
+            pending.insert(key.clone(), (stamp, model.clone()));
+        }
+        SessionModelWrite { db: std::sync::Arc::clone(self), key, model, stamp }
+    }
+
     pub fn remember_session_model(
         &self,
         engine: &str,
@@ -661,6 +721,7 @@ fn migrate(conn: &Connection) -> rusqlite::Result<()> {
     usage::migrate(conn)?;
     // Tasks and reminders (tasks.rs), also written by the `--tasks` command line.
     conn.execute_batch(tasks::SCHEMA)?;
+    tasks::migrate(conn)?;
     // NB: no `cache_version` meta row — it was written but never read; cache
     // freshness is carried by the scanner's stat signature (see CACHE_VERSION).
     retire_usage_ledger(conn)?;
@@ -737,6 +798,17 @@ fn migrate(conn: &Connection) -> rusqlite::Result<()> {
     if added_native_title_columns {
         // The new column has no observed value yet, so the previous global scan cache cannot be reused.
         conn.execute("DELETE FROM meta WHERE key='stat_signature'", [])?;
+    }
+
+    // Additive migration: the GitHub issue a conversation is about and the pull
+    // request it opened, as the scanner reads them in its transcript.
+    for name in ["issue_url", "pull_url"] {
+        let exists = conn.prepare("PRAGMA table_info(sessions)")?
+            .query_map([], |row| row.get::<_, String>(1))?
+            .flatten().any(|column| column == name);
+        if !exists {
+            conn.execute(&format!("ALTER TABLE sessions ADD COLUMN {name} TEXT"), [])?;
+        }
     }
 
     // Additive migration: opaque per-workspace metadata from host-capability
@@ -1006,6 +1078,31 @@ mod tests {
         );
     }
 
+
+    #[test]
+    fn pending_session_model_is_visible_and_cannot_override_a_newer_pick() {
+        let scratch = Scratch::new();
+        let db = std::sync::Arc::new(Db::open_at(&scratch.path("app.db")).unwrap());
+        let read = || db.session_model("omp", "resume").unwrap();
+        db.remember_session_model("omp", "resume", "original", 5).unwrap();
+        let stage = |model: &str, stamp| {
+            db.stage_session_model("omp".into(), "resume".into(), model.into(), stamp)
+        };
+        let next = stage("new-turn", 20);
+        stage("older-turn", 10).persist().unwrap();
+        assert_eq!(read().as_deref(), Some("new-turn"));
+        db.remember_session_model("omp", "resume", "explicit-pick", 30).unwrap();
+        assert_eq!(read().as_deref(), Some("explicit-pick"));
+        next.persist().unwrap();
+        assert_eq!(read().as_deref(), Some("explicit-pick"));
+
+        let newest = stage("latest-turn", 40);
+        let abandoned = stage("abandoned-write", 50);
+        drop(newest);
+        assert_eq!(read().as_deref(), Some("abandoned-write"));
+        drop(abandoned);
+        assert_eq!(read().as_deref(), Some("explicit-pick"));
+    }
 
     /// The stamp counter restarts with the process. A row stamped while the
     /// wall clock ran ahead must not make every later choice look stale once

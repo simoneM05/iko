@@ -103,7 +103,7 @@ function Panel<T>(props: {
           aria-expanded={open}
           aria-controls={open ? body : undefined}
           onClick={() => props.onToggle(!open)}
-          className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 pl-2 text-left"
+          className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2.5 pl-2.5 text-left"
         >
           <Icon name={props.icon} className="shrink-0 text-fg-3 group-hover:text-fg-1" />
           <span className="truncate">{props.name}</span>
@@ -137,25 +137,25 @@ function Panel<T>(props: {
             <NoLogin login={login} />
           ) : (
             error && (
-              <p role="alert" className="py-1 pr-2 pl-8 text-small text-error">
+              <p role="alert" className="py-1 pr-2 pl-9 text-small text-error">
                 {t(errorKey(error))}
               </p>
             )
           )}
           {login.error && (
-            <p role="alert" className="py-1 pr-2 pl-8 text-small text-error">
+            <p role="alert" className="py-1 pr-2 pl-9 text-small text-error">
               {t(errorKey(login.error))}
             </p>
           )}
-          {!list && loading && <p className="py-1 pl-8 text-small text-fg-3">{t("shell.github.reading")}</p>}
-          {list && list.items.length === 0 && !list.partial && <p className="py-1 pl-8 text-small text-fg-3">{props.empty}</p>}
+          {!list && loading && <p className="py-1 pl-9 text-small text-fg-3">{t("shell.github.reading")}</p>}
+          {list && list.items.length === 0 && !list.partial && <p className="py-1 pl-9 text-small text-fg-3">{props.empty}</p>}
           {list && list.items.length > 0 && <ul role="list">{list.items.map(props.row)}</ul>}
-          {list?.partial && <p className="py-1 pr-2 pl-8 text-small text-fg-3">{t("shell.github.partial")}</p>}
+          {list?.partial && <p className="py-1 pr-2 pl-9 text-small text-fg-3">{t("shell.github.partial")}</p>}
           {list && login.gh?.enabled && (
             <PlainButton
               title={t("views.tracker.ghOnHelp")}
               onClick={() => login.set(false)}
-              className="h-7 cursor-pointer rounded-md pr-2 pl-8 text-small text-fg-3 hover:bg-hover hover:text-fg-2"
+              className="h-7 cursor-pointer rounded-md pr-2 pl-9 text-small text-fg-3 hover:bg-hover hover:text-fg-2"
             >
               {t("views.tracker.ghStop")}
             </PlainButton>
@@ -171,9 +171,9 @@ function NoLogin({ login }: { login: ReturnType<typeof useGhLogin> }) {
   const { t } = useTranslation();
   const { gh } = login;
   if (!gh) return null;
-  if (!gh.available) return <p className="py-1 pr-2 pl-8 text-small text-fg-3">{t("shell.github.noGh")}</p>;
+  if (!gh.available) return <p className="py-1 pr-2 pl-9 text-small text-fg-3">{t("shell.github.noGh")}</p>;
   return (
-    <div className="flex flex-col items-start gap-2 py-1 pr-2 pl-8 text-small text-fg-3">
+    <div className="flex flex-col items-start gap-2 py-1 pr-2 pl-9 text-small text-fg-3">
       <p>{gh.enabled ? t("shell.github.signedOut") : t("shell.github.needsGh")}</p>
       {!gh.enabled && <UseGhButton login={login} />}
     </div>
@@ -190,7 +190,7 @@ function Row({ item, state, onOpened }: { item: GithubMyIssue; state?: GithubPul
         onClick={(e) => {
           if (openLink(item.url, e)) onOpened?.();
         }}
-        className="flex w-full cursor-pointer flex-col rounded-md py-1 pr-2 pl-8 text-left hover:bg-hover"
+        className="flex w-full cursor-pointer flex-col rounded-md py-1 pr-2 pl-9 text-left hover:bg-hover"
       >
         <span className="w-full truncate text-ui text-fg-1">{item.title}</span>
         <span className="flex w-full gap-1 text-small text-fg-3">

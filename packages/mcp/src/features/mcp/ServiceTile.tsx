@@ -101,6 +101,7 @@ export function ServiceTile({ block, engine, pending, actions, onOpen }: {
   return (
     <Tile
       id={block.id}
+      className="rounded-[17px]"
       color={look.color}
       ink={look.ink}
       lit={isLit(block)}
@@ -120,6 +121,7 @@ export function CatalogTile({ service, busy, onConnect, onOpen }: { service: Ser
   return (
     <Tile
       id={`catalog:${service}`}
+      className="rounded-[17px]"
       color={color}
       lit={false}
       mark={<ServiceMark name={service} entry={null} size={26} />}

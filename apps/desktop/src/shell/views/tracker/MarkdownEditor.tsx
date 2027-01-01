@@ -42,6 +42,8 @@ export default function MarkdownEditor(props: {
   label: string;
   placeholder?: string;
   autoFocus?: boolean;
+  /** The buttons show only while it is being written in. */
+  quiet?: boolean;
   onChange: (value: string) => void;
   onSubmit: () => void;
   className?: string;
@@ -99,8 +101,12 @@ export default function MarkdownEditor(props: {
   }, [props.value]);
 
   return (
-    <div className="overflow-hidden rounded-md border border-input focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50">
-      <div className="flex flex-wrap items-center gap-0.5 border-b bg-muted/40 p-1">
+    <div className="group/editor overflow-hidden rounded-xl border border-input focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50">
+      <div
+        className={cn("flex flex-wrap items-center gap-0.5 border-b bg-muted/40 p-1", props.quiet && "hidden group-focus-within/editor:flex")}
+        // The text keeps the focus: WebKit gives none to a pressed button, and the bar would go.
+        onMouseDown={(e) => e.preventDefault()}
+      >
         {FORMATS.map((format) => {
           const Glyph = ICON[format];
           const name = t(`views.tracker.format.${format}`);

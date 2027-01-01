@@ -1463,6 +1463,26 @@ pub async fn git_branches(path: String) -> Result<Vec<BranchInfo>, String> {
         .await
         .map_err(|e| e.to_string())?
 }
+
+/// The branch each folder is on, for the ones that are on one. Reads HEAD
+/// alone, no status: the sidebar asks for all the projects at once.
+pub(crate) fn git_heads_blocking(paths: &[String]) -> std::collections::HashMap<String, String> {
+    paths
+        .iter()
+        .filter_map(|path| {
+            let branch = current_branch_name(&open_repo(path).ok()?).ok()?;
+            Some((path.clone(), branch))
+        })
+        .collect()
+}
+
+#[cfg_attr(feature = "tauri", tauri::command)]
+pub async fn git_heads(paths: Vec<String>) -> Result<std::collections::HashMap<String, String>, String> {
+    thock_core::process::runtime_handle().spawn_blocking(move || git_heads_blocking(&paths))
+        .await
+        .map_err(|e| e.to_string())
+}
+
 /// Local branch name git creates for `origin/release/1.0`: the remote name
 /// (the longest configured one that prefix-matches — remote names may contain
 /// slashes) is stripped, the rest is the local name.
@@ -2890,6 +2910,34 @@ mod tests {
             Err(error) => assert_eq!(error, "NOT_A_REPO"),
             Ok(_) => panic!("plain directory should not open as a repository"),
         }
+    }
+
+    #[test]
+    fn heads_name_the_branch_and_leave_out_folders_without_one() {
+        let scratch = Scratch::new();
+        let on_branch = scratch.0.join("a");
+        let repo = Repository::init(&on_branch).unwrap();
+        commit_file(&repo, "a.txt", "a\n");
+        let head = repo.head().unwrap().peel_to_commit().unwrap();
+        repo.branch("feat/x", &head, false).unwrap();
+        repo.set_head("refs/heads/feat/x").unwrap();
+
+        let detached = scratch.0.join("b");
+        let repo = Repository::init(&detached).unwrap();
+        commit_file(&repo, "a.txt", "a\n");
+        let id = repo.head().unwrap().target().unwrap();
+        repo.set_head_detached(id).unwrap();
+
+        let plain = scratch.0.join("c");
+        std::fs::create_dir_all(&plain).unwrap();
+
+        let paths: Vec<String> = [&on_branch, &detached, &plain, &scratch.0.join("gone")]
+            .iter()
+            .map(|path| path.to_str().unwrap().to_string())
+            .collect();
+        let heads = git_heads_blocking(&paths);
+        assert_eq!(heads.len(), 1);
+        assert_eq!(heads[&paths[0]], "feat/x");
     }
 
     /// CJK / space-containing paths must not be misclassified as "not a repo".

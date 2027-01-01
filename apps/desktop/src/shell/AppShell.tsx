@@ -2,7 +2,7 @@ import { ownerWorkspacePath } from "@thock/chat/features/chat/session-owner";
 import { focusComposerWhenVisible } from "@thock/chat/features/chat/focus-composer";
 import { sessionKey } from "@thock/chat/features/chat/store/persistence";
 import { dismissCenterSurfaces } from "@thock/workbench/features/chat/center-surfaces";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { sessionTitle } from "@thock/ipc/session-title";
@@ -39,16 +39,17 @@ import { useGitStore } from "@thock/git/features/git/store";
 import { useTerminalStore } from "@thock/terminal/features/terminal/store";
 import { IconButton } from "@thock/ui/kit/primitives";
 import { ProjectSidebar } from "./sidebar/ProjectSidebar";
-import { RAIL_WIDTH, ShellRail } from "./sidebar/ShellRail";
-import { AnimatePresence, MotionConfig, motion } from "motion/react";
-import { kSlow } from "@thock/ui/kit/motion";
+import { newChatProject } from "./sidebar/scope";
+import { COLUMN, LeftPanel, STRIP } from "./panel/LeftPanel";
+import { Strip } from "./panel/Strip";
+import { ArtifactList } from "./panel/ArtifactList";
+import { usePanelPage } from "@thock/workbench/panel-page";
+import { readUiPrefs } from "@thock/ui/kit/ui-prefs";
+import { MotionConfig } from "motion/react";
 import { HomePage } from "./home/HomePage";
-import { WipPage } from "./views/WipPage";
 import { startReminders } from "@/features/tasks/reminders";
 import { useTasks } from "@/features/tasks/store";
-import { TrackerPage } from "./views/tracker/TrackerPage";
-import { ArtifactsPage } from "./views/ArtifactsPage";
-import type { ShellView } from "./shell-view";
+import { PAGE_WIDTH, type ShellView } from "./shell-view";
 import { useArtifacts } from "@thock/chat/features/chat/artifact-panel/store";
 import type { Artifact } from "@thock/ipc";
 import { browsedProject, hasUnseen, useSites } from "@thock/workbench/features/site/store";
@@ -60,6 +61,7 @@ import { ensureShell } from "./pane/ensure-shell";
 import { LOOKING_PANES } from "./pane/look/LookStrip";
 import { useLookUpkeep } from "./pane/look/use-look";
 import { HandoffHost } from "@thock/chat/features/chat/handoff/HandoffHost";
+import { EDGE } from "./pane/panel-places";
 import { usePanels, usePanelsStore } from "./pane/use-panels";
 import { useShellLayout, useShellWidth, type PaneId } from "./layout-state";
 import { engineLogin } from "./engine-login";
@@ -71,10 +73,11 @@ import { isWeb } from "@thock/ipc/platform";
 import { useCommandRunning, useTerminalTitle } from "@thock/terminal/features/terminal/blocks/title";
 import { needsWindowControls } from "@thock/workbench/features/settings/titlebar";
 
-/** The left sidebar's card, and the gap on each side of it (ui-ux-spec, new shell). */
-const SIDEBAR_WIDTH = 264;
-/** --k-dur-slow: what the card takes to fold. */
-const FOLD_MS = 240;
+// The pages of the left panel: loaded and mounted only while one is open.
+const TasksPage = lazy(() => import("@/features/tasks/page/TasksPage").then((m) => ({ default: m.TasksPage })));
+const TrackerPage = lazy(() => import("./views/tracker/TrackerPage").then((m) => ({ default: m.TrackerPage })));
+const SkillsPage = lazy(() => import("@thock/agents/features/skills/SkillsPage").then((m) => ({ default: m.SkillsPage })));
+const McpPage = lazy(() => import("@thock/mcp/features/mcp/McpPage").then((m) => ({ default: m.McpPage })));
 
 /** Thread ids whose conversation holds a pending permission request or
  *  question; joined to a string so the selector stays referentially stable. */
@@ -90,8 +93,8 @@ function useWaitingIds(): ReadonlySet<string> {
 }
 
 /**
- * New three-zone shell (docs/ricerca/design/shell-e-tastiera.md):
- * projects → conversations | conversation | one right pane, closed at start.
+ * The window: the panel on the left (chats, or a page of the app), the
+ * conversation, and the panels that open over it from the top right.
  * It reuses the chat store and the adapter hooks the old ChatPage used;
  * only the layout and chrome are new. The conversation column is still the
  * existing ChatCenterPane until it is rebuilt.
@@ -111,45 +114,62 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
   const composerInputRef = useComposerBridge();
   const layout = useShellLayout();
   const sidebarKeys = useShortcutKeys("toggleSidebar");
-  // Narrow window (#35): the sidebar turns into a drawer over the sheet.
+  // Narrow window (#35): the left panel slides over the sheet.
   const width = useShellWidth();
+  const narrow = width !== "wide";
   const panels = usePanels();
   const panelBeside = usePanelsStore((s) => s.beside);
-  // The Home sits in the sheet in place of the conversation until one is picked.
+  // What the left panel shows. A page covers part of the conversation; only
+  // the Home sits in the sheet, in place of it.
   const [view, setView] = useState<ShellView>("conversation");
-  // Any view other than the conversation takes the sheet (Home, In progress, Tracker, Artifacts).
-  const homeOpen = view !== "conversation";
-  // A wide window with the sidebar closed keeps an icon rail, not nothing.
-  const showRail = width === "wide" && layout.sidebarCollapsed;
-  // While the card closes it still holds the full sidebar, cut by its edge;
-  // the icons take its place at the end, at the same point.
-  const [folded, setFolded] = useState(showRail);
-  if (!showRail && folded) setFolded(false);
-  useEffect(() => {
-    if (!showRail) return;
-    const timer = setTimeout(() => setFolded(true), FOLD_MS);
-    return () => clearTimeout(timer);
-  }, [showRail]);
-  // No left column at all: the top bar opens the drawer.
-  const bare = width !== "wide";
-  const cardWidth = showRail ? RAIL_WIDTH : SIDEBAR_WIDTH;
-  const leftWidth = cardWidth;
+  const homeOpen = view === "home";
+  const pageOpen = PAGE_WIDTH[view] !== undefined;
   const leaveView = useCallback(() => setView("conversation"), []);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  // Reminders: this window raises them; clicking one opens the Tasks panel.
+  const closeDrawer = useCallback(() => setDrawerOpen(false), []);
+  useEffect(() => {
+    if (!narrow) setDrawerOpen(false);
+  }, [narrow]);
+  const showPage = useCallback((next: ShellView) => {
+    setView(next);
+    setDrawerOpen(true);
+  }, []);
+  // Reminders: this window raises them; clicking one opens the Tasks page.
   useEffect(() => (isWeb ? undefined : startReminders()), []);
   const taskRequests = useTasks((s) => s.openRequests);
   useEffect(() => {
-    if (taskRequests > 0) panels.show("tasks");
-  }, [taskRequests, panels.show]);
+    if (taskRequests > 0) showPage("tasks");
+  }, [taskRequests, showPage]);
+  // A page asked for elsewhere: Settings, the composer, the command palette.
+  const pageRequests = usePanelPage((s) => s.requests);
   useEffect(() => {
-    if (width === "wide") setDrawerOpen(false);
-  }, [width]);
+    const { page } = usePanelPage.getState();
+    if (pageRequests > 0 && page) showPage(page);
+  }, [pageRequests, showPage]);
+  const [openIssue, setOpenIssue] = useState<{ workspacePath: string; number: number } | null>(null);
+  const showIssue = useCallback((issue: { workspacePath: string; number: number }) => {
+    setOpenIssue(issue);
+    showPage("tracker");
+  }, [showPage]);
+  const leavePage = useCallback(() => {
+    setOpenIssue(null);
+    leaveView();
+  }, [leaveView]);
+  const { sidebarCollapsed: collapsed, toggleSidebar: toggleCollapsed } = layout;
   const toggleSidebar = useCallback(() => {
-    if (width !== "wide") setDrawerOpen((open) => !open);
-    else layout.toggleSidebar();
-  }, [width, layout.toggleSidebar]);
-  const closeDrawer = useCallback(() => setDrawerOpen(false), []);
+    // A page is wider than the column: first back to the chats.
+    if (pageOpen) leavePage();
+    else if (!narrow) toggleCollapsed();
+    if (narrow) setDrawerOpen((open) => !open);
+  }, [narrow, pageOpen, leavePage, toggleCollapsed]);
+  /** An icon of the strip. The one of the list on show folds it away. */
+  const goTo = (next: ShellView) => {
+    const same = next === view && !pageOpen;
+    if (next !== "tracker") setOpenIssue(null);
+    setView(next);
+    // The chats and the artifacts live in the column: it opens for them.
+    if (!narrow && !PAGE_WIDTH[next] && (collapsed || same)) toggleCollapsed();
+  };
 
   const {
     sessionById,
@@ -204,16 +224,25 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
     dismissCenterSurfaces();
     leaveView();
   }, [leaveView]);
+  const sidebarSections = useMemo(
+    () => sidebar.sections ?? [{ id: null, name: "", repos: sidebar.repos }],
+    [sidebar.sections, sidebar.repos],
+  );
   const newConversation = useCallback(() => {
     leaveView();
-    void sidebar.handleNewSession();
-  }, [sidebar.handleNewSession]);
+    closeDrawer();
+    // Inside a project, a new chat is one of its own.
+    const openId = active && sessionKey(active.engine, active.sessionId, active.workspacePath);
+    const project = newChatProject(sidebarSections, readUiPrefs().sidebarScope, openId ?? null);
+    if (project) sidebar.handleNewSessionInWorkspace(project);
+    else void sidebar.handleNewSession();
+  }, [sidebar.handleNewSession, sidebar.handleNewSessionInWorkspace, sidebarSections, active, closeDrawer]);
   // An artifact opens in the conversation that made it, where it can be
   // changed by asking; if that is gone, in a new one that mentions the file.
   const openArtifact = useCallback(
     (item: Artifact) => {
       const { open } = useArtifacts.getState();
-      leaveView();
+      closeDrawer();
       if (item.session && sessionById.has(item.session)) {
         sidebar.handleThreadSelect(item.session);
         void open(item.session, item.path, item.workspace);
@@ -231,7 +260,7 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
       void open(sessionKey(opened.engine, opened.sessionId, opened.workspacePath), item.path, project.path);
       requestMention(item.path);
     },
-    [sessionById, workspaces, t, sidebar.handleThreadSelect, sidebar.handleNewSessionInWorkspace],
+    [sessionById, workspaces, t, closeDrawer, sidebar.handleThreadSelect, sidebar.handleNewSessionInWorkspace],
   );
   useEffect(() => void useArtifacts.getState().load(), []);
   const newInProject = useCallback((workspaceId: string) => {
@@ -244,19 +273,16 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
   const workOn = useCallback((path: string, text: string) => {
     sidebar.startNewChat(path, undefined, () => {
       dismissCenterSurfaces();
-      leaveView();
+      leavePage();
+      closeDrawer();
       // This runs just before the conversation becomes the active one.
       queueMicrotask(() => {
         useChatStore.getState().addToDraft(text);
         focusComposerWhenVisible(composerInputRef);
       });
     });
-  }, [sidebar.startNewChat, composerInputRef]);
+  }, [sidebar.startNewChat, composerInputRef, leavePage, closeDrawer]);
   const waitingIds = useWaitingIds();
-  const sidebarSections = useMemo(
-    () => sidebar.sections ?? [{ id: null, name: "", repos: sidebar.repos }],
-    [sidebar.sections, sidebar.repos],
-  );
 
   const activeThreadId = active?.sessionId ? `${active.engine}/${active.sessionId}` : null;
   const activeSession = activeThreadId ? sessionById.get(activeThreadId) : undefined;
@@ -384,7 +410,7 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
   // Typing with nothing focused writes in the composer (#34): no need to
   // click it first after reading or clicking around the timeline.
   useEffect(() => {
-    if (!active) return;
+    if (!active || pageOpen) return;
     const onKey = (e: KeyboardEvent) => {
       if (!shouldTypeIntoComposer(e, document.activeElement)) return;
       const composer = composerInputRef.current;
@@ -395,19 +421,7 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [active, composerInputRef]);
-
-  // Esc closes the drawer first: it covers everything else.
-  useEffect(() => {
-    if (!drawerOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented) return;
-      e.preventDefault();
-      setDrawerOpen(false);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [drawerOpen]);
+  }, [active, pageOpen, composerInputRef]);
 
   const title = homeOpen
     ? ""
@@ -421,8 +435,8 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
       ? t("shell.newConversation")
       : "";
 
-  const sidebarEl = (
-            <ProjectSidebar
+  const chats = (
+    <ProjectSidebar
         sections={sidebarSections}
         // A conversation not used yet has a row too.
         activeThreadId={activeThreadId ?? (active && sessionKey(active.engine, null, active.workspacePath))}
@@ -433,34 +447,41 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
         }}
         onThreadAction={sidebar.handleThreadAction}
         onCopyThreadId={sidebar.handleCopyThreadId}
-        onNewConversation={() => {
-          closeDrawer();
-          newConversation();
-        }}
-        onOpenSettingsPage={(page) => navigate(`/settings?page=${page}`)}
         onNewInProject={newInProject}
         onAddProject={() => void sidebar.handleAddWorkspace()}
-        onOpenSettings={() => navigate("/settings")}
         onSetProjectAlias={sidebar.handleWorkspaceAlias}
         onSetProjectArchived={sidebar.handleSetWorkspaceArchived}
         onSetProjectPinned={sidebar.handleSetWorkspacePinned}
         onNewWorktree={sidebar.handleNewWorktree}
         onDeleteWorktree={sidebar.handleDeleteWorktree}
         onReorderProjects={sidebar.handleReorderWorkspaces}
-        onPageOpened={closeDrawer}
-      />
+    />
   );
+  const column =
+    view === "tasks" ? (
+      <TasksPage onClose={leavePage} onOpenIssue={showIssue} />
+    ) : view === "tracker" ? (
+      <TrackerPage workspaces={workspaces} activePath={projectPath ?? active?.workspacePath ?? null} openIssue={openIssue} onWork={workOn} onClose={leavePage} />
+    ) : view === "skills" ? (
+      <SkillsPage onClose={leavePage} />
+    ) : view === "mcp" ? (
+      <McpPage onClose={leavePage} />
+    ) : view === "artifacts" ? (
+      <ArtifactList sessionById={sessionById} onOpen={openArtifact} />
+    ) : (
+      chats
+    );
 
   // One header: the tab row of the top-right pane ends with the panels of
-  // the conversation, icons only; without a full sidebar also its button and
-  // the window's buttons. Where you are (project, branch) is under the composer.
+  // the conversation, icons only, and the window's buttons; in a narrow window
+  // it also opens the left panel. Where you are is under the composer.
   const cornerControls = useMemo(
-    () => ((bare || folded) && windowControls ? <WindowControls variant="tiny" className="pl-1.5" /> : null),
-    [bare, folded, windowControls],
+    () => (windowControls ? <WindowControls variant="tiny" className="pl-1.5" /> : null),
+    [windowControls],
   );
   const rowEnd = (
     <>
-      {bare && (
+      {narrow && (
         <IconButton icon="sidebarOpen" size="sm" label={t("shell.expandSidebar")} shortcut={sidebarKeys ?? undefined} onClick={toggleSidebar} />
       )}
       <PaneSwitches hasProject={active !== null} isShown={panels.isShown} onToggle={togglePane} changes={changes} running={commandRunning} newPage={newPage} />
@@ -473,91 +494,39 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
     <SplitDragProvider>
       <EngineLoginContext.Provider value={engineLogin}>
         <div className="k-root k-window-frame flex h-dvh w-full flex-col overflow-hidden">
-          {/* No top bar: the sidebar sits on the window's background up to the
-              top, with the window's buttons in its head and the name and plan
-              limits at its foot; the work is one card with its own title row.
-              The background around the card is the window's drag region. */}
+          {/* No top bar: the left panel and the work are two sheets on the
+              window's background, which is its drag region. */}
           <div className="flex min-h-0 flex-1" data-tauri-drag-region>
           {/* Where you are is shown by the sidebar and the tab; the title
               stays only for screen readers. */}
           <h1 className="sr-only">{title}</h1>
-          {width === "wide" && (
-            // The sidebar, on the window's background, folding between the
-            // full list and the icon rail. Its place in the layout changes at
-            // once and only the panel moves, over the sheet: the conversation is
-            // laid out once, not on every frame. Each content keeps its width.
-            <div style={{ width: leftWidth }} className="relative z-10 shrink-0">
-              <div
-                style={{ width: cardWidth }}
-                className="absolute inset-y-0 left-0 overflow-hidden bg-frame transition-[width] duration-(--k-dur-slow) ease-(--k-ease)"
-              >
-              <div style={{ width: (folded ? RAIL_WIDTH : SIDEBAR_WIDTH) - 1 }} className="flex h-full flex-col">
-              <div className={folded ? "flex h-10 shrink-0 items-center justify-center" : "flex h-10 shrink-0 items-center gap-1 pr-2 pl-3"} data-tauri-drag-region>
-                {!folded && windowControls && <WindowControls variant="tiny" closeFirst />}
-                {!folded && <div className="min-w-0 flex-1 self-stretch" data-tauri-drag-region />}
-                <IconButton
-                  icon={folded ? "sidebarOpen" : "sidebarClose"}
-                  size="sm"
-                  label={t(folded ? "shell.expandSidebar" : "shell.collapseSidebar")}
-                  shortcut={sidebarKeys ?? undefined}
-                  onClick={toggleSidebar}
-                />
-              </div>
-              <div className="min-h-0 flex-1">
-              {folded ? (
-                <ShellRail
-                  sections={sidebarSections}
-                  waitingIds={waitingIds}
-                  activeThreadId={activeThreadId}
-                  view={view}
-                  onExpand={toggleSidebar}
-                  onNewConversation={newConversation}
-                  onOpenSettings={() => navigate("/settings")}
-                />
-              ) : (
-                sidebarEl
-              )}
-              </div>
-              </div>
-              </div>
-            </div>
-          )}
-          <AnimatePresence>
-            {drawerOpen && width !== "wide" && (
-              <>
-                {/* Drawer over the sheet; a click on the scrim or Esc closes it. */}
-                <motion.div
-                  key="drawer-scrim"
-                  aria-hidden
-                  className="fixed inset-0 z-40 bg-[var(--k-overlay)]"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={kSlow}
-                  onClick={closeDrawer}
-                />
-                <motion.div
-                  key="drawer"
-                  role="dialog"
-                  aria-modal="true"
-                  aria-label={t("shell.projects")}
-                  style={{ width: SIDEBAR_WIDTH }}
-                  className="fixed inset-y-0 left-0 z-50 max-w-[85vw] bg-sheet pt-3 shadow-dialog"
-                  initial={{ x: "-100%" }}
-                  animate={{ x: 0 }}
-                  exit={{ x: "-100%" }}
-                  transition={kSlow}
-                >
-                  {sidebarEl}
-                </motion.div>
-              </>
-            )}
-          </AnimatePresence>
+          <LeftPanel
+            view={view}
+            collapsed={collapsed}
+            narrow={narrow}
+            shown={drawerOpen}
+            corner={windowControls}
+            onBack={leavePage}
+            onHide={closeDrawer}
+            strip={
+              <Strip
+                view={view}
+                collapsed={collapsed && !narrow}
+                waiting={waitingIds.size}
+                onGo={goTo}
+                onOpenSettings={() => navigate("/settings")}
+                onOpenAbout={() => navigate("/settings?page=about")}
+              />
+            }
+          >
+            <Suspense fallback={null}>{column}</Suspense>
+          </LeftPanel>
 
           {/* Panels kept beside the conversation take their room from it. */}
-          <div style={{ marginRight: "var(--k-dock, 0px)" }} className={bare ? "flex min-h-0 min-w-0 flex-1 flex-col p-2" : "flex min-h-0 min-w-0 flex-1 flex-col py-2 pr-2"} data-tauri-drag-region>
+          <div style={{ marginRight: "var(--k-dock, 0px)" }} className="flex min-h-0 min-w-0 flex-1 flex-col p-2" data-tauri-drag-region {...(narrow && drawerOpen && { inert: "" })}>
             {/* The card stands off the background by its tone alone: no edge. */}
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[var(--k-radius-sheet)] bg-sheet shadow-[var(--k-shadow-card)]">
+            {/* Pressing on the conversation puts away the page over it. */}
+            <div onPointerDownCapture={pageOpen ? leavePage : undefined} className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[var(--k-radius-sheet)] bg-sheet shadow-[var(--k-shadow-card)]">
             {/* The sheet: the conversation. The panels are glass over it (PanelHost). */}
             <div className="flex min-h-0 flex-1 overflow-hidden">
               <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -565,19 +534,7 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
                 <ErrorBanner className="mx-4 mt-2" message={`${t("common.error")}: ${actionError}`} onDismiss={dismissActionError} />
               )}
               <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
-                {view === "wip" ? (
-                  <div key="wip" className="k-enter flex min-h-0 min-w-0 flex-1">
-                    <WipPage sections={sidebarSections} waitingIds={waitingIds} onSelectConversation={selectConversation} />
-                  </div>
-                ) : view === "tracker" ? (
-                  <div key="tracker" className="k-enter flex min-h-0 min-w-0 flex-1">
-                    <TrackerPage workspaces={workspaces} activePath={projectPath ?? active?.workspacePath ?? null} onWork={workOn} />
-                  </div>
-                ) : view === "artifacts" ? (
-                  <div key="artifacts" className="k-enter flex min-h-0 min-w-0 flex-1">
-                    <ArtifactsPage onOpen={openArtifact} />
-                  </div>
-                ) : homeOpen ? (
+                {homeOpen ? (
                   <div key="home" className="k-enter flex min-h-0 min-w-0 flex-1">
                   <HomePage
                     sections={sidebarSections}
@@ -615,7 +572,7 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
 
           </div>
           <ChatPageDialogs dialog={dialog} onClose={() => setDialog(null)} />
-          <PanelHost panels={panels} workspacePath={active?.workspacePath ?? null} lookedPath={looked ?? null} chat={chat} browserProject={browserProject ?? undefined} left={width === "wide" ? leftWidth : null} corner={cornerControls} />
+          <PanelHost panels={panels} workspacePath={active?.workspacePath ?? null} lookedPath={looked ?? null} chat={chat} browserProject={browserProject ?? undefined} left={narrow ? null : 2 * EDGE + STRIP + (collapsed ? 0 : COLUMN)} corner={cornerControls} />
           <HandoffHost onOpenConversation={selectConversation} onShowConversation={showConversation} />
           <TabSwitcher />
         </div>

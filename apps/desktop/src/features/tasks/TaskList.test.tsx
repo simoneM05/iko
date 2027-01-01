@@ -18,7 +18,7 @@ let host: HTMLDivElement;
 let db: Task[];
 let refuse: string | null;
 const task = (id: number, over: Partial<Task> = {}): Task =>
-  ({ id, kind: "task", text: `Task ${id}`, dueDay: null, dueTime: null, createdAt: 0, doneAt: null, notifiedAt: null, ...over });
+  ({ id, text: `Task ${id}`, notes: "", dueDay: null, dueTime: null, remindBefore: null, issue: null, createdAt: 0, doneAt: null, notifiedAt: null, ...over });
 
 async function backend(command: string, args: { id: number; done: boolean; input: TaskInput }) {
   if (command === "tasks_list") return [...db];
@@ -61,7 +61,7 @@ describe("TaskList", () => {
     await type("Text", "Buy milk");
     await click(byText("Tomorrow"));
     await click(byText("Add"));
-    expect(lastInput()).toEqual({ input: { kind: "task", text: "Buy milk", dueDay: localDay(new Date(), 1), dueTime: null } });
+    expect(lastInput()).toEqual({ input: { text: "Buy milk", dueDay: localDay(new Date(), 1), dueTime: null, remindBefore: null } });
     expect(host.textContent).toContain("Buy milkTomorrow");
     expect(find<HTMLInputElement>('input[aria-label="Text"]').value).toBe("");
   });
@@ -101,7 +101,16 @@ describe("TaskList", () => {
     await click(byText("Reminder"));
     await click(byText("Reminder"));
     await click(byText("Add"));
-    expect(lastInput().input).toMatchObject({ kind: "task", dueTime: null });
+    expect(lastInput().input).toMatchObject({ remindBefore: null, dueTime: null });
+  });
+
+  it("keeps the minutes before of a reminder it only renames", async () => {
+    db = [task(1, { notes: "Bring the card", dueDay: "2999-01-01", dueTime: "09:00", remindBefore: 10 })];
+    await render();
+    await click(find('[aria-label="Edit"]'));
+    await type("Text", "Changed", find('form[aria-label="Edit"]'));
+    await click(byText("Save"));
+    expect(db[0]).toMatchObject({ text: "Changed", remindBefore: 10, notes: "Bring the card" });
   });
 
   it("names an empty day field, so that nothing looks chosen", async () => {

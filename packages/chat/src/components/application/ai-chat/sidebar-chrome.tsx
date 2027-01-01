@@ -111,7 +111,7 @@ export function SidebarBrandRow({ onOpenSearch }: { onOpenSearch?: () => void })
   return (
     <div className="flex w-full flex-row items-center justify-between">
       <span className="flex items-center gap-2 px-1">
-        <img src="/app-icon.png" alt="Iko" className="size-7 rounded-lg" />
+        <img src="/favicon.svg" alt="Iko" className="size-7 rounded-lg" />
         <span className="text-headline-medium text-text-primary">Iko</span>
       </span>
       <SearchPaletteButton onOpen={onOpenSearch} />

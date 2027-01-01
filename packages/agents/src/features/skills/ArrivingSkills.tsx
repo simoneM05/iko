@@ -129,7 +129,7 @@ function ArrivingCard({ group, skill, busy, why, error, onSwitch, onClosed }: {
   const on = isOn(group, skill);
   const plugin = group.change?.kind === "plugin" ? group.change.id : undefined;
   return (
-    <GrowingCard tileId={tileOf(group, skill)} label={skill.name} lit={on} style={toneStyle(look.color)} view={reading ? "read" : "main"} width={reading ? 560 : undefined} onClosed={onClosed}>
+    <GrowingCard tileId={tileOf(group, skill)} label={skill.name} lit={on} style={toneStyle(look.color)} view={reading ? "read" : "main"} width={506} onClosed={onClosed}>
       {(close) => {
         const shut = () => close();
         if (reading) return <CardPage title={skill.name} onBack={() => setReading(false)} onClose={shut}><Instructions directory={skill.directory} plugin={plugin} /></CardPage>;

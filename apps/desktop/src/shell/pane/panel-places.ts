@@ -20,7 +20,7 @@ export interface Kept {
   side?: number;
 }
 
-export const WIDTHS: Record<PaneId, number> = { tasks: 388, changes: 440, terminal: 720, files: 440, artifacts: 560, site: 560 };
+export const WIDTHS: Record<PaneId, number> = { changes: 440, terminal: 720, files: 440, artifacts: 560, site: 560 };
 export const MIN_W = 340;
 export const MIN_H = 240;
 /** The glass beside a panel: its first width, and the least it is pulled to. */

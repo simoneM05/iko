@@ -22,6 +22,8 @@ export interface UiPrefs {
   sidebarDensity: "compact" | "cozy";
   /** Projects in the sidebar: by last message, or as the user arranged them. */
   projectOrder: "recent" | "manual";
+  /** The project whose chats the sidebar lists, by id; "" = all of them. */
+  sidebarScope: string;
   /** Days after its last message a chat goes under "show more"; 0 = never. */
   sidebarChatDays: 0 | 7 | 30 | 90;
   /** The sidebar's GitHub panels, open or folded. */
@@ -89,6 +91,7 @@ export const UI_PREFS_DEFAULTS: UiPrefs = {
   modelLabel: "both",
   sidebarDensity: "cozy",
   projectOrder: "recent",
+  sidebarScope: "",
   sidebarChatDays: 0,
   sidebarPulls: false,
   sidebarIssues: false,

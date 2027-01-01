@@ -440,6 +440,7 @@ pub(crate) async fn run_process_reader(
                             ctx.killed = next.killed;
                             ctx.preassigned_session_id = Some(next.session_id);
                             ctx.comparison_model = next.comparison_model;
+                            ctx.core.plans = Some(next.store);
                             ctx.core.followup = next.followup;
                             if let Some(sender) = &decision_sender {
                                 if let Ok(mut senders) = ctx.core.registry.5.lock() {

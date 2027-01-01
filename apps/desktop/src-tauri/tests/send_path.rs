@@ -24,7 +24,7 @@ fn temp_home(tag: &str) -> std::path::PathBuf {
 fn write_fake_claude(dir: &std::path::Path) {
     let script = r#"#!/bin/sh
 read -r line
-echo '{"type":"system","subtype":"init","session_id":"fake-session-123"}'
+echo '{"type":"system","subtype":"init","session_id":"fake-session-123","model":"relay-reported-id"}'
 echo '{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"Hello "}}}'
 echo '{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"from fake"}}}'
 echo '{"type":"result","subtype":"success","session_id":"fake-session-123","usage":{"input_tokens":10,"output_tokens":5}}'
@@ -98,7 +98,7 @@ async fn send_message_streams_events_end_to_end() {
         Vec::new(),
         None,
         None,
-        None,
+        Some("claude-sonnet-4-6".into()),
         None,
         None,
         None,
@@ -128,6 +128,11 @@ async fn send_message_streams_events_end_to_end() {
         );
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     }
+
+    // A separate handle cannot see the running host's pending writes.
+    let disk = Db::open_at(&home.join("app.db")).unwrap();
+    let saved = eventually(|| disk.session_model("claude", "fake-session-123").unwrap()).await;
+    assert_eq!(saved.as_deref(), Some("claude-sonnet-4-6"));
 
     let collected = events.lock().unwrap();
     let kinds: Vec<&str> = collected
@@ -675,6 +680,7 @@ sleep 60
 
     let (app, events) = build_app(&home);
     let state = app.state::<EngineHostState>();
+    state.db.remember_session_model("claude", "fake-hang-1", "previous", 1).unwrap();
     engine::send_message(
         state,
         "claude".to_string(),
@@ -684,7 +690,7 @@ sleep 60
         Vec::new(),
         None,
         None,
-        None,
+        Some("claude-sonnet-4-6".into()),
         None,
         None,
         None,
@@ -737,6 +743,8 @@ sleep 60
         );
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     }
+    let host = app.state::<EngineHostState>();
+    assert_eq!(host.db.session_model("claude", "fake-hang-1").unwrap().as_deref(), Some("previous"));
 }
 
 /// The JS side invokes with camelCase args (`workspacePath`, `sessionId`,
@@ -870,18 +878,30 @@ done
     std::fs::create_dir_all(&workspace).unwrap();
     let (app, events) = build_app(&home);
     let mut settings = thock_lib::settings::AppSettings::default();
-    for (model, tier) in [
-        ("openai-codex/gpt-5.4", Some("priority")),
-        ("openai-codex/gpt-5.4", Some("default")),
-        ("openai-codex/gpt-5.4", None),
-        ("openai/gpt-5.4", Some("priority")),
-        ("anthropic/claude", Some("priority")),
-        ("google/gemini", Some("priority")),
-        ("openai-codex/gpt-5.4", Some("priority")),
+    // A resumed turn may omit the model (e.g. a different client). The
+    // daemon must get the session's saved selector, not the current default.
+    let resumed = "fake-omp-resumed";
+    let saved = "anthropic/claude-resumed";
+    app.state::<EngineHostState>()
+        .db
+        .remember_session_model("omp", resumed, saved, 1)
+        .unwrap();
+    let changed = "google/gemini-explicit";
+    for (default, tier, session, requested) in [
+        ("openai-codex/gpt-5.4", Some("priority"), None, None),
+        ("openai-codex/gpt-5.4", Some("default"), None, None),
+        ("openai-codex/gpt-5.4", None, None, None),
+        ("openai/gpt-5.4", Some("priority"), None, None),
+        ("anthropic/claude", Some("priority"), None, None),
+        ("google/gemini", Some("priority"), None, None),
+        ("openai-codex/gpt-5.4", Some("priority"), None, None),
+        ("openai-codex/gpt-5.4", Some("priority"), Some(resumed), None),
+        ("openai-codex/gpt-5.4", Some("priority"), Some(resumed), Some(changed)),
     ] {
+        let model = requested.or(session.map(|_| saved)).unwrap_or(default);
         let _ = std::fs::remove_file(log_dir.join("last-model.txt"));
         let _ = std::fs::remove_file(log_dir.join("last-prompt-args.txt"));
-        settings.default_models.insert("omp".into(), model.into());
+        settings.default_models.insert("omp".into(), default.into());
         settings.omp_openai_service_tier = tier.map(str::to_string);
         thock_lib::settings::update_app_settings(app.handle().clone(), settings.clone())
             .unwrap();
@@ -890,12 +910,12 @@ done
             app.state(),
             "omp".into(),
             workspace.to_string_lossy().into(),
-            None,
+            session.map(str::to_string),
             "hi".into(),
             Vec::new(),
             None,
             None,
-            None,
+            requested.map(str::to_string),
             None,
             None,
             None,
@@ -937,6 +957,12 @@ done
             .iter()
             .any(|e| e["kind"] == "delta" && e["data"] == "ok"));
     }
+    let disk = Db::open_at(&home.join("app.db")).unwrap();
+    let stored = eventually(|| {
+        (disk.session_model("omp", resumed).unwrap().as_deref() == Some(changed)).then_some(())
+    })
+    .await;
+    assert!(stored.is_some(), "OMP did not persist the explicit model after completion");
     app.state::<EngineHostState>().omp_daemon.kill_spawned();
     assert!(!home.join(".omp/agent/config.yml").exists());
 }

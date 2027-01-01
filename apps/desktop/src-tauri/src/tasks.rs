@@ -92,6 +92,12 @@ pub async fn tasks_remove(db: State<'_, Arc<Db>>, id: i64) -> Result<(), String>
     db.remove_task(id)
 }
 
+/// Undo of `tasks_remove`: the task as it was read before.
+#[tauri::command]
+pub async fn tasks_restore(db: State<'_, Arc<Db>>, task: Task) -> Result<(), String> {
+    db.restore_task(&task)
+}
+
 /// Desktop only (not on the web bridge): the window that claims a reminder is
 /// the one that notifies, on the user's own computer.
 #[tauri::command]
@@ -116,22 +122,26 @@ mod tests {
 
         // Text is data: quotes and shell syntax come back unchanged.
         let text = "chiama \"Anna\" $(rm -rf) 🎂\nalle 9";
-        let input = json!({ "kind": "reminder", "text": text, "dueDay": "2999-01-02", "dueTime": "09:00" });
+        let input = json!({ "text": text, "notes": "n", "dueDay": "2999-01-02", "dueTime": "09:00", "remindBefore": 10 });
         let added = run(&["add", &input.to_string()]).unwrap();
         assert_eq!(added["text"], text);
         assert_eq!(added["dueDay"], "2999-01-02");
+        assert_eq!(added["remindBefore"], 10);
         let id = added["id"].as_i64().unwrap();
 
-        let moved = json!({ "id": id, "kind": "task", "text": "b" });
-        assert_eq!(run(&["update", &moved.to_string()]).unwrap()["dueDay"], Value::Null);
+        let moved = json!({ "id": id, "text": "b" });
+        let moved = run(&["update", &moved.to_string()]).unwrap();
+        assert_eq!((&moved["dueDay"], &moved["remindBefore"]), (&Value::Null, &Value::Null));
+        // Not named, so not lost.
+        assert_eq!(moved["notes"], "n");
         run(&["done", &json!({ "id": id, "done": true }).to_string()]).unwrap();
         assert!(run(&["list"]).unwrap()[0]["doneAt"].is_i64());
         assert_eq!(run(&["claim"]).unwrap(), json!([]));
         run(&["remove", &json!({ "id": id }).to_string()]).unwrap();
         assert_eq!(run(&["list"]).unwrap(), json!([]));
 
-        assert_eq!(run(&["add", r#"{"kind":"task","text":" "}"#]).unwrap_err(), "TASK_TEXT_EMPTY");
-        for bad in [&[][..], &["add"], &["add", r#"{"kind":"segreto"}"#], &["drop"]] {
+        assert_eq!(run(&["add", r#"{"text":" "}"#]).unwrap_err(), "TASK_TEXT_EMPTY");
+        for bad in [&[][..], &["add"], &["add", r#"{"text":["segreto"]}"#], &["drop"]] {
             let error = run(bad).unwrap_err();
             assert!(error.starts_with("TASKS_USAGE"), "{error}");
             assert!(!error.contains("segreto"), "{error}");

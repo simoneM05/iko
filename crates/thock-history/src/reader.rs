@@ -58,7 +58,7 @@ fn list_sessions_from(db: &crate::db::Db) -> Result<Vec<SessionMeta>, String> {
         db,
         "SELECT s.engine, s.session_id, s.workspace_path, s.file_path, s.file_size, s.file_mtime_ms,
                 s.title, s.preview, s.created_at, s.updated_at, s.message_count, s.pinned, s.custom_title,
-                m.model, e.effort, p.provider_id
+                m.model, e.effort, p.provider_id, s.issue_url, s.pull_url
          FROM sessions s
          LEFT JOIN session_models m ON m.engine = s.engine AND m.session_id = s.session_id
          LEFT JOIN session_efforts e ON e.engine = s.engine AND e.session_id = s.session_id
@@ -86,6 +86,8 @@ fn list_sessions_from(db: &crate::db::Db) -> Result<Vec<SessionMeta>, String> {
                 model: r.get(13)?,
                 effort: r.get(14)?,
                 provider: r.get(15)?,
+                issue_url: r.get(16)?,
+                pull_url: r.get(17)?,
             })
         },
     )
@@ -113,7 +115,7 @@ pub fn session_meta_by_id(
     conn.query_row(
         "SELECT s.engine, s.session_id, s.workspace_path, s.file_path, s.file_size, s.file_mtime_ms,
                 s.title, s.preview, s.created_at, s.updated_at, s.message_count, s.pinned, s.custom_title,
-                m.model, e.effort, p.provider_id
+                m.model, e.effort, p.provider_id, s.issue_url, s.pull_url
          FROM sessions s
          LEFT JOIN session_models m ON m.engine = s.engine AND m.session_id = s.session_id
          LEFT JOIN session_efforts e ON e.engine = s.engine AND e.session_id = s.session_id
@@ -138,6 +140,8 @@ pub fn session_meta_by_id(
                 model: r.get(13)?,
                 effort: r.get(14)?,
                 provider: r.get(15)?,
+                issue_url: r.get(16)?,
+                pull_url: r.get(17)?,
             })
         },
     )
@@ -3300,6 +3304,8 @@ mod tests {
             model: Some("provider/model".into()),
             effort: Some("high".into()),
             provider: Some("provider".into()),
+            issue_url: None,
+            pull_url: None,
         }
     }
 

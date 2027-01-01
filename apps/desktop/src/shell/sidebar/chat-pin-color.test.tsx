@@ -38,8 +38,8 @@ describe("a chat's pin and color", () => {
         sections={[{ id: null, name: "", repos: [{ id: "w", label: "shop", threads: [thread("claude/a", { pinned: true }), thread("claude/b")] }] }]}
         activeThreadId={null}
         waitingIds={new Set()}
-        onThreadSelect={noop} onThreadAction={noop} onCopyThreadId={noop} onNewConversation={noop} onNewInProject={noop}
-        onAddProject={noop} onOpenSettingsPage={noop} onOpenSettings={noop} onSetProjectAlias={noop}
+        onThreadSelect={noop} onThreadAction={noop} onCopyThreadId={noop} onNewInProject={noop}
+        onAddProject={noop} onSetProjectAlias={noop}
         onSetProjectArchived={noop} onSetProjectPinned={noop} onNewWorktree={noop} onDeleteWorktree={noop}
       />,
     );

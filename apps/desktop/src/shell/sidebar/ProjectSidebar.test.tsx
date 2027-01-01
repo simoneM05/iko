@@ -43,13 +43,30 @@ describe("ProjectSidebar", () => {
       ],
     },
   ] as unknown as ComponentProps<typeof ProjectSidebar>["sections"];
-  const row = (label: string) =>
-    [...container.querySelectorAll<HTMLElement>("[data-nav-row=project]")].find((el) => el.textContent!.includes(label))!;
-  const end = (label: string) => row(label).parentElement!.querySelector<HTMLElement>("[data-project-end]");
-
-  const shown = () => [...container.querySelectorAll("[data-thread-id^=h]")].map((el) => el.getAttribute("data-thread-id"));
+  const project = (label: string) =>
+    [...document.querySelectorAll<HTMLElement>("[data-nav-row=project]")].find((el) => el.textContent!.includes(label))!;
+  const end = (label: string) => project(label).parentElement!.querySelector<HTMLElement>("[data-project-end]");
+  const scope = () => container.querySelector<HTMLElement>("[data-scope]")!;
+  const openMenu = () => act(async () => scope().click());
+  const shown = (prefix = "") => [...container.querySelectorAll("[data-thread-id]")].map((el) => el.getAttribute("data-thread-id")!).filter((id) => id.startsWith(prefix));
   const chat = (id: string) => container.querySelector<HTMLElement>(`[data-thread-id=${id}]`)!;
   const more = () => container.querySelector<HTMLElement>("[data-nav-row=more]");
+  const named = (label: string) => document.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!;
+
+  const render = (waiting = ["e", "h4"], list = sections) => {
+    const noop = () => {};
+    return act(async () =>
+      root.render(
+        <TooltipProvider>
+          <ProjectSidebar
+            sections={list} activeThreadId="a" waitingIds={new Set(waiting)} onThreadSelect={noop} onThreadAction={noop} onCopyThreadId={noop}
+            onNewInProject={onNewInProject} onAddProject={noop}
+            onSetProjectAlias={noop} onSetProjectArchived={noop} onSetProjectPinned={noop} onNewWorktree={noop} onDeleteWorktree={noop}
+          />
+        </TooltipProvider>,
+      ),
+    );
+  };
 
   beforeEach(async () => {
     localStorage.clear();
@@ -59,89 +76,108 @@ describe("ProjectSidebar", () => {
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
-    const noop = () => {};
-    await act(async () =>
-      root.render(
-        <TooltipProvider>
-          <ProjectSidebar
-            sections={sections}
-            activeThreadId="a"
-            waitingIds={new Set(["e", "h4"])}
-            onThreadSelect={noop}
-            onThreadAction={noop}
-            onCopyThreadId={noop}
-            onNewConversation={noop}
-            onNewInProject={onNewInProject}
-            onAddProject={noop}
-            onOpenSettingsPage={noop}
-            onOpenSettings={noop}
-            onSetProjectAlias={noop}
-            onSetProjectArchived={noop}
-            onSetProjectPinned={noop}
-            onNewWorktree={noop}
-            onDeleteWorktree={noop}
-          />
-        </TooltipProvider>,
-      ),
-    );
+    await render();
   });
   afterEach(async () => {
     await act(async () => root.unmount());
     container.remove();
   });
 
-  it("shows every project with its conversations; closed, it says what needs you, else how many it holds", async () => {
-    for (const label of ["storefront", "mobile", "infra"]) {
-      expect(row(label).getAttribute("aria-expanded")).toBe("true");
-      expect(end(label)).toBeNull();
-      await act(async () => row(label).click());
-    }
-    // Its worktrees' conversations count too.
-    expect(end("mobile")!.textContent).toBe("2");
-    expect(end("infra")!.querySelector("[aria-label]")!.getAttribute("aria-label")).toBe(i18n.t("shell.status.waiting"));
-    expect(end("infra")!.textContent).not.toContain("1");
-    expect(row("empty").getAttribute("aria-expanded")).toBe("false");
-    expect(end("empty")).toBeNull();
+  it("lists the chats of every project by the day of their last message", async () => {
+    const parts = [...container.querySelectorAll("[data-part]")].map((el) => el.getAttribute("data-part"));
+    // The one not sent yet is first and has no heading.
+    expect(parts[0]).toBe("pinned");
+    expect(parts.at(-1)).toBe("older");
+    expect(parts).toContain(new Date().getHours() < 2 ? "yesterday" : "today");
+    expect(shown().slice(0, 3)).toEqual(["p0", "p1", "p3"]);
+    // Whose it is under the title; a worktree says its project and its branch.
+    expect(chat("e").querySelector("[data-row-where]")!.textContent).toBe("infra");
+    expect(chat("d").querySelector("[data-row-where]")!.textContent).toBe("mobilefix" + "worktree");
+    await act(async () => void chat("c").dispatchEvent(new MouseEvent("mouseover", { bubbles: true })));
+    expect(chat("c").title).toBe("mobile");
   });
 
-  it("folded, a project keeps its pinned conversations in sight", async () => {
-    const seen = () => [...container.querySelectorAll("[data-thread-id^=p]")].filter((el) => !el.closest("[inert]")).map((el) => el.getAttribute("data-thread-id"));
-    expect(seen()).toEqual(["p0", "p1", "p2", "p3", "p4", "p5"]);
-    await act(async () => row("pins").click());
-    expect(seen()).toEqual(["p1", "p3"]);
-    // How many it hides, not how many it has.
-    expect(end("pins")!.textContent).toBe("4");
-    await act(async () => row("pins").click());
-    expect(seen()).toHaveLength(6);
+  it("a chat that changes state keeps its row and its place", async () => {
+    const before = chat("c");
+    const order = shown();
+    const list = structuredClone(sections);
+    const offline = list[0]!.repos[1]!.threads[0]!;
+    const state = () => chat("c").getAttribute("data-state");
+    offline.streaming = true;
+    await render(["e"], structuredClone(list));
+    expect(state()).toBe("working");
+    await render(["e", "c"], structuredClone(list));
+    expect(state()).toBe("waiting");
+    // Said in words too: a light and a border are not heard.
+    expect(chat("c").textContent).toContain(i18n.t("shell.status.waiting"));
+    Object.assign(offline, { streaming: false, unseen: true });
+    await render(["e"], structuredClone(list));
+    expect(state()).toBe("unread");
+    expect(chat("c")).toBe(before);
+    expect(shown().filter((id) => id !== "h4")).toEqual(order.filter((id) => id !== "h4"));
+  });
+
+  it("shows the pull request and the issue of a chat, whatever its agent", async () => {
+    const list = structuredClone(sections);
+    Object.assign(list[0]!.repos[1]!.threads[0]!, { engine: "codex", pullUrl: "https://github.com/acme/mobile/pull/48", issueUrl: "https://github.com/acme/mobile/issues/42" });
+    await render([], list);
+    const said = [...chat("c").querySelectorAll("[data-row-where] [role=img]")].map((el) => [el.textContent, el.getAttribute("aria-label")]);
+    expect(said).toEqual([["#48", i18n.t("shell.pull", { number: 48 })], ["#42", i18n.t("shell.issue", { number: 42 })]]);
+  });
+
+  it("goes into a project from the menu, its worktrees too, and back to all", async () => {
+    await openMenu();
+    await act(async () => project("mobile").click());
+    expect(scope().textContent).toBe("mobile");
+    expect(shown()).toEqual(["c", "d"]);
+    // Its name would be the same on every row.
+    expect(chat("c").querySelector("[data-row-where]")).toBeNull();
+    await openMenu();
+    await act(async () => container.querySelector<HTMLElement>("[data-nav-row=all]")!.click());
+    expect(scope().textContent).toBe(i18n.t("shell.allProjects"));
+    expect(shown()).toContain("a");
+  });
+
+  it("a project that is not there any more means all of them; an empty one says so", async () => {
+    await act(async () => setUiPref("sidebarScope", "gone"));
+    expect(shown()).toContain("a");
+    await act(async () => setUiPref("sidebarScope", "w5"));
+    expect(shown()).toEqual([]);
+    expect(container.textContent).toContain(i18n.t("shell.noConversations"));
+  });
+
+  it("the menu says of each project how many chats ask something", async () => {
+    await openMenu();
+    expect(end("infra")!.textContent).toBe(i18n.t("shell.questions", { count: 1 }));
+    expect(end("mobile")!.textContent).toBe("");
+    expect(project("storefront").textContent).toBe("storefront");
   });
 
   it("starts a conversation in the project from its row", async () => {
-    await act(async () =>
-      container.querySelector<HTMLButtonElement>(`[aria-label="${i18n.t("shell.newInProject", { project: "infra" })}"]`)!.click(),
-    );
+    await openMenu();
+    await act(async () => named(i18n.t("shell.newInProject", { project: "infra" })).click());
     expect(onNewInProject).toHaveBeenCalledWith("w4");
   });
 
-  it("says when the last message was and where the conversation runs", () => {
-    expect(chat("h1").querySelector("[data-row-time]")!.textContent).toBe(i18n.t("time.hours", { count: 2 }));
-    expect(chat("h1").querySelector("[data-row-folder]")!.textContent).toBe("WaDash");
-    expect(chat("h2").querySelector("[data-row-folder]")).toBeNull();
-    // The mark says more than the time: it takes its place.
-    expect(chat("h4").querySelector("[data-row-time]")).toBeNull();
+  it("says when the last message was and where the conversation runs", async () => {
+    await act(async () => void chat("h1").dispatchEvent(new MouseEvent("mouseover", { bubbles: true })));
+    expect(chat("h1").title).toContain(i18n.t("time.hours", { count: 2 }));
+    expect(chat("h1").querySelector("[data-row-where]")!.textContent).toBe("home/WaDash");
+    expect(chat("h2").querySelector("[data-row-where]")!.textContent).toBe("home");
   });
 
   it("never hides one that waits for an answer; the rest is one click away", async () => {
-    expect(shown()).toEqual(["h1", "h2", "h4"]);
+    expect(shown("h")).toEqual(["h1", "h2", "h4"]);
     expect(more()!.textContent).toBe(i18n.t("shell.showMore", { count: 1 }));
     await act(async () => more()!.click());
-    expect(shown()).toEqual(["h1", "h2", "h3", "h4"]);
+    expect(shown("h")).toEqual(["h1", "h2", "h3", "h4"]);
     await act(async () => more()!.click());
-    expect(shown()).toEqual(["h1", "h2", "h4"]);
+    expect(shown("h")).toEqual(["h1", "h2", "h4"]);
   });
 
   it("with only the last days chosen, older ones wait under show more", async () => {
     await act(async () => setUiPref("sidebarChatDays", 7));
-    expect(shown()).toEqual(["h1", "h2", "h4"]);
+    expect(shown("h")).toEqual(["h1", "h2", "h4"]);
     expect(more()).not.toBeNull();
   });
 });

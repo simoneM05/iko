@@ -1,6 +1,6 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EngineInfo } from "@thock/ipc";
 
@@ -21,6 +21,7 @@ import { settingsRegistry } from "@thock/ipc/registry";
 import i18n from "@thock/i18n";
 import { useChatStore } from "@thock/chat/features/chat/store";
 import { menuEntryOf, PAGE_ALIASES, SETTINGS_MENU } from "@thock/settings/features/settings/menu";
+import { usePanelPage } from "@thock/workbench/panel-page";
 import SettingsPage from "@thock/settings/features/settings/SettingsPage";
 
 // React 18's act() requires this flag to be set by the test environment.
@@ -106,7 +107,7 @@ async function render(engines: EngineInfo[], page = "stub") {
 }
 
 describe("SettingsPage menu", () => {
-  it("lists the thirteen entries in their order, then what nobody's entry holds", async () => {
+  it("lists the eleven entries in their order, then what nobody's entry holds", async () => {
     await render([]);
     expect(menuLabels()).toEqual([
       i18n.t("prefs.menu.general"),
@@ -116,14 +117,17 @@ describe("SettingsPage menu", () => {
       i18n.t("prefs.menu.engines"),
       i18n.t("settings.agents"),
       i18n.t("settings.prompts"),
-      i18n.t("settings.skills"),
-      i18n.t("settings.mcp"),
       i18n.t("settings.workspaces"),
       i18n.t("shortcuts.sectionTitle"),
       i18n.t("prefs.menu.network"),
       i18n.t("settings.about"),
       "Stub",
     ]);
+    // They are pages of the left panel.
+    expect(menuLabels()).not.toContain(i18n.t("settings.skills"));
+    expect(menuLabels()).not.toContain(i18n.t("settings.mcp"));
+    expect(settingsRegistry.get("skills")).toBeUndefined();
+    expect(settingsRegistry.get("mcp")).toBeUndefined();
   });
 
   it("reaches every registered page from an entry", () => {
@@ -210,44 +214,35 @@ describe("SettingsPage engine pages", () => {
   });
 });
 
-describe("SettingsPage lazy pages", () => {
-  it("does not load the Skills page (or its IPC) when ordinary settings open", async () => {
-    await render([]);
-    // Only the landing stub is mounted; the capability sections stay behind
-    // React.lazy and their data hooks never run.
-    expect(document.body.textContent).toContain("stub page");
-    expect(document.body.textContent).not.toContain(i18n.t("skills.tabs.installed"));
+describe("the old addresses of Skills and MCP", () => {
+  const Where = () => <output>{useLocation().pathname}</output>;
+  const openOld = (address: string) => act(async () => {
+    root.render(
+      <MemoryRouter initialEntries={[address]}>
+        <Where />
+        <Routes>
+          <Route path="/" element={null} />
+          <Route path="/settings" element={<SettingsPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+  });
+  beforeEach(() => usePanelPage.setState({ page: null, requests: 0, engine: null }));
+
+  it.each([
+    ["/settings?page=skills", { page: "skills", engine: null }],
+    ["/settings?page=mcp", { page: "mcp", engine: null }],
+    ["/settings?page=mcp&engine=codex", { page: "mcp", engine: "codex" }],
+  ])("%s closes the settings and asks the left panel for the page", async (address, asked) => {
+    await openOld(address);
+    expect(usePanelPage.getState()).toEqual({ ...asked, requests: 1 });
+    expect(document.querySelector("output")?.textContent).toBe("/");
+    expect(document.querySelector("nav")).toBeNull();
   });
 
-  it(
-    "deep-links to the Skills page through the lazy loader",
-    async () => {
-      useChatStore.setState({ engines: [] });
-      await act(async () => {
-        root.render(
-          <MemoryRouter initialEntries={[`/settings?page=skills`]}>
-            <SettingsPage />
-          </MemoryRouter>,
-        );
-      });
-      // The rail selection is immediate; the body loads lazily (Vitest
-      // transforms the chunk on demand) through the Suspense fallback. jsdom
-      // reports as a web runtime, so the page's own desktop-only gate is the
-      // loaded evidence.
-      const skillsRow = railRow(i18n.t("settings.skills"));
-      expect(skillsRow?.getAttribute("aria-current")).toBe("page");
-      expect(document.body.textContent).toContain(i18n.t("common.loading"));
-      // The wait covers an on-demand transform, not a timeout we expect to hit:
-      // inside a saturated full-suite run (many workers, cold cache) the Skills
-      // chunk has taken >10s to appear. The assertion is unchanged — only the
-      // window it is allowed to need is.
-      await vi.waitFor(
-        () => {
-          expect(document.body.textContent).toContain(i18n.t("skills.desktopOnly"));
-        },
-        { timeout: 40000, interval: 50 },
-      );
-    },
-    60000,
-  );
+  it("other pages ask the panel for nothing", async () => {
+    await openOld("/settings?page=stub");
+    expect(document.body.textContent).toContain("stub page");
+    expect(usePanelPage.getState().requests).toBe(0);
+  });
 });

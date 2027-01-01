@@ -29,7 +29,8 @@ pub(super) static SCAN_LOCK: parking_lot::Mutex<()> = parking_lot::Mutex::new(()
 /// only needs to recheck records whose count was previously zero.
 /// v14: tools and notifications in Codex import turns no longer feed the title,
 /// preview and body search.
-pub(super) const TITLE_VERSION: &str = "14";
+/// v15: the issue and the pull request of a conversation are read as well.
+pub(super) const TITLE_VERSION: &str = "15";
 
 // ==================== Scan ====================
 
@@ -337,7 +338,8 @@ struct IndexedFile {
     native_title_signature: String,
 }
 
-/// Mark only paths affected by a summary migration. Parsing remains lock-free.
+/// What is indexed of each file, and the files to read again after a change of
+/// `TITLE_VERSION`: all of them. Parsing remains lock-free.
 fn prefetch_stat_keys(
     db: &crate::db::Db,
     tier1: &Tier1,
@@ -346,7 +348,7 @@ fn prefetch_stat_keys(
     let mut stmt = conn
         .prepare(
             "SELECT file_path, file_size, file_mtime_ms, engine, session_id,
-                    workspace_path, accepted_frames_signature, native_title_signature, message_count
+                    workspace_path, accepted_frames_signature, native_title_signature
              FROM sessions",
         )
         .map_err(|e| e.to_string())?;
@@ -363,7 +365,6 @@ fn prefetch_stat_keys(
                     accepted_signature: r.get(6)?,
                     native_title_signature: r.get(7)?,
                 },
-                r.get::<_, i64>(8)?,
             ))
         })
         .map_err(|e| e.to_string())?;
@@ -371,16 +372,8 @@ fn prefetch_stat_keys(
     let mut stale = HashSet::new();
     for row in rows {
         match row {
-            Ok((path, indexed, count)) => {
-                // Earlier title migrations require rebuilding every summary.
-                let needs_refresh = match (tier1.title_version.as_deref(), TITLE_VERSION) {
-                    (Some(previous @ ("12" | "13")), "14") => {
-                        (previous == "12" && count == 0)
-                            || (indexed.engine == "codex" && tier1.codex_imports.contains(&indexed.session_id))
-                    }
-                    (previous, current) => previous != Some(current),
-                };
-                if needs_refresh {
+            Ok((path, indexed)) => {
+                if tier1.title_version.as_deref() != Some(TITLE_VERSION) {
                     stale.insert(path.clone());
                 }
                 stats.insert(path, indexed);
@@ -864,8 +857,8 @@ fn upsert_rows(
         let created_at = row.summary.first_ts.or(Some(row.mtime_ms));
         let updated_at = row.summary.last_ts.or(Some(row.mtime_ms));
         tx.execute(
-            "INSERT INTO sessions(engine, session_id, workspace_path, file_path, file_size, file_mtime_ms, title, preview, created_at, updated_at, message_count, accepted_frames_signature, custom_title, native_title, native_title_signature)
-             VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,NULLIF(?13, ''),?13,CASE WHEN ?15 THEN '' ELSE ?14 END)
+            "INSERT INTO sessions(engine, session_id, workspace_path, file_path, file_size, file_mtime_ms, title, preview, created_at, updated_at, message_count, accepted_frames_signature, custom_title, native_title, native_title_signature, issue_url, pull_url)
+             VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,NULLIF(?13, ''),?13,CASE WHEN ?15 THEN '' ELSE ?14 END,?16,?17)
              ON CONFLICT(engine, session_id) DO UPDATE SET
                 workspace_path=excluded.workspace_path,
                 file_path=excluded.file_path,
@@ -876,6 +869,8 @@ fn upsert_rows(
                 created_at=COALESCE(sessions.created_at, excluded.created_at),
                 updated_at=excluded.updated_at,
                 message_count=excluded.message_count,
+                issue_url=excluded.issue_url,
+                pull_url=excluded.pull_url,
                 custom_title=CASE
                     WHEN ?15 OR excluded.engine <> 'claude' OR sessions.native_title IS ?13 THEN sessions.custom_title
                     WHEN sessions.native_title_signature = '' AND sessions.custom_title IS NOT NULL THEN sessions.custom_title
@@ -899,6 +894,8 @@ fn upsert_rows(
                 row.summary.native_title,
                 row.native_title_signature,
                 row.summary.native_title_error.is_some(),
+                row.summary.issue_url,
+                row.summary.pull_url,
             ],
         )
         .map_err(|e| e.to_string())?;
@@ -1873,7 +1870,8 @@ pub(super) mod tests {
             "UPDATE sessions SET message_count=0 WHERE session_id='picture';
              UPDATE meta SET value='12' WHERE key='title_version';"
         ).unwrap();
-        assert_eq!(scan_with(&db, || {})?.reparsed, 2);
+        // v15 reads every summary once more: each may name an issue or a pull request.
+        assert_eq!(scan_with(&db, || {})?.reparsed, 3);
         assert_eq!(counts(), [0, 1, 1]);
         assert_eq!(scan_with(&db, || {})?.reparsed, 0);
         write("empty", Some(serde_json::json!({"type":"input_text","text":"hello"})));
@@ -2492,7 +2490,8 @@ pub(super) mod tests {
              INSERT INTO session_messages(engine, session_id, seq, role, text)
                  VALUES('codex','imported',3,'assistant','[external_agent_tool_result] log');"
         ).unwrap();
-        assert_eq!(scan_with(&db, || {})?.reparsed, 1);
+        // Both are read again (v15), only the imported one is indexed again.
+        assert_eq!(scan_with(&db, || {})?.reparsed, 2);
         assert_eq!(crate::history::search::index_pending(&db)?, 1);
         let (count, preview, custom, indexed): (i64, String, String, bool) = db.0.lock().query_row(
             "SELECT message_count, preview, custom_title,

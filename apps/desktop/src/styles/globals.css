@@ -7,6 +7,8 @@
 @import "@thock/ui/styles/typography.css";
 /* I pacchetti @thock/* stanno fuori da apps/desktop: Tailwind non li vede da
  * solo, quindi le loro classi vanno dichiarate come sorgenti. */
+/* This folder too, whatever root Vite has: the page of tests/browser/demo.config.ts has another. */
+@source "../";
 @source "../../../../packages";
 /* Streamdown markdown renderer (file preview): let Tailwind see the utility
  * classes inside the installed packages. Paths resolve from this file to the

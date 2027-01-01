@@ -63,7 +63,9 @@ impl Home {
     }
 
     fn launch_with(&self, engine: &str, permission: Option<&str>, allowed: Option<&[&str]>, no_tools: bool) -> Launch {
+        let db = crate::db::Db::open_at(&self.dir.join("test.db")).unwrap();
         prepare_launch(
+            &db,
             engine,
             &self.workspace(),
             None,
@@ -226,10 +228,11 @@ fn every_engine_is_told_about_the_tools_for_the_window() {
         "claude", "codebuddy", "codex", "pi", "omp", "opencode", "dsh", "grok", "kimi", "minimax", "qoder", "qoder-cn", "agy", "local",
     ];
     for engine in engines {
+        let permission = matches!(engine, "grok" | "qoder" | "qoder-cn").then_some("bypass");
         choose(false);
-        assert!(home.launch_with(engine, None, None, false).req.app_server.is_none(), "{engine}");
+        assert!(home.launch_with(engine, permission, None, false).req.app_server.is_none(), "{engine}");
         choose(true);
-        let launch = home.launch_with(engine, None, None, false);
+        let launch = home.launch_with(engine, permission, None, false);
         let server = launch.req.app_server.as_ref().unwrap_or_else(|| panic!("{engine} gets no server"));
         assert_eq!(server.args, ["--app-mcp", "--workspace", &home.workspace()], "{engine}");
     }
@@ -285,7 +288,8 @@ done
     for engine in ["grok", "kimi", "minimax", "qoder"] {
         for session in [None, Some("s-1")] {
             let _ = std::fs::remove_file(&log);
-            let mut launch = home.launch_with(engine, None, None, false);
+            let permission = matches!(engine, "grok" | "qoder").then_some("bypass");
+            let mut launch = home.launch_with(engine, permission, None, false);
             launch.req.session_id = session.map(str::to_string);
             launch.built.command = tokio::process::Command::new(&bin);
             let core = TurnCore {

@@ -311,6 +311,7 @@ pub(super) async fn open(
                 return Err(format!("not a folder: {}", target.workspace_path));
             }
             let launch = prepare_launch(
+                &db,
                 "claude",
                 &target.workspace_path,
                 target.session_id,

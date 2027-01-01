@@ -35,6 +35,7 @@ pub struct ResumeTurn {
     pub killed: std::sync::Arc<std::sync::atomic::AtomicBool>,
     pub reader_abort: std::sync::Arc<std::sync::OnceLock<tokio::task::AbortHandle>>,
     pub comparison_model: Option<Option<String>>,
+    pub store: Arc<dyn crate::turn::TurnStore>,
     pub followup: Option<FollowupPrefs>,
     pub accept: tokio::sync::oneshot::Sender<()>,
 }

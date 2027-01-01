@@ -7,6 +7,7 @@ import { raise, settle, useAgentRequests, waitForAnswer, whenAllowedLater, type 
 import { consentOf, PAGE_ACTIONS, useConsentOf, useReaders, viewOfTab } from "@thock/workbench/features/site/readers";
 import { activeTab, browsedProject, tabsOf, useSites } from "@thock/workbench/features/site/store";
 import { isWebPage, webPagesOpenHere } from "@thock/workbench/features/site/web-page";
+import { openPanelPage } from "@thock/workbench/panel-page";
 import { sessionKey, workbenchSession } from "@thock/workbench/session";
 import { readUiMode, type PaneId } from "../../shell/layout-state";
 import { usePanelsStore } from "../../shell/pane/use-panels";
@@ -20,7 +21,15 @@ import { goToProject, notifyRequest, wakeChat } from "./agent-chats";
  */
 
 /** No terminal: opening it starts a shell, and only the user does that. */
-const PANELS: Record<string, PaneId> = { browser: "site", artifacts: "artifacts", files: "files", changes: "changes", tasks: "tasks" };
+const PANELS: Record<string, PaneId> = { browser: "site", artifacts: "artifacts", files: "files", changes: "changes" };
+const PANEL_NAMES = [...Object.keys(PANELS), "tasks"];
+
+/** The tasks are a page of the panel on the left, the others open beside the chat. */
+function showPanel(name: string, workspace: string): void {
+  if (name === "tasks") openPanelPage("tasks");
+  else if (name === "browser") showBrowser(workspace);
+  else usePanelsStore.getState().show(PANELS[name]);
+}
 
 /** What is not text is nothing: a list of one address would read like it. */
 const textOf = (value: unknown) => (typeof value === "string" ? value : "");
@@ -141,12 +150,11 @@ export function controlApp(args: Record<string, unknown>, allowed: ReadonlySet<W
     }
     case "show_panel": {
       const panel = String(args.panel);
-      if (!Object.hasOwn(PANELS, panel)) throw new Error(`panel must be one of: ${Object.keys(PANELS).join(", ")}`);
+      if (!PANEL_NAMES.includes(panel)) throw new Error(`panel must be one of: ${PANEL_NAMES.join(", ")}`);
       if (!onScreen) {
-        return offer(workspace, { kind: "show", what: "panel", name: panel }, () => (panel === "browser" ? showBrowser(workspace) : usePanelsStore.getState().show(PANELS[panel])));
+        return offer(workspace, { kind: "show", what: "panel", name: panel }, () => showPanel(panel, workspace));
       }
-      if (panel !== "browser") usePanelsStore.getState().show(PANELS[panel]);
-      else if (!asksFromBehind(workspace)) showBrowser(workspace);
+      if (panel !== "browser" || !asksFromBehind(workspace)) showPanel(panel, workspace);
       else if (!panelIsOpen("site") || browsedProject(useSites.getState(), workspace) !== workspace) {
         throw new Error("The user may be looking at another conversation, so the browser panel was not opened. Tell them to open it.");
       }

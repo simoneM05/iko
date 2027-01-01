@@ -10,8 +10,8 @@ vi.mock("@thock/ipc/transport", () => ({
 }));
 
 import "@thock/i18n";
-import { SkillsSection } from "@thock/agents/features/skills/SkillsSection";
-import { McpSection } from "@thock/mcp/features/mcp/McpSection";
+import { SkillsPage } from "@thock/agents/features/skills/SkillsPage";
+import { McpPage } from "@thock/mcp/features/mcp/McpPage";
 
 declare global {
   // eslint-disable-next-line no-var
@@ -38,12 +38,13 @@ describe("remote web access", () => {
     await act(async () => {
       root.render(
         <div>
-          <SkillsSection />
-          <McpSection />
+          <SkillsPage onClose={() => {}} />
+          <McpPage onClose={() => {}} />
         </div>,
       );
     });
     expect(document.body.textContent).toContain("Desktop only");
+    expect([...document.querySelectorAll("h1")].map((title) => title.textContent)).toEqual(["Skills", "MCP"]);
     // No management affordances leak into a remote browser.
     expect(document.body.textContent).not.toContain("Import local skill");
     expect(document.body.textContent).not.toContain("Config inventory");

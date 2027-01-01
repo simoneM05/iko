@@ -9,7 +9,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
-import { pointerDrag, type DragPoint } from "@thock/ui/kit/pointer-drag";
+import { pointerDrag } from "@thock/ui/kit/pointer-drag";
 import { Icon } from "@thock/ui/kit/primitives";
 import { EngineIcon } from "@thock/ui/components/foundations/icons/engine-icon";
 import type { ActiveSession } from "../store/persistence";
@@ -44,17 +44,8 @@ export interface SplitDragStartEvent {
   pointerType?: string;
 }
 
-/** The list a row comes from, where the same drag puts it in order. `onMove`
- *  and `onDrop` say whether the pointer is there: then no pane gets it. */
-export interface DragAside {
-  onStart: () => void;
-  onMove: (at: DragPoint) => boolean;
-  onDrop: (at: DragPoint) => boolean;
-  onEnd: () => void;
-}
-
 interface SplitDragContextValue {
-  startDrag: (payload: SplitDragPayload, event: SplitDragStartEvent, aside?: DragAside) => void;
+  startDrag: (payload: SplitDragPayload, event: SplitDragStartEvent) => void;
   /** A divider is being dragged: layout transitions must be off, otherwise tracking lags. */
   setResizing: (resizing: boolean) => void;
   resizing: boolean;
@@ -86,7 +77,7 @@ export function SplitDragProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => () => cancelRef.current?.(), []);
 
-  const startDrag = useCallback((payload: SplitDragPayload, event: SplitDragStartEvent, aside?: DragAside) => {
+  const startDrag = useCallback((payload: SplitDragPayload, event: SplitDragStartEvent) => {
     // Mouse/pen only: a finger scrolls the sidebar and the row; touch uses the context menu.
     if (event.button !== 0 || event.pointerType === "touch") return;
     cancelRef.current?.();
@@ -96,20 +87,17 @@ export function SplitDragProvider({ children }: { children: ReactNode }) {
       cursor: "grabbing",
       onStart: () => {
         setDrag({ payload, x: event.clientX, y: event.clientY });
-        aside?.onStart();
       },
       onMove: (at) => {
         setDrag((current) => (current ? { ...current, x: at.x, y: at.y } : current));
-        const next = aside?.onMove(at) ? null : dropTargetAt(at.x, at.y, key);
+        const next = dropTargetAt(at.x, at.y, key);
         setTarget((prev) => (sameTarget(prev, next) ? prev : next));
       },
       onDrop: (at) => {
-        if (aside?.onDrop(at)) return;
         const drop = dropTargetAt(at.x, at.y, key);
         if (drop) dropOn(drop, item);
       },
       onEnd: () => {
-        aside?.onEnd();
         cancelRef.current = null;
         setDrag(null);
         setTarget(null);
@@ -178,16 +166,15 @@ export function useOptionalSplitDrag(): SplitDragContextValue | null {
 }
 
 /** Drag source: binds a payload to any row or tab. The payload can be a thunk, so sidebar
- *  rows look up the session only on press (no need to subscribe every row to the whole session list).
- *  `aside` is asked on press too: the list the row can also be moved in. */
-export function useDragSource(payload: SplitDragPayload | null | (() => SplitDragPayload | null), aside?: () => DragAside | undefined) {
+ *  rows look up the session only on press (no need to subscribe every row to the whole session list). */
+export function useDragSource(payload: SplitDragPayload | null | (() => SplitDragPayload | null)) {
   const drag = useOptionalSplitDrag();
   return useCallback(
     (event: ReactPointerEvent) => {
       const resolved = typeof payload === "function" ? payload() : payload;
       if (!resolved) return;
-      drag?.startDrag(resolved, event, aside?.());
+      drag?.startDrag(resolved, event);
     },
-    [drag, payload, aside],
+    [drag, payload],
   );
 }

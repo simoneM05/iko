@@ -19,8 +19,7 @@ import { sessionFromThreadId } from "./split/store";
 import { relativeTime } from "@thock/i18n/relative-time";
 import { focusChosenChat, showNewChat } from "./new-chat-cue";
 import { ownerWorkspacePath, subfolder } from "./session-owner";
-import { arrangeChats, byLastMessage } from "./sidebar-order";
-import { useChatOrders } from "./chat-order";
+import { byLastMessage } from "./sidebar-order";
 import { isSingleUse, setSingleUse, useSingleUseKeys } from "./single-use";
 import type { ChatPageDialog } from "./ChatPageDialogs";
 
@@ -91,7 +90,6 @@ export function useChatSidebar({
     [workspaces, archivedIds],
   );
   const { projectOrder } = useUiPrefs();
-  const chatOrders = useChatOrders();
   const singleUseKeys = useSingleUseKeys();
   // A session started in a project's subfolder shows under that project
   // (nearest registered ancestor); archived projects still own theirs.
@@ -216,7 +214,7 @@ export function useChatSidebar({
               },
             ];
           }),
-          ...arrangeChats(sorted.flatMap((s) => {
+          ...sorted.flatMap((s) => {
             if (owner(s.workspacePath) !== w.path) return [];
             return [
               {
@@ -226,6 +224,8 @@ export function useChatSidebar({
                 time: relativeTime(s.updatedAt),
                 updatedAt: s.updatedAt ?? undefined,
                 folder: subfolder(s.workspacePath, w.path) || undefined,
+                issueUrl: s.issueUrl ?? undefined,
+                pullUrl: s.pullUrl ?? undefined,
                 pinned: s.pinned,
                 singleUse: singleUseKeys.includes(`${s.engine}/${s.sessionId}`),
                 streaming: streamingById.get(`${s.engine}/${s.sessionId}`) ?? false,
@@ -233,12 +233,12 @@ export function useChatSidebar({
                 unseen: unseen[`${s.engine}/${s.sessionId}`] ?? false,
               },
             ];
-          }), chatOrders[w.id]),
+          }),
         ],
       };
     };
     return parentWorkspaces.map((w) => buildRepo(w, w.id === firstWorkspace?.id));
-  }, [owner, parentWorkspaces, childrenByParent, workspaceGroups, workspaceAliases, sessions, emptyKeys, populatedKeys, draftTabs, threadLimit, threadStreaming, threadRetrying, unseen, singleUseKeys, chatOrders, i18n.language, t]);
+  }, [owner, parentWorkspaces, childrenByParent, workspaceGroups, workspaceAliases, sessions, emptyKeys, populatedKeys, draftTabs, threadLimit, threadStreaming, threadRetrying, unseen, singleUseKeys, i18n.language, t]);
   // Second-level workspace groups: bucket repos by their workspace's group assignment.
   // Ungrouped repos come first (no header), then groups in settings order.
   // Empty groups stay in the tree — the sidebar renders them like populated

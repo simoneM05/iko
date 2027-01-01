@@ -47,7 +47,33 @@ Il coordinatore conserva i lavori e gestisce annullamento, revisione richiesta e
 
 Stati minimi del lavoro: in attesa, in corso, completato, fallito, annullato ed esito sconosciuto. Dopo un'interruzione di processo, un upload con esito sconosciuto va riconciliato con la destinazione prima di riprovarlo. Non tutti i servizi garantiscono deduplicazione o lettura dello stato remoto.
 
-L'attuale integrazione claude.ai diventa un adattatore con le sue capacità e i suoi limiti. Esportazione locale e anteprima funzionano senza Claude. Un secondo servizio di hosting va aggiunto solo quando esiste una destinazione concreta scelta dall'utente e un'integrazione verificabile. Nessun servizio viene selezionato o attivato con questa proposta.
+L'attuale integrazione claude.ai diventa un adattatore con le sue capacità e i suoi limiti. Esportazione locale e anteprima funzionano senza Claude. Una revisione si può pubblicare su più destinazioni solo per scelta esplicita: nessun fallback verso il cloud quando un upload fallisce.
+
+## Hosting Iko: self-hosted o gestito
+
+| Destinazione | Contratto |
+| --- | --- |
+| Locale | Registro, versioni, anteprima ed esportazione senza account né rete. |
+| Iko self-hosted | Stesso protocollo e stessa immagine del servizio gestito. L'utente configura URL HTTPS e credenziali del proprio server. Nessuna dipendenza dal servizio Iko a pagamento. |
+| Iko gestito | Stesso servizio sul server Iko, con account, quote e abbonamento per l'hosting. |
+| Claude | Destinazione opzionale separata che usa l'integrazione esistente; nessun upload parallelo a Iko. |
+
+Il primo rilascio su `kitsubi.dev` ospita soltanto revisioni statiche verificate: HTML sanificato, CSS e risorse ammesse dal manifesto, senza JavaScript lato browser. Gli artifact interattivi restano locali finché la consegna non ha un dominio registrabile indipendente. Nessuna build da sorgente, esecuzione di codice dell'artifact sul server o funzione backend. Il servizio riceve solo i file dichiarati e approvati, mai l'intero workspace. Valida limiti di richiesta, numero e dimensione dei file, percorsi e tipi; non accetta URL da scaricare, link simbolici o archivi da estrarre. Gli artifact sono privati di default: la condivisione è un'azione esplicita, distinta dalla pubblicazione, e la revoca ferma gli accessi successivi, non le copie già scaricate.
+
+Sul server girano due servizi applicativi in container distinti:
+
+1. **Artifact Host**: autenticazione e autorizzazione per workspace, API di pubblicazione idempotente, metadati, storage privato, quote, servizio di consegna delle revisioni. L'API e il contenuto non condividono il dominio registrabile né i cookie. La pagina interattiva viene mostrata in un iframe sandbox senza `allow-same-origin`; la risposta del contenuto impone la sandbox anche fuori dall'iframe. Il profilo iniziale disabilita connessioni applicative esterne via CSP e non offre bridge a IPC, filesystem, credenziali o API Iko. Questa configurazione non è una garanzia di egress zero per JavaScript arbitrario: niente segreti nel contenuto e niente accesso ad API esterne nel primo rilascio. API esterne o codice server richiedono un progetto di sicurezza separato.
+2. **Billing** (solo gestito): checkout esterno, verifica dei webhook, elaborazione idempotente e aggiornamento dei diritti dell'account. Il servizio artifact applica quote e diritti lato server, non in base a un flag del client. Lo stato dell'abbonamento non modifica il consenso alla pubblicazione. Allo scadere, bloccare i nuovi upload senza cancellare immediatamente i dati; tempi di esportazione e cancellazione da definire prima di vendere il servizio.
+
+## Installazione pilota sul VPS
+
+Il piano operativo per il singolo nodo, con repository e immagini privati, OpenTofu, SwarmCD e SOPS, è in [Infrastruttura privata per Artifact Host](artifact-infra.md).
+
+L'inventario iniziale in sola lettura ha trovato Ubuntu, Docker e Traefik già attivi. Traefik pubblica TCP 80/443 su IPv4 e IPv6 e usa il file provider, senza mount del socket Docker. La porta 80 serve al redirect HTTPS e alla challenge HTTP-01. UFW nega per default ingresso e forwarding e ammette 22/80/443; SSH è raggiungibile, accetta chiavi e per l'account verificato nega password e tastiera interattiva. Il login root è disabilitato e Fail2ban ha il jail `sshd`. Portainer e Dozzle sono legati al loopback e hanno accesso al socket Docker: anche il mount in sola lettura non rende l'API Docker di sola lettura. Nella pulizia successiva, Portainer e Dozzle sono stati fermati e spostati nel profilo Compose opzionale `admin`, senza rimuovere immagini o volumi. Traefik è rimasto attivo. Dal client di amministrazione, in IPv4, TCP 80/443 rispondono e 8081/9000 non sono raggiungibili. Questo non verifica tutti i filtri del provider né l'accesso esterno IPv6. Le regole del firewall non sono state modificate.
+
+- Riutilizzare Traefik e il file provider. Su una rete dedicata collegare a Traefik solo i listener web necessari; database, storage e connessioni interne fra servizi stanno su reti private e senza `ports:`. Niente socket Docker o mount dell'host nei container applicativi; utenti non root, filesystem in sola lettura salvo volumi necessari, limiti espliciti e immagini con versione fissata. Rivedere necessità e accesso di Portainer e Dozzle prima di ospitare dati di clienti.
+- Per lasciare pubbliche soltanto 80/443, spostare SSH su un canale amministrativo privato oppure limitarlo a un'origine amministrativa stabile (in quest'ultimo caso 22 rimane autorizzata per quell'origine). Prima di toccare la 22, verificare la console di recupero OVH, conservare aperta la sessione corrente, provare un secondo login dal canale scelto e predisporre rollback. Non mettere SSH dietro il routing HTTP di Traefik. Verificare IPv4 e IPv6 e l'esposizione Docker dall'esterno: le porte pubblicate da Docker non sono necessariamente filtrate come ci si aspetta da UFW.
+- Prima del lancio pagante: provare isolamento tra due account, revoca dei link, quote, riavvio a metà di un upload, duplicati e riordino dei webhook, e ripristino da backup fuori dal VPS. Un singolo VPS non offre alta disponibilità.
 
 ## Sequenza di migrazione
 

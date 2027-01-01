@@ -51,6 +51,10 @@ struct TaskIdArgs {
     id: i64,
 }
 #[derive(Deserialize)]
+struct TaskRestoreArgs {
+    task: crate::db::tasks::Task,
+}
+#[derive(Deserialize)]
 struct UsageSummaryArgs {
     query: crate::db::usage::UsageQuery,
 }
@@ -1496,6 +1500,10 @@ pub(crate) async fn dispatch(
             let a: GitIdArgs = parse_args(&raw)?;
             ser(thock_git::stash::git_stash_drop(a.path, a.id).await)
         }
+        "git_heads" => {
+            let a: PathsArgs = parse_args(&raw)?;
+            ser(crate::git::git_heads(a.paths).await)
+        }
         "git_branches" => {
             let a: PathArgs = parse_args(&raw)?;
             ser(crate::git::git_branches(a.path).await)
@@ -1578,6 +1586,10 @@ pub(crate) async fn dispatch(
         "tasks_remove" => {
             let a: TaskIdArgs = parse_args(&raw)?;
             ser(crate::tasks::tasks_remove(app.state(), a.id).await)
+        }
+        "tasks_restore" => {
+            let a: TaskRestoreArgs = parse_args(&raw)?;
+            ser(crate::tasks::tasks_restore(app.state(), a.task).await)
         }
         // metrics
         "app_metrics" => ser(crate::metrics::app_metrics(app.state())),

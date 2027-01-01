@@ -24,7 +24,6 @@ vi.mock("@thock/terminal/features/terminal/blocks/TerminalGlass", () => ({ Termi
 vi.mock("@thock/ipc/platform", async (original) => ({ ...(await original<object>()), isWeb: false }));
 vi.mock("@/features/site/SitePanel", () => ({ SitePanel: stub("site", (fn, deps) => useEffect(fn, deps)) }));
 vi.mock("@/features/artifacts-panel/ArtifactsPanel", () => ({ ArtifactsPanel: stub("artifacts", (fn, deps) => useEffect(fn, deps)) }));
-vi.mock("@/features/tasks/TasksGlass", () => ({ TasksGlass: stub("tasks", (fn, deps) => useEffect(fn, deps)) }));
 import { PanelHost } from "./PanelHost";
 import { PaneSwitches } from "./PaneSwitches";
 import { browsedProject, hasUnseen, useSites } from "@thock/workbench/features/site/store";
@@ -216,11 +215,10 @@ it("on the right of the list the other edge is the one that moves", async () => 
   expect(side().style.width).toBe("692px");
 });
 
-it("without a project only the tasks are there", async () => {
+it("without a project there is no pane to open", async () => {
   await render(null);
-  expect([...host.querySelectorAll("[data-pane-switch]")].map((b) => b.getAttribute("aria-label"))).toEqual(["Tasks"]);
-  await click(button("Tasks"));
-  expect([panels.open, log]).toEqual([["tasks"], ["mount tasks"]]);
+  expect([...host.querySelectorAll("[data-pane-switch]")].map((b) => b.getAttribute("aria-label"))).toEqual([]);
+  expect([panels.open, log]).toEqual([[], []]);
 });
 
 it("the Browser is the window's: another project neither closes it nor changes its page", async () => {

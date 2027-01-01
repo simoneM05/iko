@@ -5,7 +5,7 @@ import X from "@thock/ui/icons/x";
 import { ipc, type GithubChoices, type GithubIssue, type GithubRelationChange } from "@thock/ipc/ipc";
 import { Button } from "@thock/ui/shadcn/button";
 import { Progress } from "@thock/ui/shadcn/progress";
-import { cn } from "@thock/ui/shadcn/utils";
+import { PropertyRow } from "@thock/ui/kit/panel-page";
 import { errorKey } from "./errors";
 import { customType, kindChoices, kindOf, kindUpdate, statusOf } from "./kind";
 import { openDependents, type IssueIndex } from "./map";
@@ -13,16 +13,8 @@ import { Face, IssueRef, KindTag, KindTile, LabelDot, LabelTag, People, StatusIc
 import { Picker, type PickerOption } from "./Picker";
 import type { IssueEdit } from "./use-issue-edit";
 
-/** One property: its name, then its value (a picker when it can change).
- *  Other issues go under the name, where their titles have room. */
-function Property({ name, under, children }: { name: string; under?: boolean; children: ReactNode }) {
-  return (
-    <div className={under ? "mt-1.5 border-t pt-2" : "grid grid-cols-[84px_minmax(0,1fr)] items-start gap-2"}>
-      <h4 className="py-1 text-sm leading-5 text-muted-foreground">{name}</h4>
-      <div className={cn("flex min-w-0 flex-col items-start text-sm", under && "-mx-1.5")}>{children}</div>
-    </div>
-  );
-}
+/** Values that may be several, one under the other. */
+const Values = ({ children }: { children: ReactNode }) => <div className="flex min-w-0 flex-col items-start py-1">{children}</div>;
 
 const Empty = ({ children }: { children: ReactNode }) => <span className="px-1.5 py-1 leading-5 text-muted-foreground">{children}</span>;
 
@@ -132,8 +124,8 @@ export function IssueProperties(props: {
   const plain = (value: ReactNode) => (value ? <div className="min-w-0 max-w-full px-1.5 py-1">{value}</div> : none);
 
   return (
-    <div className="flex flex-col gap-1.5">
-      {!props.draft && <Property name={t("views.tracker.group.status")}>
+    <div className="flex flex-col gap-0.5">
+      {!props.draft && <PropertyRow label={t("views.tracker.group.status")}>
         {canEdit ? (
           <Picker
             label={t("views.tracker.group.status")}
@@ -154,9 +146,9 @@ export function IssueProperties(props: {
         ) : (
           plain(statusValue)
         )}
-      </Property>}
+      </PropertyRow>}
 
-      <Property name={t("views.tracker.group.kind")}>
+      <PropertyRow label={t("views.tracker.group.kind")}>
         {canEdit ? (
           <Picker
             label={t("views.tracker.group.kind")}
@@ -183,9 +175,9 @@ export function IssueProperties(props: {
         ) : (
           plain(kindValue)
         )}
-      </Property>
+      </PropertyRow>
 
-      <Property name={t("views.tracker.table.labels")}>
+      <PropertyRow label={t("views.tracker.table.labels")}>
         {canEdit ? (
           <Picker
             label={t("views.tracker.table.labels")}
@@ -206,9 +198,9 @@ export function IssueProperties(props: {
         ) : (
           plain(labelsValue)
         )}
-      </Property>
+      </PropertyRow>
 
-      <Property name={t("views.tracker.table.assignees")}>
+      <PropertyRow label={t("views.tracker.table.assignees")}>
         {canEdit ? (
           <Picker
             label={t("views.tracker.table.assignees")}
@@ -228,50 +220,58 @@ export function IssueProperties(props: {
         ) : (
           plain(peopleValue)
         )}
-      </Property>
+      </PropertyRow>
 
-      <Property under name={t("views.tracker.parent")}>
-        {issue.parent !== null && removable([issue.parent], toggleParent)}
-        {canEdit ? (
-          <Picker
-            label={t("views.tracker.parent")}
-            options={others}
-            selected={issue.parent !== null ? [String(issue.parent)] : []}
-            disabled={edit.saving}
-            arrow={false}
-            onPick={(v) => toggleParent(Number(v))}
-          >
-            {add(t(issue.parent !== null ? "views.tracker.changeParent" : "views.tracker.addParent"))}
-          </Picker>
-        ) : (
-          issue.parent === null && none
-        )}
-      </Property>
+      <PropertyRow label={t("views.tracker.parent")}>
+        <Values>
+          {issue.parent !== null && removable([issue.parent], toggleParent)}
+          {canEdit ? (
+            <Picker
+              label={t("views.tracker.parent")}
+              options={others}
+              selected={issue.parent !== null ? [String(issue.parent)] : []}
+              disabled={edit.saving}
+              arrow={false}
+              onPick={(v) => toggleParent(Number(v))}
+            >
+              {add(t(issue.parent !== null ? "views.tracker.changeParent" : "views.tracker.addParent"))}
+            </Picker>
+          ) : (
+            issue.parent === null && none
+          )}
+        </Values>
+      </PropertyRow>
 
-      <Property under name={t("views.tracker.waitsOn")}>
-        {removable(issue.blockedBy, toggleBlocker)}
-        {canEdit ? (
-          <Picker
-            label={t("views.tracker.waitsOn")}
-            multiple
-            options={others}
-            selected={issue.blockedBy.map(String)}
-            arrow={false}
-            disabled={edit.saving}
-            onPick={(v) => toggleBlocker(Number(v))}
-          >
-            {add(t("views.tracker.addBlocker"))}
-          </Picker>
-        ) : (
-          issue.blockedBy.length === 0 && none
-        )}
-      </Property>
+      <PropertyRow label={t("views.tracker.waitsOn")}>
+        <Values>
+          {removable(issue.blockedBy, toggleBlocker)}
+          {canEdit ? (
+            <Picker
+              label={t("views.tracker.waitsOn")}
+              multiple
+              options={others}
+              selected={issue.blockedBy.map(String)}
+              arrow={false}
+              disabled={edit.saving}
+              onPick={(v) => toggleBlocker(Number(v))}
+            >
+              {add(t("views.tracker.addBlocker"))}
+            </Picker>
+          ) : (
+            issue.blockedBy.length === 0 && none
+          )}
+        </Values>
+      </PropertyRow>
 
-      {unblocks.length > 0 && <Property under name={t("views.tracker.unblocks")}>{refs(unblocks)}</Property>}
+      {unblocks.length > 0 && (
+        <PropertyRow label={t("views.tracker.unblocks")}>
+          <Values>{refs(unblocks)}</Values>
+        </PropertyRow>
+      )}
 
       {issue.subTotal > 0 && (
-        <section className="mt-2 flex flex-col items-start gap-1 border-t pt-3 text-sm">
-          <h4 className="text-muted-foreground">{t("views.tracker.subIssues", { done: issue.subDone, total: issue.subTotal })}</h4>
+        <section className="mt-3 flex flex-col items-start gap-1 text-sm">
+          <h4 className="text-panel-dim">{t("views.tracker.subIssues", { done: issue.subDone, total: issue.subTotal })}</h4>
           <Progress value={(issue.subDone / issue.subTotal) * 100} className="mb-1 h-1.5" aria-label={t("views.tracker.progress")} />
           {refs(children.map((c) => c.number))}
         </section>

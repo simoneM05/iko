@@ -82,14 +82,22 @@ fn observer() -> &'static dyn TurnObserver {
     }
 }
 
-/// Archivio delle revisioni dei piani (tabella `plan_reviews` dell'host).
-pub trait PlanStore: Send + Sync {
+/// Per-run persistence supplied by the host. Drivers only report native events;
+/// they never decide which request metadata to save or open the app database.
+pub trait TurnStore: Send + Sync {
     /// Registra una nuova versione del piano; restituisce la revisione assegnata.
     fn record_review(&self, review: &plan_review::PlanReview) -> Result<i64, String>;
     /// Fa scadere le revisioni ancora aperte fra quelle date; restituisce
     /// `(plan_id, revision)` di quelle scadute davvero.
     fn expire_reviews(&self, parked: &[(String, i64)]) -> Result<Vec<(String, i64)>, String>;
+    /// A native Done with a session identity, not a synthetic EOF/Stop event.
+    /// A driver may still report Done on Stop; the store checks cancellation.
+    fn complete_turn(&self, _session_id: &str) {}
 }
+
+// Plan-only callers (including the post-approval Codex path) use the same
+// storage seam without providing any request metadata.
+pub use TurnStore as PlanStore;
 
 pub const TOOL_PERMISSION_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(300);
 
@@ -289,10 +297,9 @@ pub struct TurnCore {
     pub registry: Arc<ProcessRegistry>,
     pub engine_id: String,
     pub run_id: String,
-    /// Approval source of truth: plan events are persisted on arrival (the host's
-    /// engine/plan_review.rs, see [`PlanStore`]). None where driver internals and
-    /// test construction sites have no store - those paths produce no plan events.
-    pub plans: Option<Arc<dyn PlanStore>>,
+    /// Host storage seam for plans and successful-turn request metadata.
+    /// Driver internals and tests can leave it unset.
+    pub plans: Option<Arc<dyn TurnStore>>,
     /// Launch settings of a chat run eligible for background-follow-up
     /// parking (`Some` only for chat-sink claude runs). `None` — plugin
     /// turns, other engines, tests — keeps the old settle behavior:
@@ -1186,6 +1193,11 @@ impl TurnCore {
                 let gen_ms = state.take_gen_ms();
                 if let Some(id) = session_id {
                     self.adopt_session_id(state, &id, false);
+                }
+                if let (Some(store), Some(id)) = (&self.plans, state.native_session_id.as_deref()) {
+                    if !id.trim().is_empty() {
+                        store.complete_turn(id);
+                    }
                 }
                 let mut usage = usage;
                 self.settle_usage(state, usage.as_mut());

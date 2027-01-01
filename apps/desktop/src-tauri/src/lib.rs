@@ -702,6 +702,7 @@ pub fn run() {
             thock_git::stash::git_stash_apply,
             thock_git::stash::git_stash_drop,
             git::git_branches,
+            git::git_heads,
             git::git_checkout,
             git::git_create_branch,
             git::git_init,
@@ -749,6 +750,7 @@ pub fn run() {
             tasks::tasks_update,
             tasks::tasks_set_done,
             tasks::tasks_remove,
+            tasks::tasks_restore,
             tasks::tasks_claim_due,
             // metrics
             metrics::app_metrics,

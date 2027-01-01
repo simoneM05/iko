@@ -8,7 +8,7 @@ import { matchAppCommand, matchCompact, matchSideQuestion } from "../../../compo
 import { askSideQuestion, nothingToAskAbout, reopenSideQuestions } from "../side-question";
 import { compactRefusal } from "../compaction";
 import { useSplitStore } from "../split/store";
-import { openMcpSettings } from "@thock/mcp/features/mcp/labels";
+import { openPanelPage } from "@thock/workbench/panel-page";
 import { recordPrompt } from "../prompt-history";
 import { composePrompt, historyText, mentionToken, sentWith, type AttachmentRef } from "../attachment-refs";
 import { forgetCitedChats } from "../handoff/cited-chat";
@@ -139,7 +139,7 @@ export function useComposerActions({
       setDraft(sessionKey, "");
       clearImages();
       if (appCommand === "mcp") {
-        openMcpSettings(active.engine);
+        openPanelPage("mcp", active.engine);
         return;
       }
       const lead = texts.some((text) => text.summary) ? t("chat.freshStart.lead") : undefined;

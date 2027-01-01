@@ -4,7 +4,7 @@ import { errorText } from "@thock/ipc/errors";
 import { Button } from "@thock/ui/kit/primitives";
 import { setUiPref, useUiPrefs } from "@thock/ui/kit/ui-prefs";
 import { setTray, useTrayAvailable } from "@thock/workbench/features/tray/tray";
-import { IkoMark } from "./IkoMark";
+import { TrayMark } from "./TrayMark";
 
 /** Offers the icon in the computer's bar, once: any answer puts it away, and
  *  Settings › General keeps the switch. */
@@ -30,7 +30,7 @@ export function TrayOffer() {
       <div aria-hidden className="flex h-7 items-center justify-end gap-2 rounded-lg bg-(--k-glass-hover) px-2">
         <span className="size-1.5 rounded-full bg-muted-foreground/40" />
         <span className="size-1.5 rounded-full bg-muted-foreground/40" />
-        <span className="flex h-5 w-6 items-center justify-center rounded-md bg-(--k-glass-selected)"><IkoMark /></span>
+        <span className="flex h-5 w-6 items-center justify-center rounded-md bg-(--k-glass-selected)"><TrayMark /></span>
       </div>
       <div>
         <h2 className="font-medium">{t("tray.offerTitle")}</h2>

@@ -70,7 +70,7 @@ export function SkillCard({ tileId, skill, targets, engine, claude, pending, has
   const name = (target: SkillTargetInfo) => CLI_DISPLAY_NAMES[target.id] ?? target.label;
 
   return (
-    <GrowingCard tileId={tileId} label={skill.name} lit={on} style={toneStyle(look.color)} view={`${view}${confirming}`} onClosed={onClosed}>
+    <GrowingCard tileId={tileId} label={skill.name} lit={on} style={toneStyle(look.color)} view={`${view}${confirming}`} width={506} onClosed={onClosed}>
       {(close) => {
         const shut = () => close();
         const back = () => setView("main");

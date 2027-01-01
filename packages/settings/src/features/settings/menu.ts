@@ -6,8 +6,6 @@ import Receipt from "@thock/ui/icons/receipt";
 import Cpu from "@thock/ui/icons/cpu";
 import Bot from "@thock/ui/icons/bot";
 import FileText from "@thock/ui/icons/file-text";
-import Sparkles from "@thock/ui/icons/sparkles";
-import Plug from "@thock/ui/icons/plug";
 import Folder from "@thock/ui/icons/folder";
 import Keyboard from "@thock/ui/icons/keyboard";
 import Globe from "@thock/ui/icons/globe";
@@ -35,8 +33,6 @@ export const SETTINGS_MENU: readonly (readonly MenuEntry[])[] = [
     { id: "engines", labelKey: "prefs.menu.engines", icon: Cpu, pages: ["engines"] },
     { id: "agents", labelKey: "settings.agents", icon: Bot, pages: ["agents"] },
     { id: "prompts", labelKey: "settings.prompts", icon: FileText, pages: ["prompts"] },
-    { id: "skills", labelKey: "settings.skills", icon: Sparkles, pages: ["skills"] },
-    { id: "mcp", labelKey: "settings.mcp", icon: Plug, pages: ["mcp"] },
   ],
   [
     { id: "projects", labelKey: "settings.workspaces", icon: Folder, pages: ["workspaces", "archivedSessions", "grantedRoots"] },
@@ -45,6 +41,9 @@ export const SETTINGS_MENU: readonly (readonly MenuEntry[])[] = [
     { id: "about", labelKey: "settings.about", icon: Info, pages: ["about", "diagnostics"] },
   ],
 ];
+
+/** Old `?page=` values of what is now a page of the left panel. */
+export const PANEL_PAGES = ["skills", "mcp"] as const;
 
 /** Id of the entry that holds a page; a page no entry lists is its own. */
 export function menuEntryOf(page: string): string {

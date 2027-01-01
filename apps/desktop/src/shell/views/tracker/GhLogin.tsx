@@ -90,7 +90,7 @@ export function GhMenu({ login }: { login: Login }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="sm">
+        <Button variant="ghost" size="sm">
           <span aria-hidden className={cn("size-2 rounded-full", gh.enabled ? "bg-emerald-500" : "bg-muted-foreground/40")} />
           {gh.enabled ? t("views.tracker.ghInUse") : t("views.tracker.access")}
         </Button>

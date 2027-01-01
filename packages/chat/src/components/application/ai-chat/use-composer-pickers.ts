@@ -53,7 +53,7 @@ import { useChatStore } from "../../../features/chat/store";
 import type { AttachmentRef } from "../../../features/chat/attachment-refs";
 import { citeChat } from "../../../features/chat/handoff/cite-chat";
 import type { HandoffTarget } from "../../../features/chat/handoff/targets";
-import { openMcpSettings } from "@thock/mcp/features/mcp/labels";
+import { openPanelPage } from "@thock/workbench/panel-page";
 import { requestAccess } from "@thock/ipc/grant";
 import { joinPath } from "@thock/files/features/files/store";
 
@@ -272,7 +272,7 @@ export function useComposerPickers({
       if (entry.kind === "app" && entry.name === "mcp") {
         setSlash(null);
         editableRef.current?.focus();
-        openMcpSettings();
+        openPanelPage("mcp");
         return;
       }
       const el = editableRef.current;

@@ -5,7 +5,7 @@ import { IS_WINDOWS } from "@thock/ipc/platform";
 import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { GlassPanel } from "@thock/ui/kit/glass-panel";
 import { useTransparentPage } from "@thock/ui/hooks/use-transparent-page";
-import { IkoMark } from "./IkoMark";
+import { TrayMark } from "./TrayMark";
 import { TaskList } from "./TaskList";
 
 const hide = () => void ipc.tasksWindowHide().catch((error) => console.warn("[tasks] hide failed:", error));
@@ -56,7 +56,7 @@ export function TasksWindow() {
           }}
           className="flex h-11 shrink-0 items-center gap-2.5 border-t border-(--k-glass-line) px-4.5 text-left hover:bg-(--k-glass-hover)"
         >
-          <IkoMark />
+          <TrayMark />
           {t("tray.app")}
         </PlainButton>
       </GlassPanel>

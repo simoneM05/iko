@@ -58,15 +58,16 @@ export function HeaderActions({ children }: { children: ReactNode }) {
   return slots.actions && createPortal(children, slots.actions);
 }
 
-export function SearchField({ value, onChange, label, placeholder = label, onEnter }: {
+export function SearchField({ value, onChange, label, placeholder = label, onEnter, className }: {
   value: string;
   onChange: (value: string) => void;
   label: string;
   placeholder?: string;
   onEnter?: () => void;
+  className?: string;
 }) {
   return (
-    <label className="flex h-10 min-w-48 flex-[0_1_270px] cursor-text items-center gap-2.5 rounded-xl bg-muted px-3.5 focus-within:ring-[3px] focus-within:ring-ring/50 max-sm:flex-[1_1_100%] dark:bg-card">
+    <label className={cn("flex h-10 min-w-48 flex-[0_1_270px] cursor-text items-center gap-2.5 rounded-xl bg-muted px-3.5 focus-within:ring-[3px] focus-within:ring-ring/50 max-sm:flex-[1_1_100%] dark:bg-card", className)}>
       <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden />
       <input
         value={value}
@@ -77,7 +78,7 @@ export function SearchField({ value, onChange, label, placeholder = label, onEnt
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === "Enter" && !event.nativeEvent.isComposing) onEnter?.();
-          // Clears first; only an empty field lets Esc leave the settings.
+          // Clears first; only an empty field lets Esc leave the page.
           if (event.key === "Escape" && value) {
             event.preventDefault();
             event.stopPropagation();

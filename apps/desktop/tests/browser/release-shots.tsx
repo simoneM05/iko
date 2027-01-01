@@ -12,10 +12,11 @@
 // stay on the last one), ?commands with every command in sight,
 // ?asks the card an agent asks the user with (?asks=file, ?asks=show, ?asks=site other questions),
 // ?permit the card where Codex asks to run a command,
-// ?route=/settings?page=mcp the MCP page with invented servers,
+// ?panel=mcp the MCP page of the left panel with invented servers (also skills, tasks, tracker, artifacts),
 // ?crowd a full sidebar: six projects, a worktree and some 120 conversations,
 // ?click=A|B presses the buttons whose name starts with A, then B.
-const q = new URLSearchParams(location.search);
+// ?demo a day of work in every page of the panel, that answers when used (demo-data.ts).
+const q = new URLSearchParams((window as { shots?: string }).shots ?? location.search);
 localStorage.clear();
 localStorage.setItem("thock.language", q.get("lang") ?? "en");
 if (q.has("commands")) localStorage.setItem("thock.ui.prefs", JSON.stringify({ toolRows: "open" }));
@@ -55,7 +56,7 @@ answers.context_summary = "## Goal\nLet people check out **without an account**,
 const permissions = ["auto", "manual", "plan", "bypass"];
 const day = (add: number) => new Date(now + add * 24 * HOUR).toLocaleDateString("sv");
 const task = (id: number, text: string, dueDay: string | null, dueTime: string | null = null, doneAt: number | null = null) =>
-  ({ id, kind: dueTime ? "reminder" : "task", text, dueDay, dueTime, createdAt: now, doneAt, notifiedAt: null });
+  ({ id, text, notes: "", dueDay, dueTime, remindBefore: dueTime ? 0 : null, issue: null, createdAt: now, doneAt, notifiedAt: null });
 answers.tasks_list = [
   task(1, "Answer Ada about the refund", day(-1)), task(2, "Try the checkout as a guest", day(0), "23:30"),
   task(3, "Read the order emails again", day(1)), task(4, "New icon for mobile-app", null), task(5, "Move the backups", null, null, now),
@@ -114,6 +115,8 @@ answers.mcp_probe = ({ request }: { request: { entryId: string } }) => {
     .map(([tool, description, readOnly]) => ({ name: `${name}_${tool}`, description, readOnly }));
   return { status: name === "notion" ? "needs_auth" : "connected", message: null, tools: toolDetails.map((tool) => tool.name), toolCount: 4, toolDetails, serverName: name, protocolVersion: "2025-06-18", elapsedMs: 210 };
 };
+const demo = q.has("demo") ? (await import("./demo-data")).demo(now) : null;
+Object.assign(answers, demo?.answers);
 const callbacks = new Map<number, (event: unknown) => void>();
 const listeners = new Map<string, number[]>();
 answers["plugin:event|listen"] = ({ event, handler }: { event: string; handler: number }) => {
@@ -157,6 +160,7 @@ const { newPastedText } = await import("@thock/chat/features/chat/pasted-text");
 const { useCodexSignIn } = await import("@thock/chat/features/chat/codex-sign-in");
 const { askSideQuestion } = await import("@thock/chat/features/chat/side-question");
 const { raise } = await import("@thock/workbench/features/agent-requests");
+const { openPanelPage } = await import("@thock/workbench/panel-page");
 
 const workspace = (id: string, name: string, extra: object = {}) => ({
   id, name, path: `/home/ada/${name}`, lastOpenedAt: now, sortOrder: null, groupId: null, ...extra,
@@ -180,6 +184,10 @@ const sessions = [
   session("claude", "s6", "mobile-app", "Crash when the camera is denied", 50),
   session("claude", "s7", "infrastructure", "Nightly backups to a second region", 30),
 ];
+if (demo) {
+  workspaces.splice(0, workspaces.length, ...demo.workspaces);
+  sessions.splice(0, sessions.length, ...demo.sessions);
+}
 // ?crowd what a sidebar looks like after months of work.
 if (q.has("crowd")) {
   workspaces.push(workspace("w5", "docs-site", { icon: "book" }), workspace("w6", "scripts"));
@@ -215,6 +223,7 @@ const messages = [
   message(4, "assistant", "Yes. After 30 days the page asks for the email address and sends a new link. The old one stays invalid."),
 ];
 
+if (demo) messages.splice(0, messages.length, ...(demo.messagesOf.get("s1") as typeof messages));
 // ?files a reply that read and edited files, ?long forty more exchanges.
 if (q.has("files")) {
   const tool = (seq: number, text: string, path: string, args: object, result = "ok") => ({ ...message(seq, "tool", text), kind: "tool", path, args, result });
@@ -292,6 +301,7 @@ createRoot(document.getElementById("root")!).render(
     {q.get("route")?.startsWith("/settings") && <settingsModule.default />}
   </MemoryRouter>,
 );
+if (q.get("panel")) openPanelPage(q.get("panel") as Parameters<typeof openPanelPage>[0]);
 setTimeout(() => {
   useChatStore.setState({
     engines,
@@ -299,9 +309,11 @@ setTimeout(() => {
     openTabs: [active, { engine: "codex", sessionId: "s2", workspacePath: "/home/ada/storefront" }],
     workspaces,
     sessions,
-    unseen: { "claude/s3": true, ...(q.has("crowd") && { "claude/w3-1": true }) },
+    unseen: { ...(demo ? Object.fromEntries(demo.unread.map((chat) => [`${chat.engine}/${chat.sessionId}`, true])) : { "claude/s3": true }), ...(q.has("crowd") && { "claude/w3-1": true }) },
     streamingByKey: { ...(live && { [sessionKey(active.engine, active.sessionId, active.workspacePath)]: true }), [sessionKey("codex", "s2", "/home/ada/storefront")]: true },
     bySession: {
+      ...Object.fromEntries((demo?.sessions ?? []).map((chat) => [sessionKey(chat.engine, chat.sessionId, chat.workspacePath),
+        { ...EMPTY_SESSION, messages: demo!.messagesOf.get(chat.sessionId), streaming: demo!.working.some(({ sessionId }) => sessionId === chat.sessionId) }])),
       [sessionKey(active.engine, active.sessionId, active.workspacePath)]: {
         ...EMPTY_SESSION, messages, tasks, agentSteps, streaming: live, turnStartedAt: live ? now - 134_000 : null, usage: { input_tokens: 62_000, output_tokens: 1_800, model_context_window: 200_000 },
       },

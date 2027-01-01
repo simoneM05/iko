@@ -8,7 +8,8 @@ import { ownerOf } from "@thock/chat/features/chat/session-owner";
 import { requestTimelineJump } from "@thock/chat/features/chat/timeline-jump";
 import type { MessageSearchHit, SearchNear } from "@thock/ipc";
 import { isWeb } from "@thock/ipc/platform";
-import { icons } from "@thock/ui/kit/icons";
+import { icons, type IconName } from "@thock/ui/kit/icons";
+import { openPanelPage, type PanelPageId } from "@thock/workbench/panel-page";
 import { panesFor } from "./pane/blocks";
 import { setUiMode, type PaneId } from "./layout-state";
 import { shortcutKeys } from "@thock/workbench/features/shortcuts/keys";
@@ -16,13 +17,20 @@ import { useShortcutsStore } from "@thock/workbench/features/shortcuts/store";
 
 /** Palette label key for each pane command. */
 const PANE_TITLE: Record<PaneId, string> = {
-  tasks: "commands.openTasks",
   changes: "commands.openChanges",
   terminal: "commands.openTerminal",
   files: "commands.openFiles",
   artifacts: "commands.openArtifacts",
   site: "commands.openSite",
 };
+
+/** The pages of the left panel, as the strip draws them. */
+const PAGES: { page: PanelPageId; title: string; icon: IconName }[] = [
+  { page: "tasks", title: "commands.openTasks", icon: "tasks" },
+  { page: "tracker", title: "commands.openIssues", icon: "tracker" },
+  { page: "skills", title: "commands.openSkills", icon: "skill" },
+  { page: "mcp", title: "commands.openMcp", icon: "mcp" },
+];
 
 /** Every conversation in sidebar order, with the project it belongs to. */
 export function conversationCommands(
@@ -120,6 +128,12 @@ export function useShellCommands(input: {
         icon: icons.project,
         run: () => latest.current.onAddProject(),
       },
+      ...PAGES.map(({ page, title, icon }): CommandDef => ({
+        id: `shell:page:${page}`,
+        title: () => t(title),
+        icon: icons[icon],
+        run: () => openPanelPage(page),
+      })),
       ...panesFor(hasProject).map((pane): CommandDef => ({
         id: `shell:pane:${pane.id}`,
         title: () => t(PANE_TITLE[pane.id]),

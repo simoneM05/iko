@@ -263,6 +263,30 @@
   --k-line-card: oklch(1 0 0 / 14%);
 }
 
+/* The panel on the left (shell/panel) and what lies on it. */
+:root {
+  --k-panel: #fbfbfa;
+  --k-panel-strip: #f3f3f1;
+  --k-panel-dim: #6d6b66;
+  --k-panel-sheet: #ffffff;    /* a raised sheet: Today, the left part of a dialog */
+  --k-panel-well: #f1f1ef;     /* a column of a board */
+  --k-panel-card: #ffffff;     /* a card in it */
+  --k-panel-dialog: #ececea;   /* the outside of a two-part dialog */
+  --k-shadow-panel: inset 0 0 0 1px rgb(0 0 0 / 0.08), 0 2px 6px rgb(0 0 0 / 0.06), 0 26px 56px -18px rgb(0 0 0 / 0.2);
+  --k-text-row: calc(13px * var(--ui-font-scale, 1)); /* the second line of a row in the panel */
+  --k-ease-glide: cubic-bezier(0.22, 1, 0.36, 1);
+}
+.dark {
+  --k-panel: #20201f;
+  --k-panel-strip: #191918;
+  --k-panel-dim: #a5a39f;
+  --k-panel-sheet: #292928;
+  --k-panel-well: #191918;
+  --k-panel-card: #2a2a28;
+  --k-panel-dialog: #1a1a19;
+  --k-shadow-panel: inset 0 0 0 1px rgb(255 255 255 / 0.08), 0 2px 6px rgb(0 0 0 / 0.33), 0 26px 56px -18px rgb(0 0 0 / 0.67);
+}
+
 /* Sidebar hierarchy: the shadcn alias maps fg-2 to full foreground, so every
    row was as loud as the active one. Inside the sidebar rows and icons read
    softer; fg-1 stays for the active row, project names and New conversation.
@@ -332,6 +356,13 @@
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
+  --color-panel: var(--k-panel);
+  --color-panel-strip: var(--k-panel-strip);
+  --color-panel-dim: var(--k-panel-dim);
+  --color-panel-sheet: var(--k-panel-sheet);
+  --color-panel-well: var(--k-panel-well);
+  --color-panel-card: var(--k-panel-card);
+  --color-panel-dialog: var(--k-panel-dialog);
   --color-app: var(--k-bg-app);
   --color-frame: var(--k-bg-frame);
   --color-sheet: var(--k-bg-sheet);
@@ -459,8 +490,30 @@
 .k-root .k-press:active:not(:disabled) { transform: scale(0.97); }
 @keyframes k-pulse { 50% { opacity: 0.45; } }
 .k-pulse { animation: k-pulse 1.6s ease-in-out infinite; }
+/* The state of a chat in the panel (shell/sidebar/ChatList.tsx), with no
+ * colour and no sign beside the title. At work a light goes over the title;
+ * one that asks has an edge that breathes; a new reply flashes once. The
+ * phase comes from the clock (--k-phase), so rows at work move together. */
+@keyframes k-title-light { from { background-position: 120% 0; } to { background-position: -30% 0; } }
+@keyframes k-edge-breath { 0%, 100% { opacity: 0.12; } 50% { opacity: 0.5; } }
+@keyframes k-row-flash { from { background-color: color-mix(in oklab, var(--k-fg-1) 18%, transparent); } }
+.k-title-light {
+  color: transparent;
+  background: linear-gradient(100deg, var(--k-panel-dim) 38%, var(--k-fg-1) 50%, var(--k-panel-dim) 62%) 0 0 / 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  animation: k-title-light 2.4s linear var(--k-phase, 0s) infinite;
+}
+.k-edge-breath {
+  position: absolute; inset: 0; pointer-events: none;
+  border: 1px solid var(--k-fg-1); border-radius: inherit;
+  animation: k-edge-breath 3.6s ease-in-out var(--k-phase, 0s) infinite;
+}
+.k-row-flash { animation: k-row-flash 1.6s ease-out; }
 @media (prefers-reduced-motion: reduce) {
-  .k-pulse, .k-root .animate-spin { animation: none; }
+  .k-pulse, .k-root .animate-spin, .k-row-flash { animation: none; }
+  .k-title-light { animation: none; background: none; color: var(--k-panel-dim); }
+  .k-edge-breath { animation: none; opacity: 0.35; }
 }
 
 /* Bridge: the old conversation components (timeline, composer, panels) read
@@ -525,6 +578,20 @@
   --color-accent-600: var(--k-accent-text);
   --font-ui: var(--k-font-ui);
   --font-inter: var(--k-font-ui);
+}
+
+/* A project's tile (project-icons.tsx). The letter is drawn here, so it is not
+   part of the row's text. */
+.k-project-mark {
+  background-color: color-mix(in oklab, var(--k-project-color) 24%, transparent);
+  color: color-mix(in oklab, var(--k-project-color) 70%, var(--k-fg-1));
+}
+.k-project-mark > [data-letter]::before {
+  content: attr(data-letter);
+  display: block;
+  font-size: calc(12px * var(--ui-font-scale, 1));
+  font-weight: 700;
+  line-height: 1;
 }
 
 /* The color the user gave a chat (features/chat/chat-color.ts): close in lightness

@@ -67,6 +67,10 @@ export interface SessionMeta {
   /** In-app channel this session last ran. Spawn injects that channel's env;
    * native CLI files stay official. Absent until a send remembers one. */
   provider?: string | null;
+  /** GitHub issue the conversation is about: the one its first message names. */
+  issueUrl?: string | null;
+  /** The last GitHub pull request the conversation opened. */
+  pullUrl?: string | null;
 }
 
 export type TodoStatus = "pending" | "active" | "complete" | "blocked" | "dropped";
@@ -2334,6 +2338,9 @@ export const ipc = {
   gitStashApply: (path: string, id: string, drop: boolean) =>
     invoke<void>("git_stash_apply", { path, id, drop }),
   gitStashDrop: (path: string, id: string) => invoke<void>("git_stash_drop", { path, id }),
+  /** The branch each folder is on; without one (no repository, no commit, no
+   *  branch) a folder is not in the answer. */
+  gitHeads: (paths: string[]) => invoke<Record<string, string>>("git_heads", { paths }),
   gitBranches: (path: string) => invoke<BranchInfo[]>("git_branches", { path }),
   gitCheckout: (path: string, branch: string) =>
     invoke<void>("git_checkout", { path, branch }),

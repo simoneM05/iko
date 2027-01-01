@@ -53,6 +53,7 @@ pub use thock_engine_qoder::qoder;
 pub(crate) use thock_acp::qoder_session;
 pub mod mcp_tools;
 mod reader;
+mod turn_store;
 pub(crate) use thock_engine_api::registry;
 pub use thock_core::process::resolve;
 
@@ -270,6 +271,25 @@ fn ensure_plan_approval(
     Ok(())
 }
 
+/// Validate the caller's intent before an adapter can substitute one of its defaults.
+/// Missing is distinct from incompatible: only a non-bypass engine default may be implicit.
+fn ensure_launch_permission(engine: &dyn Engine, requested: Option<&str>) -> Result<(), String> {
+    let id = engine.id();
+    let requested = requested.filter(|mode| !mode.trim().is_empty());
+    ensure_plan_approval(id, engine, requested)?;
+    let supported = engine.supported_permissions();
+    match requested {
+        // Codex has a separate isolated plugin path, not a composer mode.
+        Some(codex_read_only::PERMISSION) if id == "codex" => Ok(()),
+        Some(mode) if supported.contains(&mode) => Ok(()),
+        Some(_) => Err(format!(
+            "engine {id} does not support the requested permission mode"
+        )),
+        None if supported.first().is_some_and(|mode| *mode != "bypass") => Ok(()),
+        None => Err(format!("engine {id} requires an explicit permission mode")),
+    }
+}
+
 /// What a running claude process was started with, besides the per-message
 /// preferences: granted folders, app switches and the CLI's own files.
 fn claude_context(db: &crate::db::Db, workspace: &Path) -> Option<[u8; 32]> {
@@ -278,6 +298,25 @@ fn claude_context(db: &crate::db::Db, workspace: &Path) -> Option<[u8; 32]> {
     let switches = vec![u8::from(settings.claude_ai_connectors), u8::from(settings.claude_browser), u8::from(settings.app_control == Some(true))];
     let access = serde_json::to_vec(&crate::mcp::access::rules(workspace, false)).ok()?;
     thock_engine_claude::claude_reuse::context_signature(workspace, &[roots, switches, access])
+}
+
+/// Keep the request selector across sends without promoting model names reported in the stream.
+/// Explicit picks and new sessions never need a database lookup.
+fn requested_session_model(
+    db: &crate::db::Db,
+    engine: &str,
+    session_id: Option<&str>,
+    model: Option<String>,
+) -> Result<Option<String>, String> {
+    if let Some(model) = model.filter(|model| !model.trim().is_empty()) {
+        return Ok(Some(model));
+    }
+    let Some(session_id) = session_id.filter(|id| !id.trim().is_empty()) else {
+        return Ok(None);
+    };
+    db.session_model(engine, session_id)
+        .map(|model| model.filter(|model| !model.trim().is_empty()))
+        .map_err(|error| format!("failed to read the {engine} session model: {error}"))
 }
 
 /// Resolved launch parameters for one send: request, binary, built command.
@@ -289,6 +328,7 @@ struct Launch {
     engine_impl: Box<dyn Engine>,
 }
 fn prepare_launch(
+    db: &crate::db::Db,
     engine: &str,
     workspace_path: &str,
     session_id: Option<String>,
@@ -310,7 +350,7 @@ fn prepare_launch(
     // Disabling still gates sending. Channel settings apply to this child below;
     // native CLI files remain the official configuration.
     crate::config::ensure_engine_enabled(engine)?;
-    ensure_plan_approval(engine, engine_impl.as_ref(), permission.as_deref())?;
+    ensure_launch_permission(engine_impl.as_ref(), permission.as_deref())?;
     // The tool allowlist is a hard constraint: if the engine cannot honor it, refuse to start (never degrade to unconstrained).
     let allowed_tools = match allowed_tools {
         Some(tools) if !tools.is_empty() => {
@@ -350,8 +390,7 @@ fn prepare_launch(
         .transpose()?
         .unwrap_or_default();
     let settings = crate::settings::read_settings().unwrap_or_default();
-    let model = model
-        .filter(|m| !m.trim().is_empty())
+    let model = requested_session_model(db, engine, session_id.as_deref(), model)?
         .or_else(|| settings.default_models.get(engine).cloned())
         .filter(|m| !m.trim().is_empty());
     let model = if engine == "claude" {
@@ -648,13 +687,22 @@ async fn send_message_inner_with_sink(
         let workspace = PathBuf::from(&workspace_path);
         let db = Arc::clone(&state.db);
         let dir = workspace.clone();
-        let context = tauri::async_runtime::spawn_blocking(move || claude_context(&db, &dir))
-            .await
-            .map_err(|e| e.to_string())?;
+        let requested_permission = permission.clone();
+        let session = session_id.clone();
+        let requested_model = model.clone();
+        let (context, followup_model) = tauri::async_runtime::spawn_blocking(move || {
+            crate::config::ensure_engine_enabled("claude")?;
+            ensure_launch_permission(&claude::ClaudeEngine::new(), requested_permission.as_deref())?;
+            let model =
+                requested_session_model(&db, "claude", session.as_deref(), requested_model)?;
+            Ok::<_, String>((claude_context(&db, &dir), model))
+        })
+        .await
+        .map_err(|e| e.to_string())??;
         let images = image_paths.clone().unwrap_or_default();
         let effective = effective_prompt(&prompt, prompt_contributions.clone());
         let prefs = registry::FollowupPrefs {
-            model: model.clone(),
+            model: followup_model,
             effort: effort.clone(),
             permission: permission.clone(),
             provider_id: provider_id.clone(),
@@ -785,9 +833,11 @@ pub async fn prewarm_omp_session(
     let effort_for_launch = effort.clone();
     let permission_for_launch = permission.clone();
     let provider_for_launch = provider_id.clone();
+    let db = Arc::clone(&state.db);
     let (mut launch, child_search_path) =
         tauri::async_runtime::spawn_blocking(move || -> Result<_, String> {
             let launch = prepare_launch(
+                &db,
                 "omp",
                 &ws,
                 session_for_launch,
@@ -909,6 +959,21 @@ async fn send_reserved(
     let db = Arc::clone(&state.db);
     let engine_for_launch = engine.clone();
     let workspace_for_launch = workspace_path.clone();
+    // Pin the original request, not the adapter's alias or a provider report.
+    // Side turns and compaction do not change the conversation's selection.
+    let selection = if Arc::ptr_eq(&sink, &state.sink) && native_compact != Some(true) {
+        model.as_ref().filter(|model| !model.trim().is_empty()).map(|model| {
+            turn_store::RequestedModel {
+                engine: engine.clone(),
+                model: model.clone(),
+                stamp: crate::db::next_write_stamp(),
+                killed: Arc::clone(&killed),
+            }
+        })
+    } else {
+        None
+    };
+    let store = turn_store::turn_store(&db, selection);
     let (mut launch, child_search_path, context) =
         tauri::async_runtime::spawn_blocking(move || -> Result<_, String> {
             // Every user-granted directory rides along as a launch argument, so
@@ -926,6 +991,7 @@ async fn send_reserved(
                 .then(|| claude_context(&db, Path::new(&workspace_for_launch)))
                 .flatten();
             let launch = prepare_launch(
+                &db,
                 &engine_for_launch,
                 &workspace_for_launch,
                 session_id,
@@ -976,6 +1042,7 @@ async fn send_reserved(
             killed,
             reader_abort,
             Some(spec),
+            store,
         )
         .await;
     }
@@ -1022,6 +1089,7 @@ async fn send_reserved(
             killed,
             reader_abort,
             None,
+            store,
         )
         .await;
     }
@@ -1089,6 +1157,7 @@ async fn send_reserved(
                     killed: Arc::clone(&killed),
                     reader_abort: Arc::clone(&reader_abort),
                     comparison_model: launch.comparison_model.clone(),
+                    store: Arc::clone(&store),
                     followup: followup.clone(),
                     accept,
                 };
@@ -1228,7 +1297,7 @@ async fn send_reserved(
             registry: Arc::clone(&state.processes),
             engine_id: engine.clone(),
             run_id: run_id.clone(),
-            plans: Some(crate::engine::plan_review::plan_store(&state.db)),
+            plans: Some(store),
             // Only chat claude runs park for a background follow-up turn;
             // snapshot the launch settings so a later send can detect drift.
             followup,
@@ -1285,6 +1354,7 @@ async fn send_host_stream(
     killed: Arc<std::sync::atomic::AtomicBool>,
     reader_abort: Arc<std::sync::OnceLock<tokio::task::AbortHandle>>,
     omp_daemon_spec: Option<omp_daemon::OmpDaemonSpec>,
+    store: Arc<dyn thock_engine_api::turn::TurnStore>,
 ) -> Result<SendResult, String> {
     let pid = next_virtual_pid();
     let entry = ChildEntry {
@@ -1312,7 +1382,7 @@ async fn send_host_stream(
         registry: Arc::clone(&state.processes),
         engine_id: engine.clone(),
         run_id: run_id.clone(),
-        plans: Some(crate::engine::plan_review::plan_store(&state.db)),
+        plans: Some(store),
         // Host-stream engines never emit BackgroundTasks; no follow-up parking.
         followup: None,
     };
@@ -2115,7 +2185,7 @@ mod prompt_contribution_tests {
 mod mcp_access_tests;
 
 #[cfg(test)]
-mod codebuddy_launch_tests {
+mod launch_tests {
     use super::*;
 
     struct ScratchHome {
@@ -2129,7 +2199,7 @@ mod codebuddy_launch_tests {
         fn new() -> Self {
             let lock = crate::paths::HOME_ENV_LOCK.lock();
             let dir = std::env::temp_dir().join(format!(
-                "thock-codebuddy-launch-test-{}",
+                "thock-engine-launch-test-{}",
                 uuid::Uuid::new_v4()
             ));
             std::fs::create_dir_all(&dir).unwrap();
@@ -2161,6 +2231,91 @@ mod codebuddy_launch_tests {
     }
 
     #[test]
+    fn resumed_launch_prefers_the_recorded_request_model_over_the_engine_default() {
+        let home = ScratchHome::new();
+        let db = crate::db::Db::open_at(&home.dir.join("test.db")).unwrap();
+        let workspace = home.dir.join("workspace");
+        crate::paths::ensure_dirs().unwrap();
+        let mut settings = crate::settings::AppSettings::default();
+        settings
+            .default_models
+            .insert("omp".into(), "provider/default".into());
+        crate::settings::persist_settings(&mut settings).unwrap();
+        db.remember_session_model("omp", "resume", "relay/session-model", 1)
+            .unwrap();
+        db.remember_session_model("pi", "only-pi", "other-engine/model", 2)
+            .unwrap();
+        for (session, requested, expected) in [
+            (Some("resume"), None, "relay/session-model"),
+            (Some("resume"), Some(" "), "relay/session-model"),
+            (Some("resume"), Some("provider/override"), "provider/override"),
+            (Some("only-pi"), None, "provider/default"),
+            (None, None, "provider/default"),
+        ] {
+            let launch = prepare_launch(
+                &db,
+                "omp",
+                workspace.to_str().unwrap(),
+                session.map(str::to_string),
+                "hello".into(),
+                Vec::new(),
+                None,
+                None,
+                requested.map(str::to_string),
+                None,
+                None,
+                Vec::new(),
+                None,
+                None,
+                None,
+                false,
+                ContextOff::default(),
+            )
+            .unwrap();
+            assert_eq!(launch.req.model.as_deref(), Some(expected), "{session:?} {requested:?}");
+        }
+    }
+
+    #[test]
+    fn launch_refuses_to_turn_an_unsupported_or_missing_permission_into_bypass() {
+        let home = ScratchHome::new();
+        let db = crate::db::Db::open_at(&home.dir.join("test.db")).unwrap();
+        let workspace = home.dir.join("workspace");
+        let launch = |engine, permission: Option<&str>| {
+            prepare_launch(
+                &db,
+                engine,
+                workspace.to_str().unwrap(),
+                None,
+                "hello".into(),
+                Vec::new(),
+                None,
+                None,
+                None,
+                None,
+                permission.map(str::to_string),
+                Vec::new(),
+                None,
+                None,
+                None,
+                false,
+                ContextOff::default(),
+            )
+        };
+        for engine in ["grok", "qoder", "qoder-cn"] {
+            for mode in [None, Some(" "), Some("auto"), Some("manual"), Some("plan"), Some("typo")] {
+                assert!(launch(engine, mode).is_err(), "{engine}: {mode:?}");
+            }
+            assert_eq!(
+                launch(engine, Some("bypass")).unwrap().req.permission.as_deref(),
+                Some("bypass")
+            );
+        }
+        assert!(launch("pi", Some("bypass")).is_err());
+        assert!(launch("local", None).is_ok());
+    }
+
+    #[test]
     fn channel_model_reaches_overlay_when_request_has_no_model() {
         let home = ScratchHome::new();
         let mut config = crate::config::CliConfig::default();
@@ -2177,7 +2332,9 @@ mod codebuddy_launch_tests {
         )
         .unwrap();
 
+        let db = crate::db::Db::open_at(&home.dir.join("test.db")).unwrap();
         let launch = prepare_launch(
+            &db,
             "codebuddy",
             home.dir.join("workspace").to_str().unwrap(),
             None,

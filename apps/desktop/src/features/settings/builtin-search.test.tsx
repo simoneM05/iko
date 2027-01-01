@@ -88,7 +88,6 @@ import { WorkspacesSection } from "@thock/settings/features/settings/WorkspacesS
 import { UsageSection } from "@thock/settings/features/settings/UsageSection";
 import { useChatStore } from "@thock/chat/features/chat/store";
 import { ShortcutsSection } from "@thock/settings/features/shortcuts/ShortcutsSection";
-import { SkillsSection } from "@thock/agents/features/skills/SkillsSection";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
   true;
@@ -169,7 +168,6 @@ const PAGES: PageSpec[] = [
   { page: "diagnostics", render: () => <PerformanceDiagnosticsSection /> },
   { page: "agents", render: () => <BotsPane /> },
   { page: "prompts", render: () => <PromptsPane /> },
-  { page: "skills", render: () => <SkillsSection /> },
   { page: "workspaces", render: () => <WorkspacesSection /> },
   // Remote access indexes no rows: the page is reached by its name alone.
   { page: "webAccess", render: () => <WebAccessSection /> },

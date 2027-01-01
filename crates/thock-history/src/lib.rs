@@ -10,6 +10,7 @@ pub mod claude_sessions;
 pub mod discovery;
 pub mod edit;
 mod extract;
+mod github_links;
 pub mod images;
 pub mod reader;
 pub mod scanner;
@@ -145,6 +146,13 @@ pub struct SessionMeta {
     /// onto the child; native CLI files stay official. Absent until a send
     /// remembers one — the engine default `current` then applies.
     pub provider: Option<String>,
+    /// The GitHub issue the conversation is about: the one its first message
+    /// names.
+    #[serde(default)]
+    pub issue_url: Option<String>,
+    /// The last GitHub pull request the conversation opened.
+    #[serde(default)]
+    pub pull_url: Option<String>,
 }
 
 /// A native session file discovered on disk, matched to a workspace.

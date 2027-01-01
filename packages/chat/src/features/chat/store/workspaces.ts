@@ -8,7 +8,6 @@ import { parseDraftSessionKey, persistTabs, sessionKey, type ActiveSession } fro
 import { persistSettings } from "./settings-persist";
 import { dropComposerState } from "./attachments";
 import { withoutPendingPlanReviews } from "./plan-review";
-import { setChatOrder } from "../chat-order";
 import type { ChatStore } from "./types";
 import type { StoreGet, StoreSet } from "./context";
 
@@ -134,7 +133,6 @@ export function createWorkspaceActions(
         await ipc.removeWorkspace(id);
         await get().refreshWorkspaces();
         set({ actionError: null });
-        setChatOrder(id, null);
         if (!removedPath) return;
         // The composer's per-root picker caches die with the workspace.
         pruneMentionIndex(removedPath);

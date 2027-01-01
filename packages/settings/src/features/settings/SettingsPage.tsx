@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import LayoutGrid from "@thock/ui/icons/layout-grid";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -11,10 +11,11 @@ import type { SettingsNavTab } from "../../components/application/settings/setti
 import { settingsRegistry, useRegistry, type SettingsSectionDef } from "@thock/ipc/registry";
 import { useChatStore } from "@thock/chat/features/chat/store";
 import { ENGINE_IDS, type EngineId } from "@thock/workbench/features/settings/providers";
+import { openPanelPage } from "@thock/workbench/panel-page";
 import { CliHeaderActions } from "./CliHeaderActions";
 import { orderByStoredKeys, useCliNavOrder } from "@thock/ipc/cli-nav-order";
 import { settingsSearchEntries } from "./settings-search";
-import { menuEntryOf, PAGE_ALIASES, SETTINGS_MENU } from "./menu";
+import { menuEntryOf, PAGE_ALIASES, PANEL_PAGES, SETTINGS_MENU } from "./menu";
 // Side-effect import: registers all builtin sections into settingsRegistry
 // (and their page-internal search rows, see ./sections).
 import "./sections";
@@ -109,8 +110,20 @@ export default function SettingsPage() {
     return map;
   }, [groups]);
 
-  // Unknown pages fall back to General.
   const rawPage = searchParams.get("page") ?? "general";
+  // Skills and MCP left the settings: their old address closes them and asks
+  // the left panel for the page.
+  const panelPage = PANEL_PAGES.find((id) => id === rawPage);
+  const panelEngine = searchParams.get("engine");
+  useEffect(() => {
+    if (!panelPage) return;
+    navigate("/", { replace: true });
+    openPanelPage(panelPage, panelEngine);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [panelPage, panelEngine]);
+  if (panelPage) return null;
+
+  // Unknown pages fall back to General.
   const wanted = PAGE_ALIASES[rawPage] ?? rawPage;
   const page = sections.some((def) => def.key === wanted) ? wanted : "general";
   return (

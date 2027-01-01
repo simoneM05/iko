@@ -1,5 +1,4 @@
-import { lazy, Suspense, type ComponentType } from "react";
-import { useTranslation } from "react-i18next";
+import type { ComponentType } from "react";
 import i18n from "@thock/i18n";
 import type { SettingsNavItem } from "../../components/application/settings/settings-shell";
 import { EngineIcon } from "@thock/ui/components/foundations/icons/engine-icon";
@@ -51,42 +50,6 @@ const engineNavIcon = (engine: EngineId): SettingsNavItem["icon"] => {
   return EngineNavIcon;
 };
 
-/**
- * Capability pages (Skills / MCP) load lazily: opening ordinary settings must
- * not scan skill directories, touch the network or read MCP config files.
- * The fallback is a quiet line — the settings shell already shows the title.
- */
-function lazySection(
-  loader: () => Promise<{ default: ComponentType }>,
-): ComponentType {
-  const Lazy = lazy(loader);
-  return function LazySettingsSection() {
-    const { t } = useTranslation();
-    return (
-      <Suspense
-        fallback={
-          <p className="py-8 text-body-2-regular text-text-tertiary">
-            {t("common.loading")}
-          </p>
-        }
-      >
-        <Lazy />
-      </Suspense>
-    );
-  };
-}
-
-const LazySkillsSection = lazySection(() =>
-  import("@thock/agents/features/skills/SkillsSection").then((module) => ({
-    default: module.SkillsSection,
-  })),
-);
-const LazyMcpSection = lazySection(() =>
-  import("@thock/mcp/features/mcp/McpSection").then((module) => ({
-    default: module.McpSection,
-  })),
-);
-
 interface PageDef {
   key: string;
   label: () => string;
@@ -109,8 +72,6 @@ const PAGES: PageDef[] = [
   { key: "engines", label: () => i18n.t("prefs.menu.engines"), component: EnginesSection },
   { key: "agents", label: () => i18n.t("settings.agents"), component: BotsPane },
   { key: "prompts", label: () => i18n.t("settings.prompts"), component: PromptsPane },
-  { key: "skills", label: () => i18n.t("settings.skills"), component: LazySkillsSection },
-  { key: "mcp", label: () => i18n.t("settings.mcp"), component: LazyMcpSection },
   { key: "workspaces", label: () => i18n.t("settings.workspaces"), component: WorkspacesSection },
   { key: "archivedSessions", label: () => i18n.t("prefs.tabs.archive"), component: ArchivedSessionsSection },
   // The web bridge never routes the grant commands.

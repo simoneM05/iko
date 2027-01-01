@@ -21,8 +21,7 @@ import type { SettingsSearchEntry } from "./settings-search";
  * Usage's charts, About's community block) index nothing: their page name is
  * the entry, and searching *their* content is a data search, not a settings
  * search. Pages whose lists hang off a fixed control index that control
- * instead: the Workspaces Groups/Projects/Authorized folders sections, the
- * Skills and
+ * instead: the Workspaces Groups/Projects/Authorized folders sections and the
  * Agents & prompts pane tabs.
  */
 

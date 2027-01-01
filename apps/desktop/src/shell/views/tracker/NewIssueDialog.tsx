@@ -3,9 +3,8 @@ import { useTranslation } from "react-i18next";
 import LoaderCircle from "@thock/ui/icons/loader-circle";
 import Plus from "@thock/ui/icons/plus";
 import { ipc, type GithubIssue } from "@thock/ipc/ipc";
+import { TwoPartDialog } from "@thock/ui/kit/panel-page";
 import { Button } from "@thock/ui/shadcn/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@thock/ui/shadcn/dialog";
-import { Input } from "@thock/ui/shadcn/input";
 import { Skeleton } from "@thock/ui/shadcn/skeleton";
 import { errorKey } from "./errors";
 import { IssueProperties } from "./IssueProperties";
@@ -34,7 +33,7 @@ const DRAFT: GithubIssue = {
 };
 
 /**
- * A new issue: same layout, editor and properties as an open one, sent to
+ * A new issue: same dialog, editor and properties as an open one, sent to
  * GitHub all at once. A refusal keeps everything that was written.
  */
 export function NewIssueDialog(props: {
@@ -96,77 +95,68 @@ export function NewIssueDialog(props: {
     }
   };
 
-  return (
-    <Dialog open onOpenChange={(open) => !open && close()}>
-      <DialogContent
-        className="flex max-h-[88vh] flex-col gap-0 p-0 sm:max-w-5xl"
-        onOpenAutoFocus={(e) => {
-          e.preventDefault();
-          title.current?.focus();
+  const left = (
+    <div className="flex flex-auto flex-col gap-4">
+      {/* Radix focuses the dialog's first field by itself: this one. */}
+      <input
+        ref={title}
+        autoFocus
+        value={draft.title}
+        aria-label={t("views.tracker.titleLabel")}
+        placeholder={t("views.tracker.titleLabel")}
+        onChange={(e) => {
+          const next = e.target.value;
+          setDraft((d) => ({ ...d, title: next }));
         }}
-        onEscapeKeyDown={(e) => {
-          if (!leaving) return;
-          setLeaving(false);
-          e.preventDefault();
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) void create();
         }}
-      >
-        <DialogHeader className="gap-1 border-b px-6 pt-5 pb-4 text-left">
-          <DialogTitle>{t("views.tracker.newIssue")}</DialogTitle>
-          <DialogDescription>{props.repo}</DialogDescription>
-        </DialogHeader>
-        {error && (
-          <p role="alert" className="border-b border-destructive/40 bg-destructive/10 px-6 py-2 text-sm text-destructive">
-            {t(error)}
-          </p>
-        )}
-        <div className="grid min-h-0 flex-auto grid-cols-1 overflow-y-auto md:grid-cols-[minmax(0,1fr)_320px] md:overflow-hidden">
-          <div className="flex min-h-0 flex-col gap-4 p-6 md:overflow-y-auto">
-            <Input
-              ref={title}
-              value={draft.title}
-              aria-label={t("views.tracker.titleLabel")}
-              placeholder={t("views.tracker.titleLabel")}
-              onChange={(e) => {
-                const next = e.target.value;
-                setDraft((d) => ({ ...d, title: next }));
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) void create();
-              }}
-              className="h-10 text-base font-medium md:text-base"
-            />
-            <Suspense fallback={<Skeleton className="h-[42vh] min-h-56" />}>
-              <MarkdownEditor
-                value={body}
-                label={t("views.tracker.description")}
-                placeholder={t("views.tracker.bodyPlaceholder")}
-                onChange={setBody}
-                onSubmit={() => void create()}
-                className="h-[42vh] min-h-56"
-              />
-            </Suspense>
-          </div>
-          <aside className="min-w-0 border-t bg-muted/20 p-4 md:overflow-y-auto md:border-t-0 md:border-l">
-            <IssueProperties draft path={props.path} issue={draft} index={props.index} canEdit edit={edit} onOpen={() => {}} onError={setError} />
-          </aside>
+        className="w-full rounded-md bg-transparent text-[27px] leading-[1.25] font-semibold tracking-[-0.02em] text-fg-1 outline-none placeholder:text-panel-dim"
+      />
+      {error && (
+        <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+          {t(error)}
+        </p>
+      )}
+      <Suspense fallback={<Skeleton className="h-56" />}>
+        <MarkdownEditor
+          value={body}
+          label={t("views.tracker.description")}
+          placeholder={t("views.tracker.bodyPlaceholder")}
+          onChange={setBody}
+          onSubmit={() => void create()}
+          className="min-h-56"
+        />
+      </Suspense>
+      {leaving && (
+        <div className="sticky bottom-0 z-2 flex flex-wrap items-center gap-2 rounded-xl border bg-popover px-3 py-2 shadow-md">
+          <UnsavedPrompt onDiscard={props.onClose} onKeep={() => setLeaving(false)} />
         </div>
-        <DialogFooter className="items-center border-t px-6 py-3">
-          {leaving ? (
-            <UnsavedPrompt onDiscard={props.onClose} onKeep={() => setLeaving(false)} />
-          ) : (
-            <>
-              <span className="mr-auto text-xs text-muted-foreground">{t("views.tracker.createHint")}</span>
-              <Button variant="ghost" size="sm" disabled={creating} onClick={close}>
-                {t("common.cancel")}
-              </Button>
-              <Button size="sm" disabled={creating} onClick={() => void create()}>
-                {creating ? <LoaderCircle className="animate-spin" /> : <Plus />}
-                {t(creating ? "views.tracker.creating" : "views.tracker.create")}
-              </Button>
-            </>
-          )}
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+      )}
+    </div>
+  );
+
+  return (
+    <TwoPartDialog
+      open
+      size="issue"
+      label={t("views.tracker.newIssue")}
+      onOpenChange={(open) => !open && close()}
+      onEscapeKeyDown={(e) => {
+        if (!leaving) return;
+        setLeaving(false);
+        e.preventDefault();
+      }}
+      left={left}
+      right={
+        <>
+          <Button className="mb-3 h-[42px] w-full rounded-xl" title={t("views.tracker.createHint")} disabled={creating} onClick={() => void create()}>
+            {creating ? <LoaderCircle className="animate-spin motion-reduce:animate-none" /> : <Plus />}
+            {t(creating ? "views.tracker.creating" : "views.tracker.create")}
+          </Button>
+          <IssueProperties draft path={props.path} issue={draft} index={props.index} canEdit edit={edit} onOpen={() => {}} onError={setError} />
+        </>
+      }
+    />
   );
 }

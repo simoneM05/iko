@@ -4,10 +4,10 @@ import "@thock/i18n";
 import { ipc, type GithubIssue, type Workspace } from "@thock/ipc/ipc";
 import { TrackerPage } from "../../src/shell/views/tracker/TrackerPage";
 
-/** The real TrackerPage with the IPC calls replaced by fixed issues: a map
+/** The real TrackerPage with the IPC calls replaced by fixed issues: one
  *  (#1) with sub-issues and dependencies, plus loose issues. Query flags:
  *  ?private (not found), ?nogh (no relations, gh not allowed), ?dark,
- *  ?view=map|list|board, ?open=<number> (issue dialog), ?partial (more open
+ *  ?open=<number> (issue dialog), ?partial (more open
  *  issues than were read; searching "vecchia" finds #812 on "GitHub"). */
 const issue = (number: number, title: string, over: Partial<GithubIssue> = {}): GithubIssue => ({
   number, title, url: "", closed: false, labels: [], assignees: [], comments: 0, updatedAt: `2026-12-${String(15 - (number % 10)).padStart(2, "0")}T10:00:00Z`,
@@ -73,18 +73,19 @@ ipc.gitGithubChoices = async () => ({
 ipc.gitWorkspaceAvatar = async () => null;
 if (q.has("private")) ipc.gitGithubIssues = () => Promise.reject("github.err.not_found");
 if (q.has("dark")) document.documentElement.classList.add("dark");
-if (q.get("view")) localStorage.setItem("thock.tracker.view", q.get("view")!);
 if (q.get("open")) {
   setTimeout(() => [...document.querySelectorAll<HTMLElement>("button[aria-label]")].find((b) => b.getAttribute("aria-label")?.startsWith(`#${q.get("open")} `))?.click(), 1200);
 }
 createRoot(document.getElementById("root")!).render(
-  <div className="flex h-screen flex-col bg-sheet">
+  <div className="flex h-screen flex-col bg-panel">
     <TrackerPage
       workspaces={[
         { id: "a", name: "thock", path: "/p", icon: "keyboard" } as Workspace,
         { id: "b", name: "volantino", path: "/w", icon: "briefcase" } as Workspace,
       ]}
       activePath="/p"
+      onWork={() => {}}
+      onClose={() => {}}
     />
   </div>,
 );

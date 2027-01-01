@@ -827,7 +827,7 @@ describe("the Browser panel", () => {
 
     it("a link in Settings goes outside: they cover the panel", () => {
       const open = vi.spyOn(useSites.getState(), "open");
-      window.location.hash = "#/settings?page=skills";
+      window.location.hash = "#/settings?page=proxy";
       try {
         expect(openLink("https://example.com/a")).toBe(false);
       } finally {

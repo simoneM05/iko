@@ -6,6 +6,7 @@ import { ipc, type SessionMeta } from "@thock/ipc";
 import { useChatStore } from "@thock/chat/features/chat/store";
 import { sessionKey } from "@thock/chat/features/chat/store/persistence";
 import { TooltipProvider } from "@thock/ui/shadcn/tooltip";
+import { setUiPref } from "@thock/ui/kit/ui-prefs";
 import { useChatSelection } from "@thock/workbench/features/select/selection";
 import { ProjectSidebar } from "./ProjectSidebar";
 
@@ -19,7 +20,7 @@ const meta = (id: string, more: Partial<SessionMeta> = {}): SessionMeta => ({
 const thread = (id: string, extra: object = {}) => ({ id: `codex/${id}`, label: `Chat ${id}`, time: "", engine: "codex", ...extra });
 type Sections = ComponentProps<typeof ProjectSidebar>["sections"];
 
-describe("choosing many conversations in the project list", () => {
+describe("choosing many conversations in the list", () => {
   let container: HTMLDivElement;
   let root: Root;
   const onSelect = vi.fn();
@@ -30,6 +31,7 @@ describe("choosing many conversations in the project list", () => {
   const button = (text: string, within: ParentNode = document) =>
     [...within.querySelectorAll<HTMLElement>("button")].find((el) => (el.getAttribute("aria-label") ?? el.textContent) === text)!;
   const allOf = (project: string, count: number) => button(i18n.t("chat.select.allOf", { count, project }));
+  const goInto = (scope: string) => act(async () => setUiPref("sidebarScope", scope));
   const sent = () => apply.mock.calls.map(([action, sessions, last]) => [action, sessions.map((s) => s.sessionId).join(), last]);
   const confirm = async (count: number) => {
     await click(button(i18n.t("chat.select.delete")));
@@ -49,7 +51,7 @@ describe("choosing many conversations in the project list", () => {
         <TooltipProvider>
           <ProjectSidebar
             sections={sections} activeThreadId="codex/a" waitingIds={new Set()} onThreadSelect={onSelect} onThreadAction={noop} onCopyThreadId={noop}
-            onNewConversation={noop} onNewInProject={noop} onAddProject={noop} onOpenSettingsPage={noop} onOpenSettings={noop} onSetProjectAlias={noop}
+            onNewInProject={noop} onAddProject={noop} onSetProjectAlias={noop}
             onSetProjectArchived={noop} onSetProjectPinned={noop} onNewWorktree={noop} onDeleteWorktree={noop}
           />
         </TooltipProvider>,
@@ -60,6 +62,7 @@ describe("choosing many conversations in the project list", () => {
   beforeEach(async () => {
     await i18n.changeLanguage("en");
     onSelect.mockClear();
+    setUiPref("sidebarScope", "");
     apply.mockReset().mockImplementation(async (_, sessions) => sessions.map(({ engine, sessionId }) => ({ engine, sessionId })));
     useChatSelection.setState({ on: false, picked: new Set(), anchor: null, run: null, result: null });
     useChatStore.setState({
@@ -94,7 +97,8 @@ describe("choosing many conversations in the project list", () => {
     await click(row("b"));
     await click(row("x"), { shiftKey: true });
     // Those under "show more" are not on screen: a range does not take them.
-    expect(picked()).toEqual(["b", "x"].concat(row("c") ? ["c"] : []).sort());
+    expect(row("d")).toBeNull();
+    expect(picked()).toEqual(["b", "c", "x"]);
     expect(onSelect).not.toHaveBeenCalled();
     // One not sent yet cannot be chosen.
     await click(container.querySelector<HTMLElement>('[data-thread-id^="new:"]')!);
@@ -103,6 +107,7 @@ describe("choosing many conversations in the project list", () => {
 
   it("one taken out stays out when Shift goes on from it", async () => {
     await start();
+    await goInto("w1");
     await click(allOf("shop", 6));
     await click(row("a"));
     await click(row("b"), { shiftKey: true });
@@ -118,21 +123,26 @@ describe("choosing many conversations in the project list", () => {
     expect(useChatSelection.getState().result?.notDone.map((n) => n.reason)).toEqual(["offline", "offline"]);
   });
 
-  it("a project takes all of its own, unseen ones too, and says how many", async () => {
+  it("the row on top takes all of what is listed, unseen ones too, and says how many", async () => {
     await start("x");
-    expect(allOf("site", 2).getAttribute("aria-checked")).toBe("mixed");
+    const all = () => allOf(i18n.t("shell.allProjects"), 8);
+    expect(all().getAttribute("aria-checked")).toBe("mixed");
     expect(row("f")).toBeNull();
+    await goInto("w1");
+    expect(allOf("shop", 6).getAttribute("aria-checked")).toBe("false");
     await click(allOf("shop", 6));
     expect(picked()).toEqual(["a", "b", "c", "d", "e", "f", "x"]);
     expect(allOf("shop", 6).getAttribute("aria-checked")).toBe("true");
     await click(allOf("shop", 6));
     expect(picked()).toEqual(["x"]);
+    await goInto("");
+    await click(all());
+    expect(picked()).toHaveLength(8);
   });
 
   it("deletes exactly what was chosen, across projects, after a yes; the open one last", async () => {
     await start();
-    await click(allOf("shop", 6));
-    await click(allOf("site", 2));
+    await click(allOf(i18n.t("shell.allProjects"), 8));
     // It arrives after "all": nobody chose it.
     await act(async () => useChatStore.setState((s) => ({ sessions: [...s.sessions, meta("late")] })));
     await render(["a", "b", "c", "d", "e", "f", "late"]);

@@ -123,7 +123,7 @@ function TaskRow({ task, group, now, onDone, onEdit, onRemove }: {
       <span title={task.text} className={kx("line-clamp-2 min-w-0 flex-1 break-words", done && "text-muted-foreground line-through")}>{task.text}</span>
       {/* The time gives its place to the actions. */}
       <span className={kx("k-tnum flex shrink-0 items-center gap-1.5 text-small group-focus-within:hidden group-hover:hidden", group === "overdue" ? "text-error" : "text-muted-foreground")}>
-        {task.kind === "reminder" && !done && <Icon name="reminder" size="inline" label={t("views.tasks.reminder")} />}
+        {task.remindBefore !== null && !done && <Icon name="reminder" size="inline" label={t("views.tasks.reminder")} />}
         {when}
       </span>
       <span className="hidden shrink-0 group-focus-within:flex group-hover:flex">
