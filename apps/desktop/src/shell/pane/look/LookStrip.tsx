@@ -82,7 +82,7 @@ export function LookStrip({ pane, chat, project }: { pane: PaneId; chat: string;
   const own = worktreeAt(worktrees, project);
   const here = worktreeAt(worktrees, folder);
   const away = folder !== project;
-  // Remembered from before, and Iko could not open it again.
+  // Remembered from before, and Kitsubi could not open it again.
   const closed = !away && failed ? chosen : undefined;
 
   // From the palette, which opens the Git panel first.

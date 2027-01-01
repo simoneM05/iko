@@ -12,7 +12,7 @@ pub(crate) struct TestHome {
 impl TestHome {
     pub fn new() -> Self {
         let lock = crate::paths::HOME_ENV_LOCK.lock();
-        let dir = std::env::temp_dir().join(format!("iko-mcp-{}", uuid::Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!("kitsubi-mcp-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(dir.join("ws")).unwrap();
         let dir = dunce::canonicalize(dir).unwrap();
         let previous = ["HOME", "USERPROFILE", "CLAUDE_CONFIG_DIR", "CODEX_HOME"]

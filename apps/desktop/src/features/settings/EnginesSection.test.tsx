@@ -283,7 +283,7 @@ describe("the card", () => {
     expect(card()!.querySelector("[role=alert]")!.textContent).toContain("disk full");
   });
 
-  it("sends to the guide when Iko cannot install it", async () => {
+  it("sends to the guide when Kitsubi cannot install it", async () => {
     calls.answers.cliVersionStatus = (engine: string) => version(engine, { updateKind: null, latestVersion: null });
     await render();
     await open("grok");

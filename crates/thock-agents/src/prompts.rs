@@ -6,8 +6,8 @@ use std::sync::Arc;
 
 /// Custom prompts for the composer `!` picker (ported from
 /// desktop-cc-gui's prompts.rs, re-rooted: workspace scope now lives at
-/// `<workspace>/.iko/prompts/*.md` and global scope at
-/// `~/.iko/prompts/*.md`, next to the rest of this app's state).
+/// `<workspace>/.kitsubi/prompts/*.md` and global scope at
+/// `~/.kitsubi/prompts/*.md`, next to the rest of this app's state).
 /// Each prompt is a markdown file whose optional `---` frontmatter carries
 /// `description` / `argument-hint`; the file stem is the prompt name and the
 /// absolute path round-trips through the frontend as the update/delete key.
@@ -46,7 +46,7 @@ pub struct PromptUpdates {
 }
 
 fn workspace_prompts_dir(root: &Path) -> PathBuf {
-    root.join(".iko").join("prompts")
+    root.join(".kitsubi").join("prompts")
 }
 
 fn global_prompts_dir() -> PathBuf {

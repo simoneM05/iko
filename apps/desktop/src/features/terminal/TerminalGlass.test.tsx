@@ -66,7 +66,7 @@ const write = (field: HTMLTextAreaElement | HTMLInputElement, text: string) => a
 const press = (field: Element, key: string, more: KeyboardEventInit = {}) =>
   act(async () => void field.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...more })));
 const id = () => useTerminalStore.getState().activeByWorkspace[ws];
-const mark = (body: string) => `\x1b]${body};iko=${terminalNonce(id())}\x07`;
+const mark = (body: string) => `\x1b]${body};kitsubi=${terminalNonce(id())}\x07`;
 const say = (data: string) => act(async () => shell.emit([{ id: id(), data }]));
 const typed = () => shell.ipc.terminalWrite.mock.calls.map(([, data]) => data).join("");
 

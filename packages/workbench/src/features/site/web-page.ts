@@ -1,7 +1,7 @@
 import { IS_LINUX, isWeb } from "@thock/ipc/platform";
 
 /** Pages of the web open in the Browser panel only where the window can draw a
- *  view of its own over Iko's page (site_view.rs). Elsewhere they open in the
+ *  view of its own over Kitsubi's page (site_view.rs). Elsewhere they open in the
  *  system browser. */
 export const webPagesOpenHere = () => IS_LINUX && !isWeb;
 

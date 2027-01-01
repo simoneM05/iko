@@ -59,7 +59,7 @@ pub fn link_path() -> PathBuf {
     thock_core::paths::app_home().join("app-link.json")
 }
 
-const CLOSED: &str = "Iko is not running, so nothing was shown.";
+const CLOSED: &str = "Kitsubi is not running, so nothing was shown.";
 
 /// Dropped before the answer, it closes the connection: the app takes that as
 /// "no longer wanted".
@@ -69,7 +69,7 @@ pub async fn ask_app(link: &Path, workspace: &str, tool: &str, args: Value) -> R
         .and_then(|text| serde_json::from_str(&text).ok())
         .ok_or(CLOSED)?;
     let mut stream = TcpStream::connect((Ipv4Addr::LOCALHOST, link.port)).await.map_err(|_| CLOSED)?;
-    let io = |error: std::io::Error| format!("Iko did not answer: {error}");
+    let io = |error: std::io::Error| format!("Kitsubi did not answer: {error}");
     let call = Call { token: link.token, workspace: workspace.into(), tool: tool.into(), args };
     let mut line = serde_json::to_vec(&call).map_err(|e| e.to_string())?;
     line.push(b'\n');
@@ -82,10 +82,10 @@ pub async fn ask_app(link: &Path, workspace: &str, tool: &str, args: Value) -> R
     tokio::time::timeout(limit, BufReader::new(stream.take(MAX_ANSWER)).read_line(&mut answer))
         .await
         .map_err(|_| match tool {
-            PUBLISH => "Iko did not answer in time. The page may be on claude.ai all the same: the user can look there before trying again.",
-            _ => "Iko did not answer in time.",
+            PUBLISH => "Kitsubi did not answer in time. The page may be on claude.ai all the same: the user can look there before trying again.",
+            _ => "Kitsubi did not answer in time.",
         })?
         .map_err(io)?;
-    let answer: Answer = serde_json::from_str(&answer).map_err(|_| "Iko refused the call.".to_string())?;
+    let answer: Answer = serde_json::from_str(&answer).map_err(|_| "Kitsubi refused the call.".to_string())?;
     if answer.ok { Ok(answer) } else { Err(answer.text) }
 }

@@ -200,7 +200,7 @@ function sheetState(path: string, text: string): OpenFileState {
 async function writeSheetSomewhere(path: string, text: string, folder: string) {
   const name = sheetFileName(path, text);
   if (!isWeb) return ipc.saveTextAs(text, i18n.t("files.saveSheet"), name, folder || null);
-  // A browser has no save dialog for the disk of the computer Iko runs on.
+  // A browser has no save dialog for the disk of the computer Kitsubi runs on.
   const typed = window.prompt(i18n.t("files.saveSheetWhere"), folder ? joinPath(folder, name) : name)?.trim();
   if (!typed) return null;
   const file = /^([\\/]|[A-Za-z]:)/.test(typed) || !folder ? typed : joinPath(folder, typed);

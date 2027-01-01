@@ -1,12 +1,12 @@
 # The Arch package of a release: the files of the .deb, with the dependencies
-# under their Arch names. Built by build.sh, next to `iko.deb` and `LICENSE`.
+# under their Arch names. Built by build.sh, next to `kitsubi.deb` and `LICENSE`.
 # shellcheck shell=bash disable=SC2034,SC2154
-pkgname=iko
-pkgver=${IKO_VERSION:?set the version of the .deb}
+pkgname=kitsubi
+pkgver=${KITSUBI_VERSION:?set the version of the .deb}
 pkgrel=1
 pkgdesc='One desktop app to talk to any AI: coding CLIs, provider APIs and local models'
 arch=(x86_64)
-url='https://github.com/simoneM05/iko'
+url='https://github.com/simoneM05/kitsubi'
 license=(MIT)
 # gst-plugins-good: without an audio sink the web process ends on the first
 # page that plays a sound.
@@ -15,17 +15,17 @@ depends=(
   gtk3 hicolor-icon-theme libayatana-appindicator libsoup3
   webkit2gtk-4.1 zlib
 )
-conflicts=(thock)
+conflicts=(iko thock)
 options=(!strip !debug)
-source=(iko.deb LICENSE)
+source=(kitsubi.deb LICENSE)
 # Both files come from the same build, not from the network.
 sha256sums=(SKIP SKIP)
 
 package() {
   bsdtar -xf "$srcdir"/data.tar.* -C "$pkgdir"
-  install -Dm644 "$srcdir/LICENSE" "$pkgdir/usr/share/licenses/iko/LICENSE"
+  install -Dm644 "$srcdir/LICENSE" "$pkgdir/usr/share/licenses/kitsubi/LICENSE"
   # Tells the app which package it was installed from (app_update.rs): the
   # program is the one of the .deb and would answer "deb".
-  install -d "$pkgdir/usr/share/iko"
-  echo pacman > "$pkgdir/usr/share/iko/package"
+  install -d "$pkgdir/usr/share/kitsubi"
+  echo pacman > "$pkgdir/usr/share/kitsubi/package"
 }

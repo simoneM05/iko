@@ -66,7 +66,7 @@ const LOCAL = ["terminalShellPath"] as const satisfies readonly (keyof AppSettin
 
 const portableKeys = (): (keyof AppSettings)[] => [...PORTABLE, ...shortcutActions.map((action) => action.setting)];
 
-const FORMAT = "iko-settings";
+const FORMAT = "kitsubi-settings";
 const VERSION = 1;
 
 export interface SettingsFile {
@@ -143,7 +143,7 @@ const isNullable = (key: string) =>
 
 export async function exportSettings(title: string) {
   const text = JSON.stringify(settingsFileOf(await ipc.getAppSettings()), null, 2);
-  return exportText(title, "iko-settings.json", text, "application/json");
+  return exportText(title, "kitsubi-settings.json", text, "application/json");
 }
 
 /** False when the user closed the dialog. */

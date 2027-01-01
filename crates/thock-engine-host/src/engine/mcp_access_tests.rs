@@ -16,7 +16,7 @@ impl Home {
     /// One user server `a` with a tool that reads and one that does not say.
     fn new() -> Self {
         let lock = crate::paths::HOME_ENV_LOCK.lock();
-        let dir = std::env::temp_dir().join(format!("iko-mcp-access-{}", uuid::Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!("kitsubi-mcp-access-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(dir.join("ws")).unwrap();
         let dir = dunce_canonical(&dir);
         let previous = HOME_KEYS.map(|key| (key, std::env::var_os(key))).to_vec();
@@ -197,20 +197,20 @@ fn a_chat_gets_the_tools_for_the_window_and_a_restricted_turn_does_not() {
     for off in [None, Some(false)] {
         choose(off);
         let chat = args(&home.launch(Some("manual"), None, false));
-        assert!(!chat.iter().any(|arg| arg.contains("iko-app")), "{off:?}: {chat:?}");
+        assert!(!chat.iter().any(|arg| arg.contains("kitsubi-app")), "{off:?}: {chat:?}");
     }
     choose(Some(true));
     let chat = args(&home.launch(Some("manual"), None, false));
     let at = chat.iter().position(|arg| arg == "--mcp-config").expect("the server is mounted");
     let config: Value = serde_json::from_str(&chat[at + 1]).unwrap();
-    assert_eq!(config["mcpServers"]["iko-app"]["args"], json!(["--app-mcp", "--workspace", home.workspace()]));
-    let approved: Vec<_> = chat.iter().filter(|arg| arg.starts_with("mcp__iko-app")).collect();
-    assert_eq!(approved, ["mcp__iko-app__status", "mcp__iko-app__open_file", "mcp__iko-app__show_panel"]);
+    assert_eq!(config["mcpServers"]["kitsubi-app"]["args"], json!(["--app-mcp", "--workspace", home.workspace()]));
+    let approved: Vec<_> = chat.iter().filter(|arg| arg.starts_with("mcp__kitsubi-app")).collect();
+    assert_eq!(approved, ["mcp__kitsubi-app__status", "mcp__kitsubi-app__open_file", "mcp__kitsubi-app__show_panel"]);
 
     let allowed: &[&str] = &["Read"];
     for (allowed, no_tools) in [(Some(allowed), false), (None, true)] {
         let turn = args(&home.launch(None, allowed, no_tools));
-        assert!(!turn.iter().any(|arg| arg.contains("iko-app")), "{turn:?}");
+        assert!(!turn.iter().any(|arg| arg.contains("kitsubi-app")), "{turn:?}");
     }
 }
 
@@ -238,11 +238,11 @@ fn every_engine_is_told_about_the_tools_for_the_window() {
     }
     // pi: through an extension of ours, never in a restricted turn.
     let pi = home.launch_with("pi", None, None, false);
-    let carries = |launch: &Launch| args(launch).iter().any(|arg| arg.ends_with("iko-app-tools.ts"));
+    let carries = |launch: &Launch| args(launch).iter().any(|arg| arg.ends_with("kitsubi-app-tools.ts"));
     assert!(carries(&pi), "{:?}", args(&pi));
     let config = pi.built.command.as_std().get_envs().find(|(key, _)| *key == "THOCK_APP_MCP").and_then(|(_, value)| value).unwrap();
     let config: Value = serde_json::from_str(&config.to_string_lossy()).unwrap();
-    assert_eq!((config["name"].as_str(), config["exposure"].as_str()), (Some("iko-app"), Some("direct")));
+    assert_eq!((config["name"].as_str(), config["exposure"].as_str()), (Some("kitsubi-app"), Some("direct")));
     assert!(!carries(&home.launch_with("pi", None, Some(&["read"]), false)));
     // agy: in a folder of ours, never in the project.
     let agy = args(&home.launch_with("agy", None, None, false));
@@ -250,7 +250,7 @@ fn every_engine_is_told_about_the_tools_for_the_window() {
     assert_eq!(folders.first(), Some(&home.workspace()), "the project stays the first");
     let config = std::fs::read_to_string(Path::new(folders.last().unwrap()).join(".agents/mcp_config.json")).unwrap();
     let config: Value = serde_json::from_str(&config).unwrap();
-    assert_eq!(config["mcpServers"]["iko-app"]["args"], json!(["--app-mcp", "--workspace", home.workspace()]));
+    assert_eq!(config["mcpServers"]["kitsubi-app"]["args"], json!(["--app-mcp", "--workspace", home.workspace()]));
     assert!(!Path::new(&home.workspace()).join(".agents").exists());
 }
 
@@ -318,7 +318,7 @@ done
             assert!(!opened.is_empty(), "{engine} {session:?}: {sent}");
             for frame in opened {
                 let server = &frame["params"]["mcpServers"][0];
-                assert_eq!(server["name"], "iko-app", "{engine} {session:?}: {frame}");
+                assert_eq!(server["name"], "kitsubi-app", "{engine} {session:?}: {frame}");
                 assert_eq!(server["args"], json!(["--app-mcp", "--workspace", home.workspace()]));
                 assert_eq!(server["env"], json!([]), "ACP wants the list");
             }

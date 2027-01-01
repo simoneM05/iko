@@ -1,4 +1,4 @@
-//! The conversation on disk: `~/.iko/local-sessions/<id>.jsonl`.
+//! The conversation on disk: `~/.kitsubi/local-sessions/<id>.jsonl`.
 //!
 //! The first line names the folder the chat belongs to; every other line is one
 //! message, in the shape thock-history already reads for MiniMax. Lines are

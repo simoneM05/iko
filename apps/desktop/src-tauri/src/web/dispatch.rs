@@ -1618,7 +1618,7 @@ mod tests {
 
     #[test]
     fn a_worktree_looked_at_in_the_window_is_closed_to_the_web() {
-        let dir = std::env::temp_dir().join(format!("iko-web-look-{}", uuid::Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!("kitsubi-web-look-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(dir.join("tree")).unwrap();
         let db = crate::db::Db::open_at(&dir.join("test.db")).unwrap();
         crate::files::look_at(&dir.join("tree")).unwrap();

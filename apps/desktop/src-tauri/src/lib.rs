@@ -325,7 +325,7 @@ pub fn run() {
                 "main",
                 tauri::WebviewUrl::App("index.html".into()),
             )
-            .title("Iko")
+            .title("Kitsubi")
             .inner_size(1400.0, 900.0)
             .min_inner_size(900.0, 600.0)
             // Build hidden, set geometry, then show: maximizing must happen after the
@@ -367,7 +367,7 @@ pub fn run() {
             window_builder = window_builder.on_page_load({
                 let reveal = Arc::clone(&reveal);
                 move |window, payload| {
-                    // Loaded again, Iko's page forgets the engine it had warmed.
+                    // Loaded again, Kitsubi's page forgets the engine it had warmed.
                     #[cfg(target_os = "linux")]
                     if payload.event() == tauri::webview::PageLoadEvent::Started {
                         if let Err(error) = site_view::site_view_warm(false) {
@@ -384,7 +384,7 @@ pub fn run() {
             let main_window = window_builder
                 .build()
                 .expect("failed to create main window");
-            // Room for a page of the web beside Iko's own (Browser panel), while
+            // Room for a page of the web beside Kitsubi's own (Browser panel), while
             // the window is still hidden. Without it only that panel is missing.
             #[cfg(target_os = "linux")]
             if let Err(error) = site_view::prepare(&main_window) {

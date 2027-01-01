@@ -154,7 +154,7 @@ async fn publishes_and_updates_with_the_tools_that_replace_artifact() {
     let page = run.publish().await.unwrap();
     assert_eq!((page.url.as_str(), page.title.as_deref(), page.updated), (SHOWN, Some("T"), false));
     assert_eq!(run.read("answer"), "1\n");
-    assert!(run.read("args").contains(r#""ask":["Artifact","mcp__claude-artifacts"]"#), "every call waits for Iko");
+    assert!(run.read("args").contains(r#""ask":["Artifact","mcp__claude-artifacts"]"#), "every call waits for Kitsubi");
     run.assert_clean();
 
     // The same file again: the page it already has.
@@ -242,7 +242,7 @@ async fn a_stop_counts_from_the_first_moment() {
     publisher.cancel("early");
     assert_eq!(ticket.publish(&fake.home, fake.request(), |_| {}).await, Err(PublishError::Cancelled));
     assert_eq!(fake.read("pid"), "", "no session after a stop");
-    // While another page is being published, and when Iko closes.
+    // While another page is being published, and when Kitsubi closes.
     let mut first = publisher.enter("first", limits());
     first.turn(&|_| {}).await.unwrap();
     for stop in [|p: &Publisher| p.cancel("waiting"), |p: &Publisher| p.kill_all()] {

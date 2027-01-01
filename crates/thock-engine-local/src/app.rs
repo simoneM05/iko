@@ -1,4 +1,4 @@
-//! What a local model can do in Iko's window. The other engines get it from an
+//! What a local model can do in Kitsubi's window. The other engines get it from an
 //! MCP server (thock-agents `app_control`); here there is no MCP client, so
 //! the model has the few tools it can handle, and each call goes to the same
 //! running app, which checks it. Publishing a page is left out.
@@ -11,7 +11,7 @@ use thock_engine_api::app_link::{ask_app, link_path};
 
 use crate::tools::{text, tool};
 
-/// Iko draws pages of the web on Linux only.
+/// Kitsubi draws pages of the web on Linux only.
 const DRAWS_PAGES: bool = cfg!(target_os = "linux");
 
 pub fn definitions(italian: bool) -> Vec<Value> {
@@ -20,8 +20,8 @@ pub fn definitions(italian: bool) -> Vec<Value> {
         tool(
             "open_page",
             pick(
-                "Mostra all'utente una pagina web nel Browser di Iko. L'utente conferma prima.",
-                "Show the user a web page in Iko's Browser. The user confirms first.",
+                "Mostra all'utente una pagina web nel Browser di Kitsubi. L'utente conferma prima.",
+                "Show the user a web page in Kitsubi's Browser. The user confirms first.",
             ),
             json!({ "url": text("https://…") }),
             &["url"],
@@ -42,16 +42,16 @@ pub fn definitions(italian: bool) -> Vec<Value> {
     if DRAWS_PAGES {
         tools.push(tool(
             "read_page",
-            pick("Legge la pagina aperta nel Browser di Iko", "Read the page open in Iko's Browser"),
+            pick("Legge la pagina aperta nel Browser di Kitsubi", "Read the page open in Kitsubi's Browser"),
             json!({ "from": { "type": "integer", "description": pick("da dove continuare, facoltativo", "where to go on, optional") } }),
             &[],
         ));
         tools.push(tool(
             "use_page",
             pick(
-                "Usa la pagina aperta nel Browser di Iko. Prima action=elements, che dà un ref a ogni elemento; poi le altre azioni. \
+                "Usa la pagina aperta nel Browser di Kitsubi. Prima action=elements, che dà un ref a ogni elemento; poi le altre azioni. \
                  Password e codici li scrive l'utente. Chiedi prima di ciò che non si può annullare.",
-                "Use the page open in Iko's Browser. First action=elements, which gives each element a ref; then the other actions. \
+                "Use the page open in Kitsubi's Browser. First action=elements, which gives each element a ref; then the other actions. \
                  Passwords and codes are for the user to write. Ask before what cannot be undone.",
             ),
             json!({

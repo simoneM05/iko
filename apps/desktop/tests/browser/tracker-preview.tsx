@@ -36,7 +36,7 @@ const issues = [
 // `?partial`: a repository with more open issues than the Tracker read.
 const partial = q.has("partial");
 ipc.gitGithubIssues = async () => ({
-  repo: "simoneM05/iko",
+  repo: "simoneM05/kitsubi",
   issues,
   relations,
   openTotal: partial && relations ? 1234 : null,

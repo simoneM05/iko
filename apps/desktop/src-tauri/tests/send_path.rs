@@ -308,7 +308,7 @@ impl ClaudeReuse {
         let bin_dir = home.join("bin");
         std::fs::create_dir_all(&bin_dir).unwrap();
         std::fs::create_dir_all(home.join(".claude/projects/p")).unwrap();
-        std::fs::create_dir_all(home.join(".iko")).unwrap();
+        std::fs::create_dir_all(home.join(".kitsubi")).unwrap();
         let cli = bin_dir.join("claude");
         std::fs::write(&cli, r#"#!/bin/sh
 sid=session-$$
@@ -814,13 +814,13 @@ fn ipc_send_message_accepts_camel_case_args() {
 #[allow(clippy::await_holding_lock)]
 async fn omp_send_uses_persisted_tier_and_model_without_touching_cli_config() {
     // On Windows `dirs::home_dir()` ignores `HOME`, so running this integration
-    // test would write into the real user's `~/.iko/settings.json`.
+    // test would write into the real user's `~/.kitsubi/settings.json`.
     if cfg!(not(unix)) {
         return;
     }
     let _env_guard = ENV_LOCK.lock().unwrap();
     let home = temp_home("omp-tier");
-    std::fs::create_dir_all(home.join(".iko")).unwrap();
+    std::fs::create_dir_all(home.join(".kitsubi")).unwrap();
     let bin_dir = home.join("bin");
     let log_dir = home.join("log");
     std::fs::create_dir_all(&bin_dir).unwrap();
@@ -1277,7 +1277,7 @@ async fn claude_session_reports_what_its_mcp_tools_declare() {
     let workspace = home.join("ws");
     std::fs::create_dir_all(&bin_dir).unwrap();
     std::fs::create_dir_all(&workspace).unwrap();
-    std::fs::create_dir_all(home.join(".iko")).unwrap();
+    std::fs::create_dir_all(home.join(".kitsubi")).unwrap();
     std::fs::write(home.join(".claude.json"), r#"{"mcpServers":{"a":{"command":"srv"}}}"#).unwrap();
     let bin = bin_dir.join("claude");
     std::fs::write(&bin, r#"#!/bin/sh
@@ -1285,7 +1285,7 @@ read -r prompt
 echo '{"type":"system","subtype":"init","session_id":"fake-mcp","mcp_servers":[{"name":"a","status":"connected"}],"tools":["mcp__a__change","mcp__a__look"]}'
 read -r status
 printf '%s' "$status" > status.json
-echo '{"type":"control_response","response":{"subtype":"success","request_id":"iko-mcp-status","response":{"mcpServers":[{"name":"a","status":"connected","scope":"user","tools":[{"name":"look","annotations":{"readOnly":true}},{"name":"change","annotations":{}}]}]}}}'
+echo '{"type":"control_response","response":{"subtype":"success","request_id":"kitsubi-mcp-status","response":{"mcpServers":[{"name":"a","status":"connected","scope":"user","tools":[{"name":"look","annotations":{"readOnly":true}},{"name":"change","annotations":{}}]}]}}}'
 sleep 1
 echo '{"type":"result","subtype":"success","session_id":"fake-mcp","usage":{"input_tokens":1,"output_tokens":1}}'
 "#).unwrap();
@@ -1299,7 +1299,7 @@ echo '{"type":"result","subtype":"success","session_id":"fake-mcp","usage":{"inp
     )
     .await
     .unwrap();
-    let list = home.join(".iko/mcp-tools.json");
+    let list = home.join(".kitsubi/mcp-tools.json");
     let known = eventually(|| {
         let text = std::fs::read_to_string(&list).ok()?;
         serde_json::from_str::<Value>(&text).ok()

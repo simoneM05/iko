@@ -296,7 +296,7 @@ mod tests {
     fn app_permissions_join_the_one_overlay_and_a_channel_cannot_bring_its_own() {
         let _lock = thock_core::paths::HOME_ENV_LOCK.lock();
         let previous = std::env::var_os("HOME");
-        let home = std::env::temp_dir().join(format!("iko-channel-{}", uuid::Uuid::new_v4()));
+        let home = std::env::temp_dir().join(format!("kitsubi-channel-{}", uuid::Uuid::new_v4()));
         std::env::set_var("HOME", &home);
         let rules = serde_json::json!({ "deny": ["mcp__a__change"] });
         let off = ContextOff { mcp: vec!["github".into()], ..ContextOff::default() };

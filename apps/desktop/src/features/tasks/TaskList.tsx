@@ -12,7 +12,7 @@ import { TaskForm } from "./TaskForm";
 
 /** Tasks and reminders: a line to add one, the open ones by day, the done ones
  *  folded. The same in the panel of the window and in the one of the computer's
- *  bar, and `iko --tasks` can change the list too: it is read again when it
+ *  bar, and `kitsubi --tasks` can change the list too: it is read again when it
  *  opens and when the window gets the focus. */
 export function TaskList() {
   const { t } = useTranslation();

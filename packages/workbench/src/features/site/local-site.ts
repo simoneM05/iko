@@ -1,5 +1,5 @@
 /** Addresses of sites served by this computer. On macOS and Windows they open in
- *  a frame of Iko's page, and only these: its CSP lets no other address in
+ *  a frame of Kitsubi's page, and only these: its CSP lets no other address in
  *  (tauri.conf.json). On Linux they have a view of their own (web-page.ts). */
 
 const HOSTS = String.raw`(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\])`;
@@ -9,7 +9,7 @@ const ANSI = /\x1b\[[0-9;]*m/g;
 
 /** What was written, as an address that can be shown: `5173`, `:5173/cart`
  *  and `localhost:5173` are enough. Null for anything that is not a site of
- *  this computer, and for Iko itself: in a frame it would be the same origin
+ *  this computer, and for Kitsubi itself: in a frame it would be the same origin
  *  as the app around it. */
 export function localSite(written: string, own = globalThis.location?.origin): string | null {
   const text = written.trim();

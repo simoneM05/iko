@@ -651,7 +651,7 @@ mod tests {
     fn notes_and_issue_stay_unless_given_and_a_removed_task_comes_back_whole() {
         let temp = Temp::new();
         let db = temp.open();
-        let issue = TaskIssue { workspace_path: "/p/iko".into(), number: 71, title: "Colours".into() };
+        let issue = TaskIssue { workspace_path: "/p/kitsubi".into(), number: 71, title: "Colours".into() };
         let added = db
             .add_task(&TaskInput {
                 notes: Some("first\n- second\n".into()),

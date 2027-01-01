@@ -88,7 +88,7 @@ async fn serve(script: Script) -> (ServerHandle, Requests, tokio::task::JoinHand
                 }
             } else if path.ends_with(" /mcp") {
                 if path.starts_with("POST") {
-                    tools = r#"{"iko-app":{"status":"connected"}}"#;
+                    tools = r#"{"kitsubi-app":{"status":"connected"}}"#;
                 }
                 respond(&mut socket, "200 OK", tools).await;
             } else if path == "DELETE /as-if-restarted" {
@@ -359,7 +359,7 @@ async fn nothing_of_the_summary_reaches_the_conversation() {
     task.abort();
 }
 
-/// The tools for Iko's window: added to the running server, once per folder.
+/// The tools for Kitsubi's window: added to the running server, once per folder.
 #[tokio::test]
 async fn the_app_tools_are_added_once_for_each_folder() {
     let (server, requests, task, _) = serve(Script { frames: Vec::new(), status: "200 OK", body: "true", hold: false }).await;
@@ -377,9 +377,9 @@ async fn the_app_tools_are_added_once_for_each_folder() {
     let requests = requests.lock().unwrap().clone();
     let requests: Vec<_> = requests.into_iter().filter(|(path, _)| path.starts_with('P')).collect();
     let paths: Vec<_> = requests.iter().map(|(path, _)| path.as_str()).collect();
-    assert_eq!(paths, ["POST /mcp", "POST /mcp", "PUT /api/experimental/mcp/iko-app", "POST /mcp"]);
+    assert_eq!(paths, ["POST /mcp", "POST /mcp", "PUT /api/experimental/mcp/kitsubi-app", "POST /mcp"]);
     let body: Value = serde_json::from_str(&requests[0].1).unwrap();
-    assert_eq!(body["name"], "iko-app");
+    assert_eq!(body["name"], "kitsubi-app");
     assert_eq!(body["config"]["command"].as_array().unwrap()[1..], ["--app-mcp", "--workspace", "/w"]);
     let body: Value = serde_json::from_str(&requests[2].1).unwrap();
     assert_eq!(body["type"], "local");

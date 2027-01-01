@@ -253,7 +253,7 @@ const TimelineRowView = memo(function TimelineRowView({
     const { chat, name } = from.from;
     return (
       <ArrivalLine
-        message={{ ...row.message, text: from.text, args: { kind: chat ? "chat" : "iko", name } }}
+        message={{ ...row.message, text: from.text, args: { kind: chat ? "chat" : "kitsubi", name } }}
         time={formatMessageTime(row.message.ts)}
         searched={searched}
         workspacePath={workspacePath}

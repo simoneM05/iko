@@ -3,7 +3,7 @@
 //! to add to the list from outside: a bar, a launcher, a script. It works with
 //! the app open or closed. Storage and rules: thock-db `tasks`.
 //!
-//! `iko --tasks <list|add|update|done|remove|claim> [json]` prints JSON on
+//! `kitsubi --tasks <list|add|update|done|remove|claim> [json]` prints JSON on
 //! stdout. A failure prints its code on stderr and exits 1. `claim` takes the
 //! reminders that are due: the caller must raise their notifications.
 

@@ -236,7 +236,7 @@ describe("Usage page: the month and its budget", () => {
     answer(spent);
     await render();
     expect($("[data-usage-card]")!.dataset.usageCard).toBe("month");
-    expect(text("[data-usage-lead]")).toBe("Hai speso 7,00 $ da inizio mese. Con un budget, Iko ti avvisa in tempo.");
+    expect(text("[data-usage-lead]")).toBe("Hai speso 7,00 $ da inizio mese. Con un budget, Kitsubi ti avvisa in tempo.");
     await choose(BUDGET, "5 $");
     expect(updateAppSettings).toHaveBeenLastCalledWith(expect.objectContaining({ theme: "dark", monthlyBudgetUsd: 5, billingOverrides: { codex: "subscription" } }));
     expect(text("[data-usage-lead]")).toContain("Hai superato i 5 $ di questo mese.");
@@ -375,6 +375,6 @@ describe("Usage page: how each AI is paid", () => {
     expect(updateAppSettings).toHaveBeenLastCalledWith(expect.objectContaining({ billingOverrides: { codex: "subscription", claude: "api" } }));
     await press(radio("Automatico", "Codex CLI"));
     expect(updateAppSettings).toHaveBeenLastCalledWith(expect.objectContaining({ billingOverrides: { claude: "api" } }));
-    expect(text('[data-usage-pays="codex"]')).toContain("Iko lo capisce");
+    expect(text('[data-usage-pays="codex"]')).toContain("Kitsubi lo capisce");
   });
 });

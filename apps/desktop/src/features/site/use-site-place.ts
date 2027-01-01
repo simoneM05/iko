@@ -50,7 +50,7 @@ export function inFrontOf(place: Element, at: DOMRect): DOMRect[] {
 
 /**
  * Keeps the page of the web over the place the panel left for it. The page is
- * above everything Iko draws, so it is told where it goes and what must stay in
+ * above everything Kitsubi draws, so it is told where it goes and what must stay in
  * front of it, every time one of the two changes. Nothing polls: with nothing
  * moving, nothing is measured. `view` null: there is no page to place yet.
  */

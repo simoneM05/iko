@@ -405,11 +405,11 @@ fn free_port() -> Result<u16, String> {
 /// server on `probe_port` (the user's own, never killed by us); otherwise
 /// spawn `opencode serve` on a free port and wait for health. The port is a
 /// parameter so tests can adopt a mock server without fighting a real one.
-/// Folders whose tools for Iko's window were added already, per server.
+/// Folders whose tools for Kitsubi's window were added already, per server.
 /// Held while they are added, so two turns do not add them twice.
 static MOUNTED: tokio::sync::Mutex<BTreeSet<(String, String)>> = tokio::sync::Mutex::const_new(BTreeSet::new());
 
-/// Give the sessions of `directory` the tools for Iko's window, once per
+/// Give the sessions of `directory` the tools for Kitsubi's window, once per
 /// server: adding them again would restart them under a running turn. The
 /// user's own server can have been started again on the same port meanwhile,
 /// and has them no more: it is asked. No answer leaves things as they are.

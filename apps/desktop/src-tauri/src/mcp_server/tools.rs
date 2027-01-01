@@ -37,11 +37,11 @@ fn builtin() -> Value {
     json!([
         {
             "name": "open_pr_worktree",
-            "description": "Create a git worktree for a GitHub pull request in a repository open in Iko, or return the one already made for that PR. It shows in the Iko sidebar under the repository. Returns the worktree path to start sessions in.",
+            "description": "Create a git worktree for a GitHub pull request in a repository open in Kitsubi, or return the one already made for that PR. It shows in the Kitsubi sidebar under the repository. Returns the worktree path to start sessions in.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "repo_path": { "type": "string", "description": "Absolute path of the repository as opened in Iko." },
+                    "repo_path": { "type": "string", "description": "Absolute path of the repository as opened in Kitsubi." },
                     "pr": { "type": "string", "description": "The pull request: its number, #number, or GitHub URL." }
                 },
                 "required": ["repo_path", "pr"]
@@ -49,22 +49,22 @@ fn builtin() -> Value {
         },
         {
             "name": "start_session",
-            "description": "Start a new Iko session in a workspace or worktree and send it the first prompt. It shows in the Iko sidebar, where the user can watch it. Returns a run_id at once: call wait_session with it for the answer, and keep the session_id it reports to follow up with send_message.",
+            "description": "Start a new Kitsubi session in a workspace or worktree and send it the first prompt. It shows in the Kitsubi sidebar, where the user can watch it. Returns a run_id at once: call wait_session with it for the answer, and keep the session_id it reports to follow up with send_message.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "workspace_path": { "type": "string", "description": "Absolute path of a workspace or worktree open in Iko." },
+                    "workspace_path": { "type": "string", "description": "Absolute path of a workspace or worktree open in Kitsubi." },
                     "prompt": { "type": "string", "description": "The first message, sent as written." },
                     "engine": { "type": "string", "description": "The coding agent CLI, e.g. claude or codex. Defaults to claude." },
-                    "model": { "type": "string", "description": "Model for the engine, e.g. claude-opus-5-5. Defaults to the user's choice in Iko." },
-                    "effort": { "type": "string", "description": "Reasoning effort, e.g. low, medium, high, xhigh, max. Defaults to the user's choice in Iko." }
+                    "model": { "type": "string", "description": "Model for the engine, e.g. claude-opus-5-5. Defaults to the user's choice in Kitsubi." },
+                    "effort": { "type": "string", "description": "Reasoning effort, e.g. low, medium, high, xhigh, max. Defaults to the user's choice in Kitsubi." }
                 },
                 "required": ["workspace_path", "prompt"]
             }
         },
         {
             "name": "send_message",
-            "description": "Send a follow-up message to an existing Iko session, in the same conversation. Fails while that session is still running. Returns a run_id at once: call wait_session with it for the answer.",
+            "description": "Send a follow-up message to an existing Kitsubi session, in the same conversation. Fails while that session is still running. Returns a run_id at once: call wait_session with it for the answer.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -201,7 +201,7 @@ async fn start_run(app: &tauri::AppHandle, request: Value) -> Result<Value, Stri
         let started = ask_desktop(&app, "run", request).await?;
         let run_id = started["runId"]
             .as_str()
-            .ok_or("Iko did not report the run")?
+            .ok_or("Kitsubi did not report the run")?
             .to_string();
         app.state::<McpServerState>().runs.adopt(&run_id);
         Ok(json!({ "run_id": run_id, "session_id": started["sessionId"] }))
@@ -218,7 +218,7 @@ async fn ask_desktop(app: &tauri::AppHandle, kind: &str, args: Value) -> Result<
 
 pub(crate) async fn ask_window(app: &tauri::AppHandle, kind: &str, args: Value, wait: Duration) -> Result<Value, String> {
     if app.get_webview_window(MAIN_WINDOW).is_none() {
-        return Err("Iko's window is not open".into());
+        return Err("Kitsubi's window is not open".into());
     }
     let state = app.state::<McpServerState>();
     let (reply, answer) = tokio::sync::oneshot::channel();
@@ -228,11 +228,11 @@ pub(crate) async fn ask_window(app: &tauri::AppHandle, kind: &str, args: Value, 
         REQUEST_EVENT,
         json!({ "requestId": pending.request_id, "kind": kind, "args": args }),
     )
-    .map_err(|error| format!("could not reach Iko's window: {error}"))?;
+    .map_err(|error| format!("could not reach Kitsubi's window: {error}"))?;
     match tokio::time::timeout(wait, answer).await {
         Ok(Ok(result)) => result,
-        Ok(Err(_)) => Err("Iko dropped the request".into()),
-        Err(_) => Err("Iko did not answer in time".into()),
+        Ok(Err(_)) => Err("Kitsubi dropped the request".into()),
+        Err(_) => Err("Kitsubi did not answer in time".into()),
     }
 }
 

@@ -1,11 +1,11 @@
 //! An agent uses the page on screen in the Browser panel (Linux): it lists what
 //! can be used, clicks, writes in fields, presses keys, scrolls and waits.
-//! SECURITY.md, "What an agent can do in Iko's window".
+//! SECURITY.md, "What an agent can do in Kitsubi's window".
 //!
 //! Who may do it is decided before (app_link.rs, app-control.ts), and the site
 //! is checked again at every step. The clicks and the keys are GTK events given
 //! to that one view: they never go through the desktop, so they reach neither
-//! Iko's own page nor another program, and the pointer and the keyboard of the
+//! Kitsubi's own page nor another program, and the pointer and the keyboard of the
 //! user stay theirs. The agent has a pointer of its own, for the user to see
 //! (site_pointer.rs). `site_act.js` finds the elements and refuses the fields
 //! that hold a secret; no script comes from the agent.
@@ -268,7 +268,7 @@ mod platform {
     use crate::site_read::Allowed;
 
     pub async fn act(_: &tauri::AppHandle, _: Allowed, _: Action, _: u64) -> Result<String, String> {
-        Err("Here pages of the web open in the system browser: Iko cannot use them.".into())
+        Err("Here pages of the web open in the system browser: Kitsubi cannot use them.".into())
     }
 }
 
@@ -289,7 +289,7 @@ mod platform {
     use webkit2gtk::{UserContentInjectedFrames, UserScript, UserScriptInjectionTime, WebView, WebViewExt};
 
     /// The world of our script: the page has no way into it.
-    const WORLD: &str = "iko-hand";
+    const WORLD: &str = "kitsubi-hand";
     const SCRIPT: &str = include_str!("site_act.js");
     /// How long the page may take to answer one question.
     const ANSWER_TIMEOUT: Duration = Duration::from_secs(5);
@@ -356,7 +356,7 @@ mod platform {
                 let _ = reply.send(result);
             });
         })
-        .map_err(|error| format!("Iko could not reach the page: {error}"))?;
+        .map_err(|error| format!("Kitsubi could not reach the page: {error}"))?;
         match tokio::time::timeout(WHOLE, answer).await {
             Ok(Ok(result)) => result,
             Ok(Err(_)) => Err("The page was closed meanwhile.".into()),
@@ -376,7 +376,7 @@ mod platform {
             }
             Err(error) => drop(reply.send(Err(error))),
         })
-        .map_err(|error| format!("Iko could not reach the page: {error}"))?;
+        .map_err(|error| format!("Kitsubi could not reach the page: {error}"))?;
         answer.await.map_err(|_| "The page was closed meanwhile.".to_string())?
     }
 

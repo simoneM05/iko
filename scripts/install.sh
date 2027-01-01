@@ -1,10 +1,10 @@
 #!/bin/sh
-# Installs Iko on Linux, or updates it:
+# Installs Kitsubi on Linux, or updates it:
 #
-#   curl -fsSL https://github.com/simoneM05/iko/releases/latest/download/install.sh | sh
+#   curl -fsSL https://github.com/simoneM05/kitsubi/releases/latest/download/install.sh | sh
 #
 # It picks the package of this system (.deb, .rpm, pacman) and uses the AppImage
-# where none fits. The package manager installs what Iko needs. Every download
+# where none fits. The package manager installs what Kitsubi needs. Every download
 # is checked against the SHA256SUMS of the release before it is used, and the
 # administrator password is asked only to install a package.
 #
@@ -18,28 +18,28 @@
 set -eu
 
 # Overridden by the tests only.
-RELEASES=${IKO_RELEASES_URL:-https://github.com/simoneM05/iko/releases}
-SYSTEM_ROOT=${IKO_SYSTEM_ROOT:-}
+RELEASES=${KITSUBI_RELEASES_URL:-https://github.com/simoneM05/kitsubi/releases}
+SYSTEM_ROOT=${KITSUBI_SYSTEM_ROOT:-}
 
 # What the packages need from the system, and what the AppImage brings needs.
 MIN_WEBKIT=2.40
 MIN_APPIMAGE_GLIBC=2.38
 
 DATA_HOME=${XDG_DATA_HOME:-$HOME/.local/share}
-APPIMAGE=$DATA_HOME/iko/Iko.AppImage
-MENU_ENTRY=$DATA_HOME/applications/iko.desktop
-ICON=$DATA_HOME/icons/hicolor/512x512/apps/iko-appimage.png
-COMMAND=$HOME/.local/bin/iko
-MARK='X-Iko-Installer=true'
-OTHER_MENU_ENTRY=$DATA_HOME/applications/iko-appimage.desktop
+APPIMAGE=$DATA_HOME/kitsubi/Kitsubi.AppImage
+MENU_ENTRY=$DATA_HOME/applications/kitsubi.desktop
+ICON=$DATA_HOME/icons/hicolor/512x512/apps/kitsubi-appimage.png
+COMMAND=$HOME/.local/bin/kitsubi
+MARK='X-Kitsubi-Installer=true'
+OTHER_MENU_ENTRY=$DATA_HOME/applications/kitsubi-appimage.desktop
 
 say() { printf '%s\n' "$*"; }
 warn() { printf '%s\n' "$*" >&2; }
-die() { printf 'Iko was not installed: %s\n' "$*" >&2; exit 1; }
+die() { printf 'Kitsubi was not installed: %s\n' "$*" >&2; exit 1; }
 have() { command -v "$1" > /dev/null 2>&1; }
 
 usage() {
-  say "Installs or updates Iko."
+  say "Installs or updates Kitsubi."
   say "  --appimage   use the AppImage even if this system has a package"
   say "  --help       show this text"
 }
@@ -185,9 +185,9 @@ suffix_of() {
 installed_version() {
   case "$1" in
     # shellcheck disable=SC2016 # dpkg's own placeholders
-    deb) dpkg-query -W -f '${db:Status-Status} ${Version}\n' iko 2> /dev/null | awk '$1 == "installed" { print $2 }' ;;
-    dnf | zypper) if rpm -q iko > /dev/null 2>&1; then rpm -q --qf '%{VERSION}\n' iko; fi ;;
-    pacman) pacman -Q iko 2> /dev/null | awk '{ sub(/-[^-]*$/, "", $2); print $2 }' ;;
+    deb) dpkg-query -W -f '${db:Status-Status} ${Version}\n' kitsubi 2> /dev/null | awk '$1 == "installed" { print $2 }' ;;
+    dnf | zypper) if rpm -q kitsubi > /dev/null 2>&1; then rpm -q --qf '%{VERSION}\n' kitsubi; fi ;;
+    pacman) pacman -Q kitsubi 2> /dev/null | awk '{ sub(/-[^-]*$/, "", $2); print $2 }' ;;
   esac
 }
 
@@ -251,7 +251,7 @@ refresh_menu() {
 
 ours() { [ -f "$1" ] && grep -q "$MARK" "$1"; }
 
-# Whatever package of Iko is there, on systems where none is installed by this.
+# Whatever package of Kitsubi is there, on systems where none is installed by this.
 any_package() {
   for db in deb dnf pacman; do
     found=$(installed_version "$db")
@@ -272,12 +272,12 @@ install_appimage() {
     RUNNER="appimage-run "
   fi
   glibc=$(getconf GNU_LIBC_VERSION 2> /dev/null | awk '{ print $2 }') || glibc=
-  [ -n "$glibc" ] || die "${why}this system does not use glibc, which Iko needs."
+  [ -n "$glibc" ] || die "${why}this system does not use glibc, which Kitsubi needs."
   at_least "$glibc" "$MIN_APPIMAGE_GLIBC" ||
     die "${why}this system is too old for the AppImage (glibc $glibc, it needs $MIN_APPIMAGE_GLIBC)."
 
   packaged=$(any_package)
-  [ -z "$packaged" ] || warn "The package of Iko $packaged is installed too: the menu will show both. Remove it with your package manager to keep only this one."
+  [ -z "$packaged" ] || warn "The package of Kitsubi $packaged is installed too: the menu will show both. Remove it with your package manager to keep only this one."
 
   # An entry the user made is not replaced.
   if [ -e "$MENU_ENTRY" ] && ! ours "$MENU_ENTRY"; then MENU_ENTRY=$OTHER_MENU_ENTRY; fi
@@ -286,7 +286,7 @@ install_appimage() {
   [ -n "$file" ] || die "the release has no AppImage."
   mkdir -p "$(dirname "$APPIMAGE")" "$(dirname "$MENU_ENTRY")" "$(dirname "$ICON")" "$(dirname "$COMMAND")"
   if [ -f "$APPIMAGE" ] && [ "$(sha256_of "$APPIMAGE")" = "$(listed_sum "$file")" ]; then
-    say "Iko $VERSION is already here: checking its menu entry."
+    say "Kitsubi $VERSION is already here: checking its menu entry."
   else
     # In the same folder, so the old one is replaced in one step, even while
     # it runs.
@@ -300,7 +300,7 @@ install_appimage() {
     mv -f "$PART" "$APPIMAGE"
   fi
 
-  picture=usr/share/icons/hicolor/512x512/apps/iko.png
+  picture=usr/share/icons/hicolor/512x512/apps/kitsubi.png
   if [ -z "$RUNNER" ] && (cd "$TMP" && "$APPIMAGE" --appimage-extract "$picture" > /dev/null 2>&1 < /dev/null) && [ -f "$TMP/squashfs-root/$picture" ]; then
     cp "$TMP/squashfs-root/$picture" "$ICON"
   else
@@ -309,13 +309,13 @@ install_appimage() {
 
   run=$RUNNER$(exec_quote "$APPIMAGE")
   if [ -z "$RUNNER" ] && ! can_mount; then
-    say "FUSE is missing: Iko unpacks itself at each start, which is slower. Installing 'fuse3' and running this again fixes it."
+    say "FUSE is missing: Kitsubi unpacks itself at each start, which is slower. Installing 'fuse3' and running this again fixes it."
     run="env APPIMAGE_EXTRACT_AND_RUN=1 $run"
   fi
-  printf '%s\n' '[Desktop Entry]' 'Type=Application' 'Name=Iko' 'Comment=Talk to any AI' \
-    "Exec=$run" 'Icon=iko-appimage' 'Terminal=false' 'StartupWMClass=iko' 'Categories=Development;' "$MARK" > "$MENU_ENTRY"
+  printf '%s\n' '[Desktop Entry]' 'Type=Application' 'Name=Kitsubi' 'Comment=Talk to any AI' \
+    "Exec=$run" 'Icon=kitsubi-appimage' 'Terminal=false' 'StartupWMClass=kitsubi' 'Categories=Development;' "$MARK" > "$MENU_ENTRY"
 
-  # The `iko` command, unless something else already has that name.
+  # The `kitsubi` command, unless something else already has that name.
   if [ -n "$packaged" ]; then
     # It would hide the one of the package.
     :
@@ -329,37 +329,38 @@ install_appimage() {
       chmod 755 "$COMMAND"
     fi
   else
-    warn "$COMMAND is something else and was left alone: open Iko from the menu."
+    warn "$COMMAND is something else and was left alone: open Kitsubi from the menu."
   fi
   refresh_menu
 }
 
 # After a package: the AppImage this script had installed goes away, so the menu
-# has one Iko. The data is in ~/.iko and is the same for both.
+# has one Kitsubi. The data is in ~/.kitsubi and is the same for both.
 remove_own_appimage() {
   if ! ours "$MENU_ENTRY"; then MENU_ENTRY=$OTHER_MENU_ENTRY; fi
   ours "$MENU_ENTRY" || return 0
   say "Removing the AppImage this command had installed before: the package replaces it. Your data stays."
   if [ "$(readlink "$COMMAND" 2> /dev/null)" = "$APPIMAGE" ] || ours "$COMMAND"; then rm -f "$COMMAND"; fi
   rm -f "$MENU_ENTRY" "$APPIMAGE" "$ICON"
-  # "Open Iko when the computer starts" named the file that is gone.
-  autostart=${XDG_CONFIG_HOME:-$HOME/.config}/autostart/iko.desktop
+  # "Open Kitsubi when the computer starts" named the file that is gone.
+  autostart=${XDG_CONFIG_HOME:-$HOME/.config}/autostart/kitsubi.desktop
   if [ -f "$autostart" ] && grep -qF "$APPIMAGE" "$autostart"; then
-    sed 's|^Exec=.*|Exec=/usr/bin/iko|' "$autostart" > "$TMP/autostart" && cat "$TMP/autostart" > "$autostart"
+    sed 's|^Exec=.*|Exec=/usr/bin/kitsubi|' "$autostart" > "$TMP/autostart" && cat "$TMP/autostart" > "$autostart"
   fi
   refresh_menu
 }
 
 # --- Other copies -----------------------------------------------------------
 
-# AppImages of Iko (or Thock, its old name) the user keeps somewhere else. Only
+# AppImages of Kitsubi (or Iko and Thock, its old names) the user keeps somewhere else. Only
 # reported, and removed after a yes.
 other_copies() {
   for dir in "$HOME" "$HOME/Applications" "$HOME/AppImages" "$HOME/.local/bin" "$HOME/bin" "$HOME/Downloads" "$HOME/Desktop"; do
-    for copy in "$dir"/[Ii]ko.[Aa]pp[Ii]mage "$dir"/[Ii]ko[_-][0-9]*.[Aa]pp[Ii]mage \
+    for copy in "$dir"/[Kk]itsubi.[Aa]pp[Ii]mage "$dir"/[Kk]itsubi[_-][0-9]*.[Aa]pp[Ii]mage \
+      "$dir"/[Ii]ko.[Aa]pp[Ii]mage "$dir"/[Ii]ko[_-][0-9]*.[Aa]pp[Ii]mage \
       "$dir"/[Tt]hock.[Aa]pp[Ii]mage "$dir"/[Tt]hock[_-][0-9]*.[Aa]pp[Ii]mage; do
       [ -f "$copy" ] || continue
-      say "There is another copy of Iko: $copy"
+      say "There is another copy of Kitsubi: $copy"
       if ask "Delete it? Your data stays. [y/N] "; then
         rm -f "$copy"
         say "Deleted."
@@ -411,7 +412,7 @@ main() {
   chmod 755 "$TMP"
 
   fetch "$RELEASES/latest/download/SHA256SUMS" "$TMP/SHA256SUMS" quiet || die "the latest release could not be read. Is the network up?"
-  VERSION=$(file_named "$(suffix_of appimage)" | sed -n 's/^Iko_\([0-9][0-9A-Za-z.-]*\)_amd64\.AppImage$/\1/p')
+  VERSION=$(file_named "$(suffix_of appimage)" | sed -n 's/^Kitsubi_\([0-9][0-9A-Za-z.-]*\)_amd64\.AppImage$/\1/p')
   [ -n "$VERSION" ] || die "the latest release could not be read."
 
   reason=
@@ -422,7 +423,7 @@ main() {
   if [ "$kind" != appimage ]; then
     installed=$(installed_version "$kind")
     if [ -n "$installed" ] && ! newer "$VERSION" "$installed"; then
-      say "Iko $installed is already installed."
+      say "Kitsubi $installed is already installed."
       remove_own_appimage
       other_copies
       exit 0
@@ -449,7 +450,7 @@ main() {
     if [ -n "$reason" ]; then
       installed=$(installed_version "$kind")
       # Two copies side by side would only confuse: the old package stays.
-      [ -z "$installed" ] || die "$reason. Iko $installed is still there."
+      [ -z "$installed" ] || die "$reason. Kitsubi $installed is still there."
       kind=appimage
     fi
   fi
@@ -459,7 +460,7 @@ main() {
   fi
 
   other_copies
-  say "Iko $VERSION is installed. Open it from the menu of your applications."
+  say "Kitsubi $VERSION is installed. Open it from the menu of your applications."
 }
 
 main "$@"

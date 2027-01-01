@@ -154,7 +154,7 @@ export function AgentsWorkSection() {
 
 type AppControlChoice = "app" | "pages" | "uses";
 
-/** The tools of the agents for Iko's window: the same choice as the question at
+/** The tools of the agents for Kitsubi's window: the same choice as the question at
  *  the first start (AppControlOffer.tsx), and whether they read its pages and use
  *  them too, where it draws pages of the web. Desktop only. */
 function AppControlRows() {

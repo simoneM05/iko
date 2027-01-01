@@ -138,7 +138,7 @@ export function TaskForm({ task, onSubmit, onCancel }: {
           <PillTab isSelected={reminder} onSelect={toggleReminder} title={t("views.tasks.reminder")} className="mb-1.5">
             <Icon name="reminder" />
           </PillTab>
-          {/* A plain task has a time only when it came with one (iko --tasks). */}
+          {/* A plain task has a time only when it came with one (kitsubi --tasks). */}
           {(reminder || time !== "") && (
             // Not a native time field: WebKitGTK gives it no picker, and typing stops at each part.
             <Input

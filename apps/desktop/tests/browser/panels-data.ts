@@ -85,7 +85,7 @@ const RUNS: { command: string; ms: number; exit: number | null; out: string }[][
 export function panelAnswers(now: number, emit: (event: string, payload: unknown) => void): Record<string, unknown> {
   let opened = 0;
   const play = async (id: string, nonce: string) => {
-    const mark = (body: string) => `\x1b]${body};iko=${nonce}\x07`;
+    const mark = (body: string) => `\x1b]${body};kitsubi=${nonce}\x07`;
     const say = (data: string) => emit("terminal://output", [{ id, data }]);
     const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
     await wait(50);

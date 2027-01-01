@@ -462,7 +462,7 @@ fn prepare_launch(
         && !req.no_tools
         && !codex_read_only::requested(&req)
         && !crate::paths::is_aside(&req.workspace);
-    // What lets the agent show a page or a file in Iko's window, if the user
+    // What lets the agent show a page or a file in Kitsubi's window, if the user
     // turned it on.
     if unrestricted && settings.app_control == Some(true) {
         match thock_engine_api::app_mcp::server(&req.workspace) {

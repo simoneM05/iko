@@ -14,10 +14,10 @@ import { fileURLToPath } from "node:url";
 const SCRIPT = fileURLToPath(new URL("../../../scripts/install.sh", import.meta.url));
 const VERSION = "9.8.7";
 const FILES = {
-  deb: `Iko_${VERSION}_amd64.deb`,
-  rpm: `Iko-${VERSION}-1.x86_64.rpm`,
-  pacman: `iko-${VERSION}-1-x86_64.pkg.tar.zst`,
-  appimage: `Iko_${VERSION}_amd64.AppImage`,
+  deb: `Kitsubi_${VERSION}_amd64.deb`,
+  rpm: `Kitsubi-${VERSION}-1.x86_64.rpm`,
+  pacman: `kitsubi-${VERSION}-1-x86_64.pkg.tar.zst`,
+  appimage: `Kitsubi_${VERSION}_amd64.AppImage`,
 };
 const TOOLS = [
   "sh", "env", "curl", "awk", "sed", "grep", "mktemp", "chmod", "mkdir", "mv", "cp", "rm", "ln", "cat", "dirname", "readlink", "sha256sum", "true",
@@ -39,7 +39,7 @@ type System = {
 };
 
 function makeSystem({ commands = {}, root = [], home = "home", publish = FILES }: System) {
-  const base = mkdtempSync(path.join(tmpdir(), "iko-install-"));
+  const base = mkdtempSync(path.join(tmpdir(), "kitsubi-install-"));
   const dir = (name: string) => {
     const full = path.join(base, name);
     mkdirSync(full, { recursive: true });
@@ -83,15 +83,15 @@ function makeSystem({ commands = {}, root = [], home = "home", publish = FILES }
   writeFileSync(path.join(latest, "SHA256SUMS"), sums);
   const homeDir = dir(home);
   const env = {
-    HOME: homeDir, PATH: bin, TMPDIR: dir("tmp"), IKO_RELEASES_URL: `file://${site}`, IKO_SYSTEM_ROOT: systemRoot,
+    HOME: homeDir, PATH: bin, TMPDIR: dir("tmp"), KITSUBI_RELEASES_URL: `file://${site}`, KITSUBI_SYSTEM_ROOT: systemRoot,
   };
   return {
     home: homeDir,
     packages,
     tmp: env.TMPDIR,
-    appimage: path.join(homeDir, ".local/share/iko/Iko.AppImage"),
-    menu: path.join(homeDir, ".local/share/applications/iko.desktop"),
-    command: path.join(homeDir, ".local/bin/iko"),
+    appimage: path.join(homeDir, ".local/share/kitsubi/Kitsubi.AppImage"),
+    menu: path.join(homeDir, ".local/share/applications/kitsubi.desktop"),
+    command: path.join(homeDir, ".local/bin/kitsubi"),
     calls: () => readFileSync(log, "utf8"),
     // Its own session, so it has no terminal to ask at.
     run: (args: string[] = [], script = readFileSync(SCRIPT, "utf8")) =>
@@ -124,7 +124,7 @@ function scenario(name: string, system: System, body: (s: ReturnType<typeof make
 const ARCH: System = {
   root: ["var/lib/pacman/local/ALPM_DB_VERSION"],
   commands: {
-    pacman: `case "$1 $2" in -Si*) echo "Version         : 2.52.1-1" ;; -U*) echo "iko ${VERSION}-1" > "$HOME/.db" ;; "-Q iko") cat "$HOME/.db" 2> /dev/null ;; *) exit 1 ;; esac`,
+    pacman: `case "$1 $2" in -Si*) echo "Version         : 2.52.1-1" ;; -U*) echo "kitsubi ${VERSION}-1" > "$HOME/.db" ;; "-Q kitsubi") cat "$HOME/.db" 2> /dev/null ;; *) exit 1 ;; esac`,
   },
 };
 const DEBIAN: System = {
@@ -141,7 +141,7 @@ scenario("an unknown system gets the AppImage, in the menu, without the administ
   assert.equal(first.code, 0, first.output);
   assert.ok(statSync(s.appimage).mode & 0o100, "it can be run");
   assert.match(readFileSync(s.menu, "utf8"), new RegExp(`^Exec="${s.appimage}"$`, "m"));
-  assert.equal(readFileSync(path.join(s.home, ".local/share/icons/hicolor/512x512/apps/iko-appimage.png"), "utf8"), "picture\n");
+  assert.equal(readFileSync(path.join(s.home, ".local/share/icons/hicolor/512x512/apps/kitsubi-appimage.png"), "utf8"), "picture\n");
   assert.ok(lstatSync(s.command).isSymbolicLink());
   assert.doesNotMatch(s.calls(), /sudo/);
   const second = await s.run();
@@ -217,16 +217,16 @@ scenario("a package that cannot be installed leaves the AppImage", {
 });
 
 scenario("a failed update of the package adds no second copy", {
-  ...ARCH, commands: { pacman: 'case "$1" in -Si) echo "Version : 2.52.1-1" ;; -Q) echo "iko 9.8.6-1" ;; *) exit 1 ;; esac' },
+  ...ARCH, commands: { pacman: 'case "$1" in -Si) echo "Version : 2.52.1-1" ;; -Q) echo "kitsubi 9.8.6-1" ;; *) exit 1 ;; esac' },
 }, async (s) => {
   const { code, output } = await s.run();
   assert.equal(code, 1);
-  assert.match(output, /Iko 9\.8\.6 is still there/);
+  assert.match(output, /Kitsubi 9\.8\.6 is still there/);
   assert.equal(existsSync(s.appimage), false);
 });
 
 scenario("the same version is not installed twice", {
-  ...ARCH, commands: { pacman: `case "$1" in -Q) echo "iko ${VERSION}-1" ;; esac` },
+  ...ARCH, commands: { pacman: `case "$1" in -Q) echo "kitsubi ${VERSION}-1" ;; esac` },
 }, async (s) => {
   const { code, output } = await s.run();
   assert.equal(code, 0, output);
@@ -253,7 +253,7 @@ scenario("a package with the wrong checksum never reaches the package manager", 
 scenario("the package replaces the script's own AppImage and leaves the user's copies", ARCH, async (s) => {
   assert.equal((await s.run(["--appimage"])).code, 0);
   assert.ok(existsSync(s.appimage));
-  const autostart = path.join(s.home, ".config/autostart/iko.desktop");
+  const autostart = path.join(s.home, ".config/autostart/kitsubi.desktop");
   mkdirSync(path.dirname(autostart), { recursive: true });
   writeFileSync(autostart, `[Desktop Entry]\nExec="${s.appimage}"\n`);
   const own = path.join(s.home, "Applications/Thock.AppImage");
@@ -262,9 +262,9 @@ scenario("the package replaces the script's own AppImage and leaves the user's c
   const { code, output } = await s.run();
   assert.equal(code, 0, output);
   for (const gone of [s.appimage, s.menu, s.command]) assert.equal(existsSync(gone), false, gone);
-  assert.equal(readFileSync(autostart, "utf8"), "[Desktop Entry]\nExec=/usr/bin/iko\n");
+  assert.equal(readFileSync(autostart, "utf8"), "[Desktop Entry]\nExec=/usr/bin/kitsubi\n");
   assert.equal(readFileSync(own, "utf8"), "the user's");
-  assert.match(output, /another copy of Iko: .*Thock\.AppImage/);
+  assert.match(output, /another copy of Kitsubi: .*Thock\.AppImage/);
 });
 
 scenario("a command of the same name is left alone", {}, async (s) => {
@@ -299,11 +299,11 @@ scenario("a download cut in half runs nothing", {}, async (s) => {
 });
 
 scenario("a newer copy is not replaced by an older one", {
-  ...ARCH, commands: { pacman: 'case "$1" in -Q) echo "iko 9.10.0-1" ;; esac' },
+  ...ARCH, commands: { pacman: 'case "$1" in -Q) echo "kitsubi 9.10.0-1" ;; esac' },
 }, async (s) => {
   const { code, output } = await s.run();
   assert.equal(code, 0, output);
-  assert.match(output, /Iko 9\.10\.0 is already installed/);
+  assert.match(output, /Kitsubi 9\.10\.0 is already installed/);
   assert.doesNotMatch(s.calls(), /sudo/);
 });
 
@@ -311,21 +311,21 @@ scenario("a pre-release gives way to its version", DEBIAN, async (s) => {
   writeFileSync(path.join(s.home, ".db"), `installed ${VERSION}-rc.1\n`);
   const { code, output } = await s.run();
   assert.equal(code, 0, output);
-  assert.match(output, new RegExp(`Iko ${VERSION} is installed`));
+  assert.match(output, new RegExp(`Kitsubi ${VERSION} is installed`));
 });
 
 scenario("a manager that did nothing is not a success", {
-  ...ARCH, commands: { pacman: 'case "$1 $2" in -Si*) echo "Version : 2.52.1-1" ;; "-Q iko") echo "iko 9.8.6-1" ;; esac' },
+  ...ARCH, commands: { pacman: 'case "$1 $2" in -Si*) echo "Version : 2.52.1-1" ;; "-Q kitsubi") echo "kitsubi 9.8.6-1" ;; esac' },
 }, async (s) => {
   const { code, output } = await s.run();
   assert.equal(code, 1, output);
-  assert.match(output, /Iko 9\.8\.6 is still there/);
+  assert.match(output, /Kitsubi 9\.8\.6 is still there/);
 });
 
 scenario("a menu entry the user made is left alone, and the package removes only ours", ARCH, async (s) => {
   mkdirSync(path.dirname(s.menu), { recursive: true });
   writeFileSync(s.menu, "mine");
-  const other = path.join(path.dirname(s.menu), "iko-appimage.desktop");
+  const other = path.join(path.dirname(s.menu), "kitsubi-appimage.desktop");
   assert.equal((await s.run(["--appimage"])).code, 0);
   assert.ok(existsSync(other));
   assert.equal((await s.run()).code, 0);
@@ -381,7 +381,7 @@ scenario("the AppImage next to an installed package says so and keeps the packag
   assert.equal((await s.run()).code, 0);
   const { code, output } = await s.run(["--appimage"]);
   assert.equal(code, 0, output);
-  assert.match(output, new RegExp(`package of Iko ${VERSION} is installed too`));
+  assert.match(output, new RegExp(`package of Kitsubi ${VERSION} is installed too`));
   assert.equal(existsSync(s.command), false);
 });
 
@@ -393,11 +393,11 @@ scenario("Arch without its lists uses the web engine already there", {
   assert.match(s.calls(), /pacman -U/);
 });
 
-scenario("only copies of Iko are offered for removal", {}, async (s) => {
+scenario("only copies of Kitsubi are offered for removal", {}, async (s) => {
   mkdirSync(path.join(s.home, "Downloads"));
-  writeFileSync(path.join(s.home, "Downloads/ikona-1.0.AppImage"), "");
-  writeFileSync(path.join(s.home, "Downloads/Iko_0.7.1_amd64.AppImage"), "");
+  writeFileSync(path.join(s.home, "Downloads/kitsubino-1.0.AppImage"), "");
+  writeFileSync(path.join(s.home, "Downloads/Kitsubi_0.7.1_amd64.AppImage"), "");
   const { output } = await s.run();
-  assert.doesNotMatch(output, /ikona/);
-  assert.match(output, /Iko_0\.7\.1/);
+  assert.doesNotMatch(output, /kitsubino/);
+  assert.match(output, /Kitsubi_0\.7\.1/);
 });

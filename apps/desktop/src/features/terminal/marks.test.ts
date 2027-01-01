@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { MarkScanner, type TermEvent } from "@thock/terminal/features/terminal/blocks/marks";
 
 const NONCE = "0123456789abcdef0123456789abcdef";
-const mark = (body: string, nonce = NONCE) => `\x1b]${body};iko=${nonce}\x07`;
+const mark = (body: string, nonce = NONCE) => `\x1b]${body};kitsubi=${nonce}\x07`;
 
 /** Neighbouring data events are one: where the stream was cut is not information. */
 function merged(events: TermEvent[]): TermEvent[] {

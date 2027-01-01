@@ -133,7 +133,7 @@ export function SkillCard({ tileId, skill, targets, engine, claude, pending, has
             </CardHead>
             <div className={BODY}>
               <p className="text-[17px] leading-[25px] text-pretty wrap-anywhere">{does || t("pages.skills.saysNothing")}</p>
-              {always ? <p className={cn("mt-3 text-ui", SOFT)}>{t("pages.skills.withIko")}</p> : (
+              {always ? <p className={cn("mt-3 text-ui", SOFT)}>{t("pages.skills.withKitsubi")}</p> : (
                 <>
                   <h3 className={cn("mt-4 mb-2 text-small font-medium", SOFT)}>{t("pages.skills.onFor")}</h3>
                   <div className="flex flex-wrap gap-2">

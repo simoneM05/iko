@@ -543,7 +543,7 @@ describe("McpPage", () => {
       expect(api.cancelLogin).toHaveBeenCalledTimes(1);
       await act(async () => finish({ status: "connected", message: null }));
       expect(tile("claude_user:linear").dataset.lit).toBe("true");
-      expect(localStorage.getItem("iko.mcp.signedIn")).toContain("claude_user:linear");
+      expect(localStorage.getItem("kitsubi.mcp.signedIn")).toContain("claude_user:linear");
     });
 
     it("says why it failed", async () => {
@@ -606,12 +606,12 @@ describe("McpPage", () => {
         await click(items.find((item) => item.textContent === label));
       };
       await pick("Sign in");
-      expect(localStorage.getItem("iko.mcp.signedIn")).toContain("claude_user:linear");
+      expect(localStorage.getItem("kitsubi.mcp.signedIn")).toContain("claude_user:linear");
       await pick("Sign out");
       expect(card().querySelector('[role="alert"]')?.textContent).toContain("Signing out did not work. no token");
-      expect(localStorage.getItem("iko.mcp.signedIn")).toContain("claude_user:linear");
+      expect(localStorage.getItem("kitsubi.mcp.signedIn")).toContain("claude_user:linear");
       await pick("Sign out");
-      expect(localStorage.getItem("iko.mcp.signedIn")).not.toContain("claude_user:linear");
+      expect(localStorage.getItem("kitsubi.mcp.signedIn")).not.toContain("claude_user:linear");
     });
 
     it("asks before signing in to a server of the project, and sends what was confirmed", async () => {

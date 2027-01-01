@@ -8,7 +8,7 @@ import Check from "@thock/ui/icons/check";
 import X from "@thock/ui/icons/x";
 
 /** Asks once, at the first start that has them, whether the agents may use the
- *  tools for Iko's window (app-control.ts). Closing it is a no; the choice is
+ *  tools for Kitsubi's window (app-control.ts). Closing it is a no; the choice is
  *  also in Settings › General › Agents at work. */
 export function AppControlOffer() {
   const { t } = useTranslation();

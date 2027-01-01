@@ -20,7 +20,7 @@ import { escapeName, filterEntries, type ParentQuery } from "./parent-folders";
 
 type Listing =
   | { state: "ready"; dir: string; entries: DirEntry[] }
-  /** Outside what Iko may read, until the user allows it. */
+  /** Outside what Kitsubi may read, until the user allows it. */
   | { state: "outside" | "failed"; dir: string };
 
 type Item = { kind: "allow" } | { kind: "this" } | { kind: "entry"; entry: DirEntry };

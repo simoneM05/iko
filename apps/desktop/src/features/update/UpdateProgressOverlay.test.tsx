@@ -15,7 +15,7 @@ import { UpdateProgressOverlay } from "./UpdateProgressOverlay";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const NEWER = { version: "0.2.0-rc.9", notes: null, notesUrl: "https://github.com/simoneM05/iko/releases/tag/v0.2.0-rc.9" };
+const NEWER = { version: "0.2.0-rc.9", notes: null, notesUrl: "https://github.com/simoneM05/kitsubi/releases/tag/v0.2.0-rc.9" };
 const MB = 1024 * 1024;
 
 let container: HTMLDivElement;
@@ -58,14 +58,14 @@ describe("UpdateProgressOverlay", () => {
   it("shows the real download progress, then the install", async () => {
     await render();
     setStatus({ kind: "downloading", update: NEWER, downloaded: 12 * MB, total: 30 * MB });
-    expect(overlay()?.textContent).toContain("Updating to Iko 0.2.0-rc.9");
+    expect(overlay()?.textContent).toContain("Updating to Kitsubi 0.2.0-rc.9");
     expect(bar()?.getAttribute("aria-valuenow")).toBe("40");
     expect(overlay()?.textContent).toContain("12.0 / 30.0 MB");
     expect(overlay()?.textContent).toContain("40%");
 
     setStatus({ kind: "installing", update: NEWER });
     expect(bar()?.getAttribute("aria-valuenow")).toBe("100");
-    expect(overlay()?.textContent).toContain("Iko restarts by itself");
+    expect(overlay()?.textContent).toContain("Kitsubi restarts by itself");
     expect(overlay()?.textContent).toContain("administrator password");
   });
 

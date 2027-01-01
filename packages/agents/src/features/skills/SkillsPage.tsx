@@ -5,7 +5,7 @@
  * in use-claude-skills.ts.
  *
  * Turning one off for Claude Code when the copy is the user's own folder uses
- * its `skillOverrides`: the folder is never touched. Any other copy is Iko's
+ * its `skillOverrides`: the folder is never touched. Any other copy is Kitsubi's
  * and is taken away.
  */
 import { useEffect, useMemo, useState } from "react";
@@ -119,7 +119,7 @@ function Skills({ onClose }: { onClose: () => void }) {
     summarizeTargetResults(result.targetResults).failed.map((entry) => `${labelOf(entry.target)}${entry.error ? `: ${entry.error}` : ""}`).join(", ");
 
   const locked: SkillActions["locked"] = (skill, targetId) => {
-    if (skill.readonly) return t("pages.skills.withIko");
+    if (skill.readonly) return t("pages.skills.withKitsubi");
     const target = store.targets.find((item) => item.id === targetId);
     if (!target || !isOwnCopy(skill, target)) return undefined;
     return targetId === "claude" ? claudeLocked : t("pages.skills.ownFolder");

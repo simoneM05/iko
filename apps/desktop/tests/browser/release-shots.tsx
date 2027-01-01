@@ -30,6 +30,7 @@ const answers: Record<string, unknown> = {
   autostart_get: false,
   git_status: { branch: "feat/checkout", staged: [], unstaged: [], untracked: [], ahead: 0, behind: 0 },
   git_branches: [{ name: "main", isRemote: false }, { name: "feat/checkout", isRemote: false }],
+  git_heads: {},
   memory_list: { memory: null, user: null, pending: [] },
   list_built_in_agents: { agents: [], divisions: [] },
   git_log: { more: false, webUrl: null, commits: [] },

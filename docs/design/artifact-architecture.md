@@ -1,4 +1,4 @@
-# Proposta di architettura degli artifact di Iko
+# Proposta di architettura degli artifact di Kitsubi
 
 Proposta del 30 dicembre 2026, basata sul codice locale di fix/early-stream. Non descrive funzionalità già distribuite. Le modifiche locali precedenti alla pubblicazione risolvono una parte del problema e richiedono integrazione con questo modello.
 
@@ -15,7 +15,7 @@ Questi punti spiegano l'accoppiamento. Il registro e l'anteprima locale sono gi�
 
 ## Modello proposto
 
-Un artifact è un risultato identificabile e versionato del lavoro in Iko. Può esistere e funzionare completamente sul computer. L'agente che lo produce, il modo di visualizzarlo e la destinazione online sono proprietà separate.
+Un artifact è un risultato identificabile e versionato del lavoro in Kitsubi. Può esistere e funzionare completamente sul computer. L'agente che lo produce, il modo di visualizzarlo e la destinazione online sono proprietà separate.
 
 | Entità | Responsabilità |
 | --- | --- |
@@ -31,7 +31,7 @@ Il consenso scelto dall'utente resta valido come requisito di prodotto. Una conf
 
 ## Flusso comune
 
-1. Un agente registra un risultato locale tramite uno strumento Iko comune, specificando file iniziale e risorse. La scrittura può continuare con gli strumenti nativi del motore.
+1. Un agente registra un risultato locale tramite uno strumento Kitsubi comune, specificando file iniziale e risorse. La scrittura può continuare con gli strumenti nativi del motore.
 2. Il backend associa la registrazione al progetto, alla conversazione e al turno reali della chiamata. Questi dati non vengono accettati alla cieca dal testo dell'agente.
 3. L'adattatore del motore può segnalare progressi di scrittura. Questa capacità è facoltativa.
 4. Alla conclusione del turno il backend verifica i file registrati e crea una revisione immutabile. Un'interruzione lascia la bozza disponibile e l'ultima revisione completa utilizzabile.
@@ -49,20 +49,20 @@ Stati minimi del lavoro: in attesa, in corso, completato, fallito, annullato ed 
 
 L'attuale integrazione claude.ai diventa un adattatore con le sue capacità e i suoi limiti. Esportazione locale e anteprima funzionano senza Claude. Una revisione si può pubblicare su più destinazioni solo per scelta esplicita: nessun fallback verso il cloud quando un upload fallisce.
 
-## Hosting Iko: self-hosted o gestito
+## Hosting Kitsubi: self-hosted o gestito
 
 | Destinazione | Contratto |
 | --- | --- |
 | Locale | Registro, versioni, anteprima ed esportazione senza account né rete. |
-| Iko self-hosted | Stesso protocollo e stessa immagine del servizio gestito. L'utente configura URL HTTPS e credenziali del proprio server. Nessuna dipendenza dal servizio Iko a pagamento. |
-| Iko gestito | Stesso servizio sul server Iko, con account, quote e abbonamento per l'hosting. |
-| Claude | Destinazione opzionale separata che usa l'integrazione esistente; nessun upload parallelo a Iko. |
+| Kitsubi self-hosted | Stesso protocollo e stessa immagine del servizio gestito. L'utente configura URL HTTPS e credenziali del proprio server. Nessuna dipendenza dal servizio Kitsubi a pagamento. |
+| Kitsubi gestito | Stesso servizio sul server Kitsubi, con account, quote e abbonamento per l'hosting. |
+| Claude | Destinazione opzionale separata che usa l'integrazione esistente; nessun upload parallelo a Kitsubi. |
 
 Il primo rilascio su `kitsubi.dev` ospita soltanto revisioni statiche verificate: HTML sanificato, CSS e risorse ammesse dal manifesto, senza JavaScript lato browser. Gli artifact interattivi restano locali finché la consegna non ha un dominio registrabile indipendente. Nessuna build da sorgente, esecuzione di codice dell'artifact sul server o funzione backend. Il servizio riceve solo i file dichiarati e approvati, mai l'intero workspace. Valida limiti di richiesta, numero e dimensione dei file, percorsi e tipi; non accetta URL da scaricare, link simbolici o archivi da estrarre. Gli artifact sono privati di default: la condivisione è un'azione esplicita, distinta dalla pubblicazione, e la revoca ferma gli accessi successivi, non le copie già scaricate.
 
 Sul server girano due servizi applicativi in container distinti:
 
-1. **Artifact Host**: autenticazione e autorizzazione per workspace, API di pubblicazione idempotente, metadati, storage privato, quote, servizio di consegna delle revisioni. L'API e il contenuto non condividono il dominio registrabile né i cookie. La pagina interattiva viene mostrata in un iframe sandbox senza `allow-same-origin`; la risposta del contenuto impone la sandbox anche fuori dall'iframe. Il profilo iniziale disabilita connessioni applicative esterne via CSP e non offre bridge a IPC, filesystem, credenziali o API Iko. Questa configurazione non è una garanzia di egress zero per JavaScript arbitrario: niente segreti nel contenuto e niente accesso ad API esterne nel primo rilascio. API esterne o codice server richiedono un progetto di sicurezza separato.
+1. **Artifact Host**: autenticazione e autorizzazione per workspace, API di pubblicazione idempotente, metadati, storage privato, quote, servizio di consegna delle revisioni. L'API e il contenuto non condividono il dominio registrabile né i cookie. La pagina interattiva viene mostrata in un iframe sandbox senza `allow-same-origin`; la risposta del contenuto impone la sandbox anche fuori dall'iframe. Il profilo iniziale disabilita connessioni applicative esterne via CSP e non offre bridge a IPC, filesystem, credenziali o API Kitsubi. Questa configurazione non è una garanzia di egress zero per JavaScript arbitrario: niente segreti nel contenuto e niente accesso ad API esterne nel primo rilascio. API esterne o codice server richiedono un progetto di sicurezza separato.
 2. **Billing** (solo gestito): checkout esterno, verifica dei webhook, elaborazione idempotente e aggiornamento dei diritti dell'account. Il servizio artifact applica quote e diritti lato server, non in base a un flag del client. Lo stato dell'abbonamento non modifica il consenso alla pubblicazione. Allo scadere, bloccare i nuovi upload senza cancellare immediatamente i dati; tempi di esportazione e cancellazione da definire prima di vendere il servizio.
 
 ## Installazione pilota sul VPS

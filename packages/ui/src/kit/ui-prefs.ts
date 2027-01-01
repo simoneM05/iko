@@ -38,7 +38,7 @@ export interface UiPrefs {
   archiveAfterDays: 0 | 30 | 90;
   confirmDelete: boolean;
   /** What a click on a file in the chat opens. */
-  openFilesWith: "iko" | "vscode" | "cursor";
+  openFilesWith: "kitsubi" | "vscode" | "cursor";
   autoSaveFiles: boolean;
   /** Icon in the computer's bar; "ask" until the user has answered. */
   trayIcon: "ask" | "on" | "off";
@@ -100,7 +100,7 @@ export const UI_PREFS_DEFAULTS: UiPrefs = {
   reopenTabs: true,
   archiveAfterDays: 0,
   confirmDelete: true,
-  openFilesWith: "iko",
+  openFilesWith: "kitsubi",
   autoSaveFiles: false,
   trayIcon: "ask",
 
@@ -139,7 +139,7 @@ const CHOICES: { [K in keyof UiPrefs]?: readonly UiPrefs[K][] } = {
   sidebarChatDays: [0, 7, 30, 90],
   clock: ["auto", "24", "12"],
   archiveAfterDays: [0, 30, 90],
-  openFilesWith: ["iko", "vscode", "cursor"],
+  openFilesWith: ["kitsubi", "vscode", "cursor"],
   trayIcon: ["ask", "on", "off"],
   toolRows: ["folded", "open"],
   maxRunning: [0, 2, 4, 8],

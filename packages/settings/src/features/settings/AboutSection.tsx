@@ -72,7 +72,7 @@ export function AboutSection() {
           <button
             type="button"
             disabled={!version}
-            onClick={() => version && copy(`Iko ${version}`)}
+            onClick={() => version && copy(`Kitsubi ${version}`)}
             aria-label={copyLabel}
             title={copyLabel}
             data-testid="about-version"

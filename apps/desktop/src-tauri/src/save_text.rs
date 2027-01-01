@@ -50,7 +50,7 @@ pub async fn save_text_as(
 }
 
 /// Outside the projects the window may go on reading and writing this one
-/// file, until Iko closes.
+/// file, until Kitsubi closes.
 fn write_chosen(file: &Path, content: &str, db: &crate::db::Db) -> Result<SavedText, String> {
     let version = files::write_checked(file, content.as_bytes(), None)?;
     let path = file.to_string_lossy().into_owned();
@@ -66,7 +66,7 @@ mod tests {
 
     #[test]
     fn a_sheet_saved_outside_the_projects_opens_that_file_only() {
-        let root = canonicalize_lenient(&std::env::temp_dir()).unwrap().join(format!("iko-save-text-{}", uuid::Uuid::new_v4()));
+        let root = canonicalize_lenient(&std::env::temp_dir()).unwrap().join(format!("kitsubi-save-text-{}", uuid::Uuid::new_v4()));
         let project = root.join("project");
         std::fs::create_dir_all(&project).unwrap();
         let db = crate::db::Db::open_at(&root.join("test.db")).unwrap();

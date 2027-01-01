@@ -52,8 +52,8 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: iko-windows-x64
+          name: kitsubi-windows-x64
           path: |
-            target/release/iko.exe
+            target/release/kitsubi.exe
             target/release/bundle/nsis/*.exe
           if-no-files-found: error

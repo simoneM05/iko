@@ -13,7 +13,7 @@ import type { SignIns } from "./blocks";
 import { confirmWorkspaceProbe, confirmedFingerprint, forgetProbeConfirm } from "./probe-confirm";
 import type { McpConfigEntry, McpLoginResult } from "./types";
 
-const KEY = "iko.mcp.signedIn";
+const KEY = "kitsubi.mcp.signedIn";
 
 function remembered(): Record<string, number> {
   try {

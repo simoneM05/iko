@@ -20,7 +20,7 @@ const MOST = 100;
 interface LookingStore {
   /** By conversation (session key), the last one chosen at the end. */
   looks: Record<string, Look>;
-  /** Folders the backend opened in this run: it forgets them when Iko closes. */
+  /** Folders the backend opened in this run: it forgets them when Kitsubi closes. */
   opened: ReadonlySet<string>;
   /** The worktrees of a project, by folder of the conversation. */
   lists: Record<string, WorktreeInfo[]>;
@@ -52,7 +52,7 @@ const without = <T,>(record: Record<string, T>, key: string): Record<string, T> 
 };
 
 function saveLook(chat: string, look: Look | null): void {
-  // Read again: another window of Iko may have written its own.
+  // Read again: another window of Kitsubi may have written its own.
   const others = Object.entries(without(readLooks(), chat));
   const looks = Object.fromEntries((look ? [...others, [chat, look] as const] : others).slice(-MOST));
   useLooking.setState({ looks });

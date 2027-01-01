@@ -11,7 +11,7 @@ import type { CustomPromptEntry, PromptScope } from "@thock/ipc";
 type Updates = Partial<CustomPromptEntry>;
 const disk = vi.hoisted(() => ({ files: [] as unknown[], fail: null as string | null }));
 const files = () => disk.files as CustomPromptEntry[];
-const at = (scope: PromptScope, root: string, name: string) => `${scope === "global" ? "/home" : root}/.iko/prompts/${name}.md`;
+const at = (scope: PromptScope, root: string, name: string) => `${scope === "global" ? "/home" : root}/.kitsubi/prompts/${name}.md`;
 
 const ipcMock = vi.hoisted(() => ({
   listPrompts: vi.fn(),
@@ -19,7 +19,7 @@ const ipcMock = vi.hoisted(() => ({
   updatePrompt: vi.fn(),
   deletePrompt: vi.fn(),
   movePrompt: vi.fn(),
-  promptsDirs: vi.fn(async () => ({ workspace: "/p/.iko/prompts", global: "/home/.iko/prompts" })),
+  promptsDirs: vi.fn(async () => ({ workspace: "/p/.kitsubi/prompts", global: "/home/.kitsubi/prompts" })),
   revealInFileManager: vi.fn(async () => undefined),
 }));
 vi.mock("@thock/ipc", async (importOriginal) => {

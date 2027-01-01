@@ -9,9 +9,9 @@ export const ARRIVAL_ROLE = "__arrival__";
 
 /** What the row's `args` hold. */
 export type Arrival = Omit<ArrivalPayload, "text" | "ts" | "kind"> & {
-  /** "iko": the user allowed what the agent asked for. The page finds it in a
+  /** "kitsubi": the user allowed what the agent asked for. The page finds it in a
    *  prompt (`agent-message.ts`), no engine sends it. */
-  kind: ArrivalPayload["kind"] | "iko";
+  kind: ArrivalPayload["kind"] | "kitsubi";
 };
 
 export function isArrival(message: Pick<Message, "role">): boolean {

@@ -42,7 +42,7 @@ type Viewer = typeof import("pdfjs-dist/legacy/web/pdf_viewer.mjs");
 
 let library: Promise<{ api: Api; view: Viewer }> | null = null;
 
-/** The legacy build: the system webviews Iko runs in can be years old. */
+/** The legacy build: the system webviews Kitsubi runs in can be years old. */
 function loadLibrary() {
   library ??= (async () => {
     const api = (await import("pdfjs-dist/legacy/build/pdf.mjs")) as unknown as Api;

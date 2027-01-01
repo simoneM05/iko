@@ -48,10 +48,10 @@ it("asks one thing at a time, the oldest first, and takes no click meant for wha
   expect(cards()).toHaveLength(1);
   expect(cards()[0].textContent).toContain("1 more");
   expect(document.activeElement).toBe(document.body);
-  await press("Until I close Iko");
+  await press("Until I close Kitsubi");
   expect(first).not.toHaveBeenCalled();
   later();
-  await press("Until I close Iko");
+  await press("Until I close Kitsubi");
   expect(first).toHaveBeenCalledTimes(1);
   // The second click of a double one lands on the next question.
   await press("Allow");

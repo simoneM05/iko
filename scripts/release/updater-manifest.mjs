@@ -26,7 +26,7 @@
 //
 // Usage:
 //   node scripts/release/updater-manifest.mjs --version 0.2.0-rc.5 \
-//     --repo simoneM05/iko --artifacts release-artifacts \
+//     --repo simoneM05/kitsubi --artifacts release-artifacts \
 //     --notes release-artifacts/release-notes.md \
 //     --current-dir updater-current --out-dir updater-out [--skip nsis]
 //
@@ -66,7 +66,7 @@ const ARCH_ALIASES = [
   [/(^|[_.-])(aarch64|arm64)([_.-]|$)/i, "aarch64"],
 ];
 
-/** Architecture named in a bundle file name (`Iko_0.2.1_amd64.deb`). */
+/** Architecture named in a bundle file name (`Kitsubi_0.2.1_amd64.deb`). */
 export function archOf(fileName) {
   for (const [pattern, arch] of ARCH_ALIASES) {
     if (pattern.test(fileName)) return arch;

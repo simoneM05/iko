@@ -26,7 +26,7 @@ const MarkdownEditor = lazy(() => import("./MarkdownEditor"));
 const when = (iso: string, lang: string) => (iso ? new Date(iso).toLocaleDateString(lang, { day: "numeric", month: "short", year: "numeric" }) : "");
 
 /**
- * One issue without leaving Iko. Left: title, description and comments, each
+ * One issue without leaving Kitsubi. Left: title, description and comments, each
  * edited where it is read, by clicking it; right: the button that starts a
  * chat about it and its properties, changed the same way. Without the gh login
  * all of it is only read. Text not saved yet is never dropped without asking.

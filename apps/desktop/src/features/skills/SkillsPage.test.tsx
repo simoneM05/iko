@@ -243,7 +243,7 @@ describe("the user's skills", () => {
     expect([...card().querySelectorAll("button")].some((item) => item.textContent?.includes("Hermes"))).toBe(false);
   });
 
-  it("takes Iko's copy away with the switch of the tile, without opening it", async () => {
+  it("takes Kitsubi's copy away with the switch of the tile, without opening it", async () => {
     api.setTargets.mockResolvedValue(ok("claude"));
     await render();
     await press(switchOf(tile(ALPHA)));
@@ -287,7 +287,7 @@ describe("the user's skills", () => {
     await render();
     await open(ALPHA);
     await press([...card().querySelectorAll("button")].find((item) => item.textContent?.startsWith("Grok")));
-    expect(card().textContent).toMatch(/The folder for Grok.* is yours: Iko left it there/);
+    expect(card().textContent).toMatch(/The folder for Grok.* is yours: Kitsubi left it there/);
   });
 
   it("says on the card which engine failed and why", async () => {
@@ -456,7 +456,7 @@ describe("the ones that arrive with Claude", () => {
     api.arriving.mockResolvedValue(claudeSays({ error: "bad json" }));
     await render();
     expect(document.querySelector("[role=alert]")?.textContent).toContain("Claude Code’s settings file has an error");
-    // Iko's own copy does not need that file.
+    // Kitsubi's own copy does not need that file.
     expect(switchOf(tile(ALPHA))?.disabled).toBe(false);
     expect(switchOf(tile(BETA))?.disabled).toBe(true);
     expect(document.querySelector<HTMLButtonElement>('[role=switch][aria-label="From Claude Code"]')?.disabled).toBe(true);

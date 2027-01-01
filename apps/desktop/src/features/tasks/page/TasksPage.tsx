@@ -15,7 +15,7 @@ import { useDayDrag } from "./use-day-drag";
 
 /** The day in tasks: Today on its sheet, with what was done under it, then
  *  Tomorrow and Later. The list is the one of the computer's bar and of
- *  `iko --tasks`: it is read again when the page opens and when the window
+ *  `kitsubi --tasks`: it is read again when the page opens and when the window
  *  gets the focus. */
 export function TasksPage({ onClose, onOpenIssue }: {
   onClose: () => void;

@@ -367,9 +367,9 @@ export default function thockAskBridge(pi: ExtensionAPI) {
 "#;
 
 /// pi takes MCP servers from its own files or from an extension: this one
-/// registers the server for Iko's window, for the session that loads it.
+/// registers the server for Kitsubi's window, for the session that loads it.
 /// Versions without MCP load it and do nothing.
-const PI_APP_BRIDGE: &str = r#"// Iko app tools: adds the MCP server that acts on Iko's window to this pi
+const PI_APP_BRIDGE: &str = r#"// Kitsubi app tools: adds the MCP server that acts on Kitsubi's window to this pi
 // session. Nothing is written in pi's own configuration.
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
@@ -521,7 +521,7 @@ impl Engine for PiFamilyEngine {
                 "name": app.name, "command": app.command, "args": app.args,
                 "exposure": "direct", "timeout": app.tool_timeout_sec,
             });
-            built.command.arg("--extension").arg(ensure_pi_extension("iko-app-tools.ts", PI_APP_BRIDGE)?);
+            built.command.arg("--extension").arg(ensure_pi_extension("kitsubi-app-tools.ts", PI_APP_BRIDGE)?);
             built.command.env("THOCK_APP_MCP", config.to_string());
             return Ok(());
         }

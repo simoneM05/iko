@@ -3,7 +3,7 @@ import { invoke } from "./transport";
 
 /**
  * Tasks and reminders: commands in src-tauri/src/tasks.rs, storage and rules
- * in crates/thock-db/src/tasks.rs. `iko --tasks` writes the same table from
+ * in crates/thock-db/src/tasks.rs. `kitsubi --tasks` writes the same table from
  * outside the app, so a list read earlier can be behind.
  */
 

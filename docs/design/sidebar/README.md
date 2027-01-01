@@ -38,7 +38,7 @@ Tolti rispetto alla versione completa: sezione «Attive», titoli, orari, conteg
 
 ## Limiti noti
 
-- Provata solo in Chromium senza finestra, non in Iko (WebKitGTK) né con un mouse vero.
+- Provata solo in Chromium senza finestra, non in Kitsubi (WebKitGTK) né con un mouse vero.
 - Trascinando in prima posizione, la linea di arrivo copre il nome del progetto.
 
 ## Prossimi passi

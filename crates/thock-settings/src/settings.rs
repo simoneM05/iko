@@ -110,7 +110,7 @@ pub struct AppSettings {
     /// client, keeps the stored copy.
     #[serde(default)]
     pub claude_browser: bool,
-    /// Give the agents the tools for Iko's window (thock-agents `app_control`).
+    /// Give the agents the tools for Kitsubi's window (thock-agents `app_control`).
     /// None: the user was not asked yet, so no. Written only by
     /// `app_control_set`, like `claude_browser`.
     #[serde(default)]

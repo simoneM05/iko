@@ -292,7 +292,7 @@ function Version({ version, entry, isNew }: { version?: string; entry?: Changelo
             <article className="mx-auto w-full max-w-[768px] px-6 pt-10 pb-24 @xl:px-8">
               <header className="k-enter">
                 <div className="flex flex-wrap items-center gap-2 text-ui text-fg-2">
-                  {version && <span className="k-tnum font-semibold text-accent-text">Iko v{version}</span>}
+                  {version && <span className="k-tnum font-semibold text-accent-text">Kitsubi v{version}</span>}
                   {isNew && (
                     <span className="rounded-full bg-accent-soft px-2 py-0.5 text-small font-medium text-accent-text">
                       {t("changelog.newVersion")}

@@ -1,7 +1,7 @@
-//! The hand on a page drawn for real, beside a page that stands for Iko's own.
+//! The hand on a page drawn for real, beside a page that stands for Kitsubi's own.
 //! It needs a display, so it is not in the usual run. Never on the desktop in
 //! use: under a headless compositor, with `--ignored on_a_page`.
-//! `IKO_TEST_CODEMIRROR`: a script that puts a CodeMirror 6 with `mk(element)`.
+//! `KITSUBI_TEST_CODEMIRROR`: a script that puts a CodeMirror 6 with `mk(element)`.
 
 use super::platform::{came_back, kept_in, Hand};
 use super::{Action, STOPS};
@@ -98,7 +98,7 @@ fn on_a_page() {
     window.connect_key_press_event(|_, event| if came_back(event) { glib::Propagation::Stop } else { glib::Propagation::Proceed });
     window.connect_key_release_event(|_, event| if came_back(event) { glib::Propagation::Stop } else { glib::Propagation::Proceed });
     window.show_all();
-    // What Iko's own handler asks (site_view.rs, `guard`).
+    // What Kitsubi's own handler asks (site_view.rs, `guard`).
     let asked = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
     let noted = asked.clone();
     page.connect_decide_policy(move |web, decision, _| {
@@ -136,7 +136,7 @@ fn on_a_page() {
         assert_ne!(seen_at(&trial.page, there), POINTER);
         let said = trial.act(json!({ "action": "click", "ref": go })).await.unwrap();
         assert_eq!(seen_at(&trial.page, there), POINTER);
-        // Where the page steps aside for Iko, so does the pointer.
+        // Where the page steps aside for Kitsubi, so does the pointer.
         let visible = std::rc::Rc::new(std::cell::RefCell::new(Some(cairo::Region::create_rectangle(&cairo::RectangleInt::new(0, 0, 1, 1)))));
         crate::site_view::cut_out(&trial.page, &visible);
         assert_ne!(seen_at(&trial.page, there), POINTER);
@@ -237,7 +237,7 @@ fn on_a_page() {
         trial.act(json!({ "action": "press", "key": "Backspace", "times": 2 })).await.unwrap();
         assert_eq!(trial.see("document.getElementById('name').value").await, "Ada ");
 
-        if let Ok(script) = std::env::var("IKO_TEST_CODEMIRROR").map(|file| std::fs::read_to_string(file).unwrap()) {
+        if let Ok(script) = std::env::var("KITSUBI_TEST_CODEMIRROR").map(|file| std::fs::read_to_string(file).unwrap()) {
             trial.see(&format!("{script};window.view = window.mk(cm); 1")).await;
             let editor = trial.find("code editor").await;
             for text in ["SELECT 1;\nSELECT 2;", "SELECT 3;"] {
@@ -262,7 +262,7 @@ fn on_a_page() {
         assert!(said.starts_with("It is there.") && said.contains("<b>late"), "{said}");
         assert!(trial.act(json!({ "action": "wait", "text": "never", "seconds": 0.3 })).await.unwrap().starts_with("It is not there yet."));
 
-        // The window's focus, and what the user writes, stayed with Iko.
+        // The window's focus, and what the user writes, stayed with Kitsubi.
         for _ in 0..12 {
             trial.act(json!({ "action": "press", "key": "Tab", "times": 3 })).await.unwrap();
         }

@@ -1,7 +1,7 @@
 /**
  * A blank sheet: text with no file behind it, opened at once to paste or write
  * something in. It is a tab like a file's, under a path no disk has, until it
- * is saved; its text is kept here, so closing Iko does not lose it.
+ * is saved; its text is kept here, so closing Kitsubi does not lose it.
  */
 import i18n from "@thock/i18n";
 import { isWeb } from "@thock/ipc/platform";

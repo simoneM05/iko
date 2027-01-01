@@ -1,26 +1,26 @@
 <div align="center">
 
-# Iko
+# Kitsubi
 
 **One desktop app to talk to any AI.**
 Coding CLIs like Claude Code and Codex, provider APIs and local models, side by side, with your projects, your limits and your costs in view.
 
-[![CI](https://github.com/simoneM05/iko/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/simoneM05/iko/actions/workflows/ci.yml)
+[![CI](https://github.com/simoneM05/kitsubi/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/simoneM05/kitsubi/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-black.svg)](LICENSE)
 ![Status](https://img.shields.io/badge/status-release%20candidate-lightgrey)
 ![Platforms](https://img.shields.io/badge/platform-Linux%20%C2%B7%20macOS%20%C2%B7%20Windows-lightgrey)
 
-<img src="docs/assets/screenshot-light.png" alt="Iko: sidebar with work, projects and tools; an empty conversation ready to start" width="860">
+<img src="docs/assets/screenshot-light.png" alt="Kitsubi: sidebar with work, projects and tools; an empty conversation ready to start" width="860">
 
 </div>
 
 ---
 
-## Why Iko
+## Why Kitsubi
 
-Each AI coding tool ships its own terminal, its own history and its own way of telling you how much you have left. Iko puts them in one window:
+Each AI coding tool ships its own terminal, its own history and its own way of telling you how much you have left. Kitsubi puts them in one window:
 
-- **Every AI in one place.** Claude Code, Codex, Kimi, Grok, Pi, OpenCode, Qoder, MiniMax, CodeBuddy and more run as their official CLIs, with your own login. Iko never reads their credentials.
+- **Every AI in one place.** Claude Code, Codex, Kimi, Grok, Pi, OpenCode, Qoder, MiniMax, CodeBuddy and more run as their official CLIs, with your own login. Kitsubi never reads their credentials.
 - **A model of your own, too.** *Local AI* runs a model you downloaded on your computer, through [llama.cpp](https://github.com/ggml-org/llama.cpp): it reads the open folder and creates new files after your yes.
 - **Your projects first.** Conversations are grouped by project or by AI. Each project keeps its branch, its changes and its terminal next to the chat.
 - **Limits and costs in view.** The 5-hour and weekly plan windows that Claude Code and Codex report are shown next to the composer and in the sidebar. Every turn is recorded locally, so *Settings › Usage and costs* can break spending down by day, AI, model and conversation. Engines that don't report a cost get an estimate, marked with `~`.
@@ -41,17 +41,17 @@ Each AI coding tool ships its own terminal, its own history and its own way of t
 
 ## Status
 
-Iko (called Thock up to 0.2.0) is usable every day and still changing. Linux packages are in [Releases](https://github.com/simoneM05/iko/releases) (Windows installers stop at 0.7.1 for now); you can also build it from source (below). Versions follow [Semantic Versioning](https://semver.org): `vX.Y.Z-rc.N` tags are release candidates and `vX.Y.Z` tags are releases. See [Releases](https://github.com/simoneM05/iko/releases) and the in-app *Release Notes* tab.
+Kitsubi (called Iko up to 0.7.25) is usable every day and still changing. Linux packages are in [Releases](https://github.com/simoneM05/kitsubi/releases) (Windows installers stop at 0.7.1 for now); you can also build it from source (below). Versions follow [Semantic Versioning](https://semver.org): `vX.Y.Z-rc.N` tags are release candidates and `vX.Y.Z` tags are releases. See [Releases](https://github.com/simoneM05/kitsubi/releases) and the in-app *Release Notes* tab.
 
 ## Install on Linux
 
 ```bash
-curl -fsSL https://github.com/simoneM05/iko/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/simoneM05/kitsubi/releases/latest/download/install.sh | sh
 ```
 
-It installs the package of your system (`.deb` on Debian and Ubuntu, `.rpm` on Fedora and openSUSE, a pacman package on Arch) with everything Iko needs, and the AppImage in your home where no package fits. It checks every download, and asks for your password only to install a package. The same command updates Iko; so does *Settings › About*. Iko needs an x86_64 computer.
+It installs the package of your system (`.deb` on Debian and Ubuntu, `.rpm` on Fedora and openSUSE, a pacman package on Arch) with everything Kitsubi needs, and the AppImage in your home where no package fits. It checks every download, and asks for your password only to install a package. The same command updates Kitsubi; so does *Settings › About*. Kitsubi needs an x86_64 computer.
 
-To read the script first, or to do it by hand, take [install.sh](scripts/install.sh) and the packages from [Releases](https://github.com/simoneM05/iko/releases).
+To read the script first, or to do it by hand, take [install.sh](scripts/install.sh) and the packages from [Releases](https://github.com/simoneM05/kitsubi/releases).
 
 ## Build from source
 
@@ -65,21 +65,21 @@ To read the script first, or to do it by hand, take [install.sh](scripts/install
 ### Build and run
 
 ```bash
-git clone https://github.com/simoneM05/iko.git
-cd iko
+git clone https://github.com/simoneM05/kitsubi.git
+cd kitsubi
 pnpm install
 pnpm dev            # run the app in development mode
 pnpm tauri build    # build an installable bundle
 ```
 
-Iko keeps its data in `~/.iko`.
+Kitsubi keeps its data in `~/.kitsubi`.
 
 ## Privacy and security
 
-Iko is designed to look harmless to endpoint security software, because it is:
+Kitsubi is designed to look harmless to endpoint security software, because it is:
 
 - It **never probes the system credential store** and never reads another program's tokens without an explicit, per-location consent dialog.
-- AI tools run as their **official CLIs** under your own login. Iko only shows what they emit, such as plan limits and costs.
+- AI tools run as their **official CLIs** under your own login. Kitsubi only shows what they emit, such as plan limits and costs.
 - Nothing runs on a timer to collect data. Network calls happen when you act: sending a message, opening the Tracker, which uses GitHub's public API with no credentials.
 - Content from your workspaces is treated as untrusted. Previews never share an origin with anything that can reach your files.
 
@@ -108,8 +108,8 @@ Interaction rules and component visuals are documented in [docs/ui-ux-spec.md](d
 
 ## Contributing
 
-Bug reports, ideas and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first: it covers branches, commit style and what a PR needs to be merged. Larger changes start as an [issue](https://github.com/simoneM05/iko/issues), so we can agree on the approach before code is written.
+Bug reports, ideas and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first: it covers branches, commit style and what a PR needs to be merged. Larger changes start as an [issue](https://github.com/simoneM05/kitsubi/issues), so we can agree on the approach before code is written.
 
 ## License
 
-[MIT](LICENSE). Iko includes MIT-licensed code from earlier open-source work; the original copyright notices are kept in [LICENSE](LICENSE), and third-party components are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+[MIT](LICENSE). Kitsubi includes MIT-licensed code from earlier open-source work; the original copyright notices are kept in [LICENSE](LICENSE), and third-party components are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

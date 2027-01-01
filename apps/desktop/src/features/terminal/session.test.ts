@@ -38,7 +38,7 @@ let session: TerminalSession;
 const say = (...data: string[]) => {
   for (const chunk of data) shell.emit([{ id, data: chunk }]);
 };
-const mark = (body: string) => `\x1b]${body};iko=${terminalNonce(id)}\x07`;
+const mark = (body: string) => `\x1b]${body};kitsubi=${terminalNonce(id)}\x07`;
 const PROMPT = () => `${mark("133;A")}$ `;
 const START = (command: string) => `${mark(`633;E;${command}`)}${mark("133;C")}`;
 const END = (exit: number) => mark(`133;D;${exit}`);
@@ -137,7 +137,7 @@ describe("a terminal as blocks", () => {
     say(PROMPT());
     const leave = session.attach();
     await begin("pnpm dev");
-    say("\x1b]133;D;0\x07\x1b]133;D;0;iko=guess\x07", "Local: http://localhost:5173/\r\n");
+    say("\x1b]133;D;0\x07\x1b]133;D;0;kitsubi=guess\x07", "Local: http://localhost:5173/\r\n");
     expect(terminalBusy(id)).toBe(true);
     await vi.waitFor(() => expect(last().url).toBe("http://localhost:5173/"));
     leave();
@@ -153,7 +153,7 @@ describe("a terminal as blocks", () => {
     say(PROMPT());
     const leave = session.attach();
     await begin("pnpm dev");
-    say("\x1b]133;D;0\x07\x1b]133;D;0;iko=guess\x07", "Local: http://api.shop.localhost:5173/\r\n");
+    say("\x1b]133;D;0\x07\x1b]133;D;0;kitsubi=guess\x07", "Local: http://api.shop.localhost:5173/\r\n");
     expect(terminalBusy(id)).toBe(true);
     await vi.waitFor(() => expect(last().url).toBe("http://api.shop.localhost:5173/"));
     leave();

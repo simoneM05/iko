@@ -10,7 +10,7 @@
 //! Credential chain: the spawned host prints a one-time launch token
 //! (`dsh web: http://…/?token=…`) on its output; we capture it, exchange it
 //! via `GET /?token=…` (303 + set-cookie, no redirects), and persist the
-//! cookie per-origin in `~/.iko/dsh-host-credentials.json`. The cookie
+//! cookie per-origin in `~/.kitsubi/dsh-host-credentials.json`. The cookie
 //! rides only on requests to the origin of the child this run spawned
 //! ([`TRUSTED_ORIGIN`]); anything else answering on the port never sees it.
 //!
@@ -59,7 +59,7 @@ const SPAWN_READY_TIMEOUT: Duration = Duration::from_secs(20);
 /// Bytes of spawned-host stdout+stderr kept for error reporting.
 const RING_CAP: usize = 8192;
 /// Per-process stdout+stderr log files of spawned hosts, under the app home:
-/// `~/.iko/dsh-host-logs/dsh-host-<epoch>.log`. The in-memory ring above
+/// `~/.kitsubi/dsh-host-logs/dsh-host-<epoch>.log`. The in-memory ring above
 /// dies with the process, and a host that is killed mid-turn (app exit tears
 /// down its kill-on-close job, `dsh_host_stop`, or an outside kill) leaves no
 /// other trace of why a turn was cut — which is exactly the case this file
@@ -665,7 +665,7 @@ fn ensure_action(probe: &ProbeOutcome, ours: bool) -> EnsureAction {
 
 fn occupied_message(port: u16, detail: &str) -> String {
     format!(
-        "Port {port} is already in use by another program ({detail}). Iko only stops the dsh web it started itself and never closes other programs; close the program using this port, or choose another port in Settings."
+        "Port {port} is already in use by another program ({detail}). Kitsubi only stops the dsh web it started itself and never closes other programs; close the program using this port, or choose another port in Settings."
     )
 }
 
@@ -718,7 +718,7 @@ fn normalize_describe(value: &Value) -> Value {
     Value::Object(view)
 }
 
-/// Overlay that adds the server for Iko's window to the host we spawn; the
+/// Overlay that adds the server for Kitsubi's window to the host we spawn; the
 /// user's own profile is not touched. One host serves every project, so the
 /// server starts without a folder and each of its tools asks for it.
 fn app_tools_patch() -> Result<PathBuf, String> {
@@ -1324,12 +1324,12 @@ pub async fn dsh_host_stop(host_state: &DshHostState) -> Result<OkResult, String
     }
     Err(if had_child {
         format!(
-            "Stopped the dsh web started by Iko, but a program is still answering on port {}. Iko does not stop processes it did not start; close the program using this port manually.",
+            "Stopped the dsh web started by Kitsubi, but a program is still answering on port {}. Kitsubi does not stop processes it did not start; close the program using this port manually.",
             cfg.port
         )
     } else {
         format!(
-            "The DSH host on port {} was not started by Iko, so Iko will not stop it. Close it from the terminal or program that started it.",
+            "The DSH host on port {} was not started by Kitsubi, so Kitsubi will not stop it. Close it from the terminal or program that started it.",
             cfg.port
         )
     })
@@ -1394,7 +1394,7 @@ mod tests {
         let patch = app_tools_rows().unwrap();
         let row = &patch[0]["insert"][0];
         assert_eq!(row["name"], "@deepseek-ai/dsh-mcp-manager/server");
-        assert_eq!(row["config"]["serverName"], "iko-app");
+        assert_eq!(row["config"]["serverName"], "kitsubi-app");
         // The host serves every project: the folder comes with each call.
         assert_eq!(row["config"]["args"], json!(["--app-mcp"]));
     }
@@ -1442,7 +1442,7 @@ mod tests {
         fn new() -> Self {
             let lock = crate::paths::HOME_ENV_LOCK.lock();
             let dir = std::env::temp_dir().join(format!("thock-dsh-home-{}", uuid::Uuid::new_v4()));
-            std::fs::create_dir_all(dir.join(".iko")).unwrap();
+            std::fs::create_dir_all(dir.join(".kitsubi")).unwrap();
             let previous = std::env::var_os("HOME");
             std::env::set_var("HOME", &dir);
             Self {
@@ -1525,7 +1525,7 @@ mod tests {
     /// home, so the surviving file of a killed host is findable by name.
     #[test]
     fn host_log_path_is_stamped_under_the_app_home() {
-        let home = Path::new("C:\\home\\.iko");
+        let home = Path::new("C:\\home\\.kitsubi");
         let path = HostLog::path_for(home, UNIX_EPOCH + Duration::from_secs(1_791_979_847))
             .expect("a post-epoch clock names a log");
         assert_eq!(

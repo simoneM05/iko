@@ -5,7 +5,7 @@ import type { CitedChat } from "../pasted-text";
  * Which chat an agent may write to (`message_chat`): the ones the user cited in
  * a message to it. Citing makes a handle nobody can guess; it opens the way
  * only once the user sends the message it is in. SECURITY.md, "What an agent
- * can do in Iko's window".
+ * can do in Kitsubi's window".
  */
 
 export interface ChatGrant {
@@ -90,7 +90,7 @@ export function moveChatGrants(fromKey: string, toKey: string): void {
 }
 
 /** A turn starts in `key`. `hop`: how many agents are between it and the user.
- *  `auto`: Iko started it, so the user has not written again. */
+ *  `auto`: Kitsubi started it, so the user has not written again. */
 export function noteTurn(key: string, hop: number, auto = false): void {
   turns.set(key, { hop, written: hop === 0 && !auto ? 0 : turns.get(key)?.written ?? 0 });
 }

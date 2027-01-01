@@ -197,7 +197,7 @@ fn create(app: &AppHandle, settings: &CompanionSettings) -> Result<(), String> {
         // Set before the page's own scripts run: with an eval after the build
         // it could boot the whole app for a moment, listeners included.
         .initialization_script("window.location.hash = '#/companion';")
-        .title("Iko Companion")
+        .title("Kitsubi Companion")
         .transparent(true)
         .decorations(false)
         .always_on_top(true)

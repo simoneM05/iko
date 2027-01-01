@@ -644,7 +644,7 @@ export interface AppSettings {
   /** Let Claude Code turns use the user's own browser (default false). Changed
    *  only through `setClaudeBrowser`; a whole-object save keeps the stored copy. */
   claudeBrowser?: boolean;
-  /** Whether the agents get the tools for Iko's window; null = not asked yet.
+  /** Whether the agents get the tools for Kitsubi's window; null = not asked yet.
    *  Changed only through `setAppControl`, like `claudeBrowser`. */
   appControl?: boolean | null;
   /** Whether they may also read the pages of the Browser panel, a site at a
@@ -974,7 +974,7 @@ export interface BotMemoryConfig {
 }
 
 /** A bot (`bot_list`): identity + SOUL + AGENTS + capabilities + runtime +
- *  memory, stored as `~/.iko/bots/<id>/{bot.json,SOUL.md,AGENTS.md}`.
+ *  memory, stored as `~/.kitsubi/bots/<id>/{bot.json,SOUL.md,AGENTS.md}`.
  *  v1 agents (name + emoji + prompt) migrate into this shape with the prompt
  *  as `soul`. */
 export interface BotConfig {
@@ -1183,8 +1183,8 @@ export interface ResolvedBuiltInAgent {
   promptHash: string;
 }
 
-/** Where a custom prompt file lives: `<root>/.iko/prompts/` or the
- *  app-home `~/.iko/prompts/`. */
+/** Where a custom prompt file lives: `<root>/.kitsubi/prompts/` or the
+ *  app-home `~/.kitsubi/prompts/`. */
 export type PromptScope = "workspace" | "global";
 
 /** A custom prompt (`prompts_list`): one markdown file with `---`
@@ -1739,7 +1739,7 @@ export const ipc = {
     settingsPromise = null;
     return link;
   },
-  /** The agents' tools for Iko's window (app_link.rs): desktop only. */
+  /** The agents' tools for Kitsubi's window (app_link.rs): desktop only. */
   setAppControl: async (on: boolean) => {
     await invoke<void>("app_control_set", { on });
     settingsPromise = null;
@@ -1749,7 +1749,7 @@ export const ipc = {
     settingsPromise = null;
   },
   /** The user's click on a request (`agent-requests.ts`): one file an agent asked
-   *  for outside the projects, until Iko closes. */
+   *  for outside the projects, until Kitsubi closes. */
   allowAgentFile: (path: string, publish: boolean) => invoke<void>("app_file_allow", { path, publish }),
   setAppUsePages: async (on: boolean) => {
     await invoke<void>("app_use_pages_set", { on });
@@ -1786,7 +1786,7 @@ export const ipc = {
    *  "window-chrome://changed" event (features/settings/window-chrome.ts). */
   getWindowChrome: () => invoke<WindowChrome>("get_window_chrome"),
   // This computer (desktop only: the web bridge does not route them)
-  /** "Open Iko at login"; null where the system offers no way. */
+  /** "Open Kitsubi at login"; null where the system offers no way. */
   autostartGet: () => invoke<boolean | null>("autostart_get"),
   autostartSet: (enabled: boolean) => invoke<void>("autostart_set", { enabled }),
   /** Ask the system not to sleep, or let it again. False = it cannot. */
@@ -1803,7 +1803,7 @@ export const ipc = {
   // only. They are drawn by the system above this page, which only says where. Use
   // features/site of workbench, which keeps these in order.
   siteViewOpen: (view: number, url: string) => invoke<void>("site_view_open", { view, url }),
-  /** null hides it; `inFront` is what of Iko's must stay above it. */
+  /** null hides it; `inFront` is what of Kitsubi's must stay above it. */
   siteViewPlace: (view: number, area: SiteViewArea | null, inFront: SiteViewArea[]) => invoke<void>("site_view_place", { view, area, inFront }),
   siteViewGo: (view: number, step: "back" | "reload" | "mute" | "unmute") => invoke<void>("site_view_go", { view, step }),
   siteViewClose: (view: number) => invoke<void>("site_view_close", { view }),
@@ -2119,7 +2119,7 @@ export const ipc = {
    *  distinguished by `entry.kind`. */
   listSlashCommands: (path: string) =>
     withGrantRetry(() => invoke<SlashCommandEntry[]>("list_slash_commands", { path })),
-  // bots — one directory per bot under ~/.iko/bots (app home, so no
+  // bots — one directory per bot under ~/.kitsubi/bots (app home, so no
   // grant flow); picked via the composer `#` menu, managed in settings.
   // bot_update takes a patch; absent fields stay unchanged.
   listBots: () => invoke<BotConfig[]>("bot_list"),
@@ -2168,7 +2168,7 @@ export const ipc = {
   resolveEnabledBuiltInAgent: (agentId: string) =>
     invoke<ResolvedBuiltInAgent>("resolve_enabled_built_in_agent", { agentId }),
   // custom prompts — markdown + frontmatter files under
-  // <root>/.iko/prompts (workspace scope) or ~/.iko/prompts
+  // <root>/.kitsubi/prompts (workspace scope) or ~/.kitsubi/prompts
   // (global scope); picked via the composer `!` menu, managed in settings.
   listPrompts: (path: string) =>
     withGrantRetry(() => invoke<CustomPromptEntry[]>("prompts_list", { path })),
@@ -2293,7 +2293,7 @@ export const ipc = {
   gitWorkspaceOwners: (paths: string[]) =>
     invoke<WorkspaceOwner[]>("git_workspace_owners", { paths }),
   /** GitHub avatar of an owner login as a `data:` URL, downloaded once into
-   *  ~/.iko/cache/avatars and served from there afterwards; null when the
+   *  ~/.kitsubi/cache/avatars and served from there afterwards; null when the
    *  login has none or the download failed. */
   gitWorkspaceAvatar: (login: string, size: number) =>
     invoke<string | null>("git_workspace_avatar", { login, size }),
@@ -2350,7 +2350,7 @@ export const ipc = {
   // git worktree (child workspaces)
   gitWorktreeList: (repoPath: string) =>
     invoke<WorktreeInfo[]>("git_worktree_list", { repoPath }),
-  /** The panels may read and write that worktree until Iko closes. Refused
+  /** The panels may read and write that worktree until Kitsubi closes. Refused
    *  unless git lists it among those of `project` (desktop only). */
   gitLookAtWorktree: (project: string, path: string) =>
     invoke<WorktreeInfo>("git_look_at_worktree", { project, path }),

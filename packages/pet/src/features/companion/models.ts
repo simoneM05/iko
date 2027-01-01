@@ -5,7 +5,7 @@
  * painter.ts (what moves).
  */
 
-export const MODEL_IDS = ["net", "iko", "visor"] as const;
+export const MODEL_IDS = ["net", "kitsubi", "visor"] as const;
 export type ModelId = (typeof MODEL_IDS)[number];
 
 export const TINT_IDS = ["orange", "blue", "violet", "white"] as const;
@@ -80,7 +80,7 @@ const MODELS: Record<ModelId, Model> = {
       white: { body: "#8e9bb3", dark: "#161a22", light: "#f4f7ff", glow: "#7f90b0" },
     },
   },
-  iko: {
+  kitsubi: {
     solid: { y: 45, halfWidth: 64, above: 58, below: 45, roundAbove: 2.1, roundBelow: 3 },
     eyes: { x: 17, y: -58, width: 5.6, height: 11, color: INK, glow: 0 },
     character: { jump: 1, softness: 1, floats: false, buddy: true },

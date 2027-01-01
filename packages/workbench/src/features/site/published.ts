@@ -3,7 +3,7 @@ import { readStoredJson, writeStored } from "@thock/ipc/storage";
 import { isClaudeArtifact } from "./web-page";
 
 /**
- * Pages Claude published on claude.ai that went by in Iko's chats, so that they
+ * Pages Claude published on claude.ai that went by in Kitsubi's chats, so that they
  * can be found again. Only the address and the name are kept, on this computer:
  * nothing is asked to claude.ai.
  */

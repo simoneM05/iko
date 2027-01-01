@@ -12,7 +12,7 @@ let store: Store;
 beforeEach(async () => {
   vi.useFakeTimers();
   for (const mock of Object.values(ipc)) mock.mockReset().mockResolvedValue(undefined);
-  ipc.getAppSettings.mockResolvedValue({ companion: { enabled: true, selected: "iko-blue" } });
+  ipc.getAppSettings.mockResolvedValue({ companion: { enabled: true, selected: "kitsubi-blue" } });
   // The store lives in its module: a new one for each test.
   vi.resetModules();
   store = await import("@thock/pet/features/companion/companion-store");
@@ -28,7 +28,7 @@ const settle = () => vi.advanceTimersByTimeAsync(1000);
 describe("loading", () => {
   it("fills what the settings do not say", () => {
     const state = store.companionState();
-    expect(state.prefs).toEqual({ ...store.DEFAULT_PREFS, enabled: true, selected: "iko-blue" });
+    expect(state.prefs).toEqual({ ...store.DEFAULT_PREFS, enabled: true, selected: "kitsubi-blue" });
   });
 
   it("is off until the user turns it on", () => {
