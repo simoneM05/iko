@@ -1,7 +1,7 @@
 #!/bin/sh
 # Installs Kitsubi on Linux, or updates it:
 #
-#   curl -fsSL https://github.com/simoneM05/kitsubi/releases/latest/download/install.sh | sh
+#   curl -fsSL https://github.com/kitsubi-dev/kitsubi/releases/latest/download/install.sh | sh
 #
 # It picks the package of this system (.deb, .rpm, pacman) and uses the AppImage
 # where none fits. The package manager installs what Kitsubi needs. Every download
@@ -18,7 +18,7 @@
 set -eu
 
 # Overridden by the tests only.
-RELEASES=${KITSUBI_RELEASES_URL:-https://github.com/simoneM05/kitsubi/releases}
+RELEASES=${KITSUBI_RELEASES_URL:-https://github.com/kitsubi-dev/kitsubi/releases}
 SYSTEM_ROOT=${KITSUBI_SYSTEM_ROOT:-}
 
 # What the packages need from the system, and what the AppImage brings needs.

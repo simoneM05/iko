@@ -15,7 +15,7 @@ import { UpdateProgressOverlay } from "./UpdateProgressOverlay";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const NEWER = { version: "0.2.0-rc.9", notes: null, notesUrl: "https://github.com/simoneM05/kitsubi/releases/tag/v0.2.0-rc.9" };
+const NEWER = { version: "0.2.0-rc.9", notes: null, notesUrl: "https://github.com/kitsubi-dev/kitsubi/releases/tag/v0.2.0-rc.9" };
 const MB = 1024 * 1024;
 
 let container: HTMLDivElement;

@@ -5,7 +5,7 @@
 **One desktop app to talk to any AI.**
 Coding CLIs like Claude Code and Codex, provider APIs and local models, side by side, with your projects, your limits and your costs in view.
 
-[![CI](https://github.com/simoneM05/kitsubi/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/simoneM05/kitsubi/actions/workflows/ci.yml)
+[![CI](https://github.com/kitsubi-dev/kitsubi/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/kitsubi-dev/kitsubi/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-black.svg)](LICENSE)
 ![Status](https://img.shields.io/badge/status-release%20candidate-lightgrey)
 ![Platforms](https://img.shields.io/badge/platform-Linux%20%C2%B7%20macOS%20%C2%B7%20Windows-lightgrey)
@@ -41,17 +41,17 @@ Each AI coding tool ships its own terminal, its own history and its own way of t
 
 ## Status
 
-Kitsubi (called Iko up to 0.7.25) is usable every day and still changing. Linux packages are in [Releases](https://github.com/simoneM05/kitsubi/releases) (Windows installers stop at 0.7.1 for now); you can also build it from source (below). Versions follow [Semantic Versioning](https://semver.org): `vX.Y.Z-rc.N` tags are release candidates and `vX.Y.Z` tags are releases. See [Releases](https://github.com/simoneM05/kitsubi/releases) and the in-app *Release Notes* tab.
+Kitsubi (called Iko up to 0.7.25) is usable every day and still changing. Linux packages are in [Releases](https://github.com/kitsubi-dev/kitsubi/releases) (Windows installers stop at 0.7.1 for now); you can also build it from source (below). Versions follow [Semantic Versioning](https://semver.org): `vX.Y.Z-rc.N` tags are release candidates and `vX.Y.Z` tags are releases. See [Releases](https://github.com/kitsubi-dev/kitsubi/releases) and the in-app *Release Notes* tab.
 
 ## Install on Linux
 
 ```bash
-curl -fsSL https://github.com/simoneM05/kitsubi/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/kitsubi-dev/kitsubi/releases/latest/download/install.sh | sh
 ```
 
 It installs the package of your system (`.deb` on Debian and Ubuntu, `.rpm` on Fedora and openSUSE, a pacman package on Arch) with everything Kitsubi needs, and the AppImage in your home where no package fits. It checks every download, and asks for your password only to install a package. The same command updates Kitsubi; so does *Settings › About*. Kitsubi needs an x86_64 computer.
 
-To read the script first, or to do it by hand, take [install.sh](scripts/install.sh) and the packages from [Releases](https://github.com/simoneM05/kitsubi/releases).
+To read the script first, or to do it by hand, take [install.sh](scripts/install.sh) and the packages from [Releases](https://github.com/kitsubi-dev/kitsubi/releases).
 
 ## Build from source
 
@@ -65,7 +65,7 @@ To read the script first, or to do it by hand, take [install.sh](scripts/install
 ### Build and run
 
 ```bash
-git clone https://github.com/simoneM05/kitsubi.git
+git clone https://github.com/kitsubi-dev/kitsubi.git
 cd kitsubi
 pnpm install
 pnpm dev            # run the app in development mode
@@ -108,7 +108,7 @@ Interaction rules and component visuals are documented in [docs/ui-ux-spec.md](d
 
 ## Contributing
 
-Bug reports, ideas and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first: it covers branches, commit style and what a PR needs to be merged. Larger changes start as an [issue](https://github.com/simoneM05/kitsubi/issues), so we can agree on the approach before code is written.
+Bug reports, ideas and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first: it covers branches, commit style and what a PR needs to be merged. Larger changes start as an [issue](https://github.com/kitsubi-dev/kitsubi/issues), so we can agree on the approach before code is written.
 
 ## License
 

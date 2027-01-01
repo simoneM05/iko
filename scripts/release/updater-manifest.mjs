@@ -26,7 +26,7 @@
 //
 // Usage:
 //   node scripts/release/updater-manifest.mjs --version 0.2.0-rc.5 \
-//     --repo simoneM05/kitsubi --artifacts release-artifacts \
+//     --repo kitsubi-dev/kitsubi --artifacts release-artifacts \
 //     --notes release-artifacts/release-notes.md \
 //     --current-dir updater-current --out-dir updater-out [--skip nsis]
 //

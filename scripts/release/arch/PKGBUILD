@@ -6,7 +6,7 @@ pkgver=${KITSUBI_VERSION:?set the version of the .deb}
 pkgrel=1
 pkgdesc='One desktop app to talk to any AI: coding CLIs, provider APIs and local models'
 arch=(x86_64)
-url='https://github.com/simoneM05/kitsubi'
+url='https://github.com/kitsubi-dev/kitsubi'
 license=(MIT)
 # gst-plugins-good: without an audio sink the web process ends on the first
 # page that plays a sound.

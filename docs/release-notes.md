@@ -42,7 +42,7 @@ In the GitHub file, add this before Improvements, with the previous version:
 ## Install
 
 - From <previous version>: Settings › About › "Check for updates", then "Update and restart". For a pre-release the channel must be "Pre-releases too".
-- Linux: `curl -fsSL https://github.com/simoneM05/kitsubi/releases/latest/download/install.sh | sh` picks the package of your system. By hand: `.deb` (Ubuntu, Debian), `.rpm` (Fedora, openSUSE), `.pkg.tar.zst` (Arch) or the AppImage (any distribution).
+- Linux: `curl -fsSL https://github.com/kitsubi-dev/kitsubi/releases/latest/download/install.sh | sh` picks the package of your system. By hand: `.deb` (Ubuntu, Debian), `.rpm` (Fedora, openSUSE), `.pkg.tar.zst` (Arch) or the AppImage (any distribution).
 - Windows: the `-setup.exe` installer. It is not signed yet, so SmartScreen may show "Windows protected your PC": choose "More info", then "Run anyway".
 ```
 
