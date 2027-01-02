@@ -60,7 +60,7 @@ describe("ProjectSidebar", () => {
         <TooltipProvider>
           <ProjectSidebar
             sections={list} activeThreadId="a" waitingIds={new Set(waiting)} onThreadSelect={noop} onThreadAction={noop} onCopyThreadId={noop}
-            onNewInProject={onNewInProject} onAddProject={noop}
+            onNewInProject={onNewInProject} onAddProject={noop} asking={false} onStopAsking={noop} onNew={noop} onClone={noop}
             onSetProjectAlias={noop} onSetProjectArchived={noop} onSetProjectPinned={noop} onNewWorktree={noop} onDeleteWorktree={noop}
           />
         </TooltipProvider>,
@@ -90,9 +90,9 @@ describe("ProjectSidebar", () => {
     expect(parts.at(-1)).toBe("older");
     expect(parts).toContain(new Date().getHours() < 2 ? "yesterday" : "today");
     expect(shown().slice(0, 3)).toEqual(["p0", "p1", "p3"]);
-    // Whose it is under the title; a worktree says its project and its branch.
+    // Whose it is under the title; one in a worktree also says its branch.
     expect(chat("e").querySelector("[data-row-where]")!.textContent).toBe("infra");
-    expect(chat("d").querySelector("[data-row-where]")!.textContent).toBe("mobilefix" + "worktree");
+    expect(chat("d").querySelector("[data-row-where]")!.textContent).toBe("mobilefix");
     await act(async () => void chat("c").dispatchEvent(new MouseEvent("mouseover", { bubbles: true })));
     expect(chat("c").title).toBe("mobile");
   });

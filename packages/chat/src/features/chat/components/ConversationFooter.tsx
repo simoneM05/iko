@@ -33,6 +33,7 @@ import type { AttachmentPreview as Thumbnail } from "./use-composer-images";
 import { RunStatusStrip } from "./RunStatusStrip";
 import { PageBar, PageChip, useBigPage } from "../artifact-panel/PageBar";
 import { withPageMention } from "../artifact-panel/page-mention";
+import { useApartNote, useCopyBranch, WorkTray } from "./WorkTray";
 import { QuestionDock, usePendingQuestion } from "./QuestionDock";
 import { PlanReviewDock, usePendingPlanReview } from "./PlanReviewDock";
 import { ErrorBanner } from "./ErrorBanner";
@@ -287,8 +288,14 @@ function FooterStatusBar({
   branchRepoName,
   onBranchSelect,
   onBranchCreate,
+  place,
+  work,
 }: {
   active: ActiveSession | null;
+  /** The copy the chat works in, or will. */
+  place?: ReactNode;
+  /** What its work has come to. */
+  work?: ReactNode;
   streaming: boolean;
   model: string | undefined;
   /** Channel of the conversation. */
@@ -464,6 +471,8 @@ function FooterStatusBar({
       branchRepoName={branchRepoName}
       onBranchSelect={onBranchSelect}
       onBranchCreate={onBranchCreate}
+      place={place}
+      work={work}
       usagePct={usage?.pct}
       contextMax={contextMax}
       contextSegments={contextSegments}
@@ -612,6 +621,9 @@ export function ConversationFooter({
 
   const singleUse = useSingleUse(active ? sessionKey(active.engine, active.sessionId, active.workspacePath) : "");
 
+  const apart = useApartNote(active);
+  const copyBranch = useCopyBranch(active);
+
   const steers = streaming && active !== null && canSteer(active.engine);
 
   const { t } = useTranslation();
@@ -702,6 +714,8 @@ export function ConversationFooter({
               />
             )}
             <FooterStatusBar
+              place={apart ?? copyBranch}
+              work={active?.sessionId ? <WorkTray active={active} streaming={streaming} /> : undefined}
               active={active}
               streaming={streaming}
               model={model}

@@ -1,4 +1,4 @@
-import { type ComponentProps, type ReactNode } from "react";
+import { forwardRef, type ComponentProps, type ReactNode } from "react";
 import { cva, type VariantProps } from "class-variance-authority";
 import { PlainButton } from "../components/base/buttons/plain-button";
 import type { IconName } from "./icons";
@@ -27,9 +27,10 @@ export const itemVariants = cva("group relative flex w-full min-w-0 shrink-0 rou
   defaultVariants: { size: "line", tone: "plain" },
 });
 
-export function Item({ size, tone, className, ...props }: ComponentProps<typeof PlainButton> & VariantProps<typeof itemVariants>) {
-  return <PlainButton className={kx(itemVariants({ size, tone }), "px-2", className)} {...props} />;
-}
+export const Item = forwardRef<HTMLButtonElement, Omit<ComponentProps<typeof PlainButton>, "ref"> & VariantProps<typeof itemVariants>>(function Item({ size, tone, className, ...props }, ref) {
+  // With its ref a menu can open from it.
+  return <PlainButton ref={ref} className={kx(itemVariants({ size, tone }), "px-2", className)} {...props} />;
+});
 
 /** The first line of a tall row. */
 export function ItemHead({ children }: { children: ReactNode }) {

@@ -39,7 +39,7 @@ describe("a chat's pin and color", () => {
         activeThreadId={null}
         waitingIds={new Set()}
         onThreadSelect={noop} onThreadAction={noop} onCopyThreadId={noop} onNewInProject={noop}
-        onAddProject={noop} onSetProjectAlias={noop}
+        onAddProject={noop} asking={false} onStopAsking={noop} onNew={noop} onClone={noop} onSetProjectAlias={noop}
         onSetProjectArchived={noop} onSetProjectPinned={noop} onNewWorktree={noop} onDeleteWorktree={noop}
       />,
     );

@@ -67,9 +67,9 @@ describe("the rows of a diff", () => {
 describe("where things are in the diff", () => {
   it("finds the rows on screen by their heights", () => {
     const offsets = rowOffsets(patchRows(PATCH));
-    expect(offsets.slice(0, 3)).toEqual([0, 30, 50]);
-    expect(indexAt(offsets, 49)).toBe(1);
-    expect(rowsBetween(offsets, 30, 60)).toEqual([1, 3]);
+    expect(offsets.slice(0, 3)).toEqual([0, 36, 58]);
+    expect(indexAt(offsets, 57)).toBe(1);
+    expect(rowsBetween(offsets, 36, 70)).toEqual([1, 3]);
     expect(rowsBetween(offsets, -100, 5000)).toEqual([0, offsets.length - 1]);
   });
 

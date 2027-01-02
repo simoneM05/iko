@@ -214,8 +214,6 @@ export interface Workspace {
   lastOpenedAt: number | null;
   sortOrder: number | null;
   pinned?: boolean;
-  /** Icon chosen for the project (see project-icons.ts); null = folder. */
-  icon?: string | null;
   /** Sidebar group id (workspace group); null = ungrouped. */
   groupId: string | null;
   /** "worktree" = git worktree child under its parent workspace row;
@@ -1228,6 +1226,22 @@ export interface CommitRef {
   kind: "head" | "branch" | "remote" | "tag";
 }
 
+export type ResetMode = "soft" | "mixed" | "hard";
+
+/** What an interactive rebase does with a commit. */
+export interface RebaseStep {
+  id: string;
+  action: "pick" | "squash" | "drop";
+}
+
+export interface ReflogEntry {
+  /** The commit the branch went to. */
+  id: string;
+  /** What moved it: "commit: …", "reset: …". */
+  text: string;
+  at: number;
+}
+
 export interface CommitInfo {
   id: string;
   summary: string;
@@ -2022,7 +2036,6 @@ export const ipc = {
     }),
   reorderWorkspaces: (ids: string[]) => invoke<void>("reorder_workspaces", { ids }),
   setWorkspacePinned: (id: string, pinned: boolean) => invoke<void>("set_workspace_pinned", { id, pinned }),
-  setWorkspaceIcon: (id: string, icon: string | null) => invoke<void>("set_workspace_icon", { id, icon }),
   removeWorkspace: (id: string) => invoke<void>("remove_workspace", { id }),
   setWorkspaceGroup: (id: string, groupId: string | null) =>
     invoke<void>("set_workspace_group", { id, groupId }),
@@ -2285,6 +2298,11 @@ export const ipc = {
     invoke<void>("git_github_issue_relation", { path, number, change }),
   /** Labels, issue types and people the issue dialog can choose from. */
   gitGithubChoices: (path: string) => invoke<GithubChoices>("git_github_choices", { path }),
+  /** The user's repositories, the last used first; needs the gh login. */
+  githubRepos: () => invoke<GithubRepo[]>("github_repos"),
+  /** Copies a repository into `folder`/`name` and answers with its path. */
+  cloneProject: (id: string, url: string, folder: string, name: string) => invoke<string>("project_clone", { id, url, folder, name }),
+  cancelCloneProject: (id: string) => invoke<boolean>("project_clone_cancel", { id }),
   /** Tracker through the GitHub CLI's login, desktop only. `set(true)` only
    *  after the user agreed in the dialog that shows `command` and `host`. */
   ghLoginGet: () => invoke<GhLogin>("gh_login_get"),
@@ -2314,8 +2332,10 @@ export const ipc = {
     invoke<void>("git_discard", { path, files }),
   gitCommit: (path: string, message: string) =>
     invoke<string>("git_commit", { path, message }),
-  gitPush: (path: string) => invoke<void>("git_push", { path }),
-  gitPull: (path: string) => invoke<void>("git_pull", { path }),
+  /** With `branch`, a branch no folder has checked out. */
+  gitPush: (path: string, branch?: string) => invoke<void>("git_push", { path, branch }),
+  /** With `branch`, a branch no folder has checked out: it only moves forward. */
+  gitPull: (path: string, branch?: string) => invoke<void>("git_pull", { path, branch }),
   gitFetch: (path: string) => invoke<void>("git_fetch", { path }),
   /** The newest commits of the current branch, or of every branch, after the
    *  first `skip`. `query` looks in messages, authors and ids. */
@@ -2331,6 +2351,38 @@ export const ipc = {
   /** A new branch from a commit, checked out. */
   gitBranchAt: (path: string, name: string, id: string) =>
     invoke<void>("git_branch_at", { path, name, id }),
+  /** A new branch from a commit; the folder stays on its own. */
+  gitAddBranch: (path: string, name: string, id: string) =>
+    invoke<void>("git_add_branch", { path, name, id }),
+  gitDeleteBranch: (path: string, name: string) => invoke<void>("git_delete_branch", { path, name }),
+  /** A new commit that undoes another one. */
+  gitRevert: (path: string, id: string) => invoke<void>("git_revert", { path, id }),
+  /** The same changes of a commit, on the branch of this folder. */
+  gitCherryPick: (path: string, id: string) => invoke<void>("git_cherry_pick", { path, id }),
+  /** Merges what another branch has into the one of this folder. */
+  gitUpdateFrom: (path: string, branch: string) => invoke<void>("git_update_from", { path, branch }),
+  /** Adds what is staged to the last commit; without a message it keeps its own. */
+  gitAmend: (path: string, message?: string) => invoke<void>("git_amend", { path, message }),
+  /** Another message for the last commit; what is staged stays out. */
+  gitReword: (path: string, message: string) => invoke<void>("git_reword", { path, message }),
+  /** Moves the branch to a commit. What it had after stays staged (soft), in
+   *  the files (mixed), or is thrown away with them (hard). */
+  gitReset: (path: string, id: string, mode: ResetMode) => invoke<void>("git_reset", { path, id, mode }),
+  /** Puts the commits of this folder's branch after another branch. */
+  gitRebase: (path: string, onto: string) => invoke<void>("git_rebase", { path, onto }),
+  /** Writes the last commits again, oldest first, each as its step says. */
+  gitRebaseSteps: (path: string, steps: RebaseStep[]) => invoke<void>("git_rebase_steps", { path, steps }),
+  gitRenameBranch: (path: string, name: string, next: string) => invoke<void>("git_rename_branch", { path, name, next }),
+  gitDeleteRemoteBranch: (path: string, name: string) => invoke<void>("git_delete_remote_branch", { path, name }),
+  /** With lease: refused when the remote has commits not read yet. */
+  gitForcePush: (path: string) => invoke<void>("git_force_push", { path }),
+  gitAddTag: (path: string, name: string, id: string) => invoke<void>("git_add_tag", { path, name, id }),
+  gitDeleteTag: (path: string, name: string) => invoke<void>("git_delete_tag", { path, name }),
+  gitPushTag: (path: string, name: string) => invoke<void>("git_push_tag", { path, name }),
+  /** The commits that changed a file, newest first. */
+  gitFileLog: (path: string, file: string) => invoke<CommitInfo[]>("git_file_log", { path, file }),
+  /** Where the branch of this folder has been, newest first. */
+  gitReflog: (path: string) => invoke<ReflogEntry[]>("git_reflog", { path }),
   gitStashList: (path: string) => invoke<StashEntry[]>("git_stash_list", { path }),
   /** An empty list puts everything aside. */
   gitStashSave: (path: string, message: string, files: string[]) =>
@@ -2464,6 +2516,15 @@ export const ipc = {
   cliUpdate: (engine: string, runId: string) =>
     invoke<{ ok: boolean; version: string | null }>("cli_update", { engine, runId }),
 };
+
+export interface GithubRepo {
+  owner: string;
+  name: string;
+  description?: string | null;
+  private?: boolean;
+  /** When it last changed, as GitHub writes it (ISO). */
+  updatedAt?: string | null;
+}
 
 export interface GhLogin {
   /** The user allowed Thock to use the `gh` login. */

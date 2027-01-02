@@ -191,7 +191,6 @@ export function useChatSidebar({
       return {
         id: w.id,
         pinned: w.pinned,
-        icon: w.icon ?? null,
         path: w.path,
         // A worktree child row's main label is the branch name (mockup scenario 1);
         // the directory name goes in the tooltip.
@@ -467,14 +466,13 @@ export function useChatSidebar({
   // first visible workspace; archived ones never pick up new chats, and no
   // workspace yet → add one first).
   const handleNewSession = useCallback(async () => {
+    const owner = active && ownerWorkspacePath(active.workspacePath, workspaces.map((w) => w.path));
+    const here = workspaces.find((w) => w.path === owner);
+    // The worktree of a chat is that chat's: the next one starts from the project.
+    const home = here?.kind === "worktree" ? here.parentId : here?.id;
     const workspace =
-      workspaces.find(
-        (w) =>
-          active?.workspacePath != null &&
-          w.path === ownerWorkspacePath(active.workspacePath, workspaces.map((x) => x.path)) &&
-          !archivedIds.has(w.id),
-      ) ??
-      visibleWorkspaces[0];
+      workspaces.find((w) => w.id === home && !archivedIds.has(w.id)) ??
+      visibleWorkspaces.find((w) => w.kind !== "worktree");
     // No workspace yet: register a directory first (the prerequisite of "New
     // chat"), then open the chat as usual. The user clicked "New chat"; showing
     // only a directory picker would make it look like nothing happened (the input

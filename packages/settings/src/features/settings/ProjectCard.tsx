@@ -1,16 +1,14 @@
-/** What is inside an open folder: its name, its look, its group, the engine its
+/** What is inside an open folder: its name, its group, the engine its
  *  chats start with. Every choice is saved as it is made. */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import Pin from "@thock/ui/icons/pin";
 import X from "@thock/ui/icons/x";
 import { GrowingCard } from "@thock/ui/components/application/settings/growing-card";
-import { CHOICE, FIELD, INK, PILL, PILL_PRIMARY, PILL_QUIET, toneStyle } from "@thock/ui/components/application/settings/page-kit";
+import { CHOICE, FIELD, PILL, PILL_PRIMARY, PILL_QUIET, toneStyle } from "@thock/ui/components/application/settings/page-kit";
 import { EngineIcon } from "@thock/ui/components/foundations/icons/engine-icon";
-import { PROJECT_ICON_NAMES, ProjectIcon, isProjectIcon } from "@thock/ui/kit/project-icons";
 import { useUiPrefs } from "@thock/ui/kit/ui-prefs";
 import { DialogTitle } from "@thock/ui/shadcn/dialog";
-import { RadioGroup, RadioGroupOption } from "@thock/ui/shadcn/radio-group";
 import { cn } from "@thock/ui/shadcn/utils";
 import { filterEngineOptions, orderEngineOptions } from "@thock/chat/features/chat/components/engine-options";
 import { useChatStore } from "@thock/chat/features/chat/store";
@@ -24,7 +22,6 @@ const ROUND = "grid size-8 cursor-pointer place-items-center rounded-full outlin
 
 export interface ProjectActions {
   rename: (project: Project, name: string) => void;
-  setIcon: (project: Project, icon: string | null) => void;
   setPinned: (project: Project, pinned: boolean) => void;
   setGroup: (project: Project, groupId: string) => void;
   setEngine: (project: Project, engine: string) => void;
@@ -111,7 +108,6 @@ export function ProjectCard({ project, groups, error, actions, onClosed }: {
   });
   const { worktrees } = project;
   const title = name.trim() || project.folder;
-  const icon = isProjectIcon(project.icon) ? project.icon : "folder";
   const pinLabel = t("pages.projects.card.pin");
 
   return (
@@ -121,9 +117,9 @@ export function ProjectCard({ project, groups, error, actions, onClosed }: {
         return (
           <>
             <div className="shrink-0 px-5 pt-4 pb-1">
-              <div className="flex items-start justify-between">
-                <ProjectIcon icon={project.icon} size={26} className={cn("mt-1", INK)} />
-                <div className="-mr-1.5 flex items-center gap-2">
+              <div className="flex items-center justify-between gap-3">
+                <DialogTitle className="min-w-0 truncate text-[21px] leading-[27px] font-semibold" title={title}>{title}</DialogTitle>
+                <div className="-mr-1.5 flex shrink-0 items-center gap-2">
                   {project.archived ? null : (
                     <button
                       type="button"
@@ -139,7 +135,6 @@ export function ProjectCard({ project, groups, error, actions, onClosed }: {
                   <button type="button" aria-label={t("common.close")} className={ROUND} onClick={shut.current}><X className="size-4" aria-hidden /></button>
                 </div>
               </div>
-              <DialogTitle className="mt-3.5 truncate text-[21px] leading-[27px] font-semibold" title={title}>{title}</DialogTitle>
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-1.5 pb-1">
               <p className={cn("text-small wrap-anywhere select-text", SOFT)}>{project.path}</p>
@@ -161,32 +156,6 @@ export function ProjectCard({ project, groups, error, actions, onClosed }: {
                   autoComplete="off"
                   className={FIELD}
                 />
-              </Part>
-              <Part title={t("pages.projects.card.icon")}>
-                <RadioGroup
-                  aria-label={t("pages.projects.card.icon")}
-                  value={icon}
-                  onValueChange={(next) => actions.setIcon(project, next === "folder" ? null : next)}
-                  className="grid grid-cols-6 gap-1 min-[480px]:grid-cols-10"
-                >
-                  {PROJECT_ICON_NAMES.map((id) => {
-                    const label = t(`projectIcon.names.${id}`);
-                    return (
-                      <RadioGroupOption
-                        key={id}
-                        value={id}
-                        aria-label={label}
-                        title={label}
-                        className={cn(
-                          "grid h-10 cursor-pointer place-items-center rounded-[11px] transition-colors",
-                          id === icon ? "bg-foreground text-background" : "text-foreground/80 hover:bg-foreground/8 hover:text-foreground",
-                        )}
-                      >
-                        <ProjectIcon icon={id} size={18} />
-                      </RadioGroupOption>
-                    );
-                  })}
-                </RadioGroup>
               </Part>
               {groups.length > 0 ? (
                 <Part title={t("pages.projects.card.group")}>

@@ -6,7 +6,7 @@ type Issue = { number: number; closed: boolean; title: string; labels: { name: s
 
 const HOUR = 3600_000;
 const REPO = "https://github.com/acme/storefront";
-const COLORS: Record<string, string> = { ordini: "1d76db", ricerca: "0e8a16", email: "d4c5f9", telefono: "fbca04" };
+const COLORS: Record<string, string> = { orders: "1d76db", search: "0e8a16", email: "d4c5f9", phone: "fbca04" };
 
 export function demo(now: number) {
   const home = (name: string) => `/home/ada/${name}`;
@@ -21,16 +21,16 @@ export function demo(now: number) {
   const about = (n: number) => ({ issueUrl: `${REPO}/issues/${n}` });
   // engine, id, folder, title, hours ago, what it is linked to, state, last words
   const chats: [string, string, string, string, number, object, "" | "working" | "waiting" | "unread", string, string][] = [
-    ["claude", "s1", home("storefront"), "Ordini senza creare un account", 0.1, { ...about(42), ...pull(48) }, "", "", ""],
-    ["codex", "s2", home("storefront"), "Ricerca prodotti più veloce", 0.3, about(37), "working", "La ricerca impiega quasi un secondo: trova il perché.", "Misuro prima dove va il tempo, poi provo un indice per nome e marca."],
-    ["gemini", "s3", home("mobile-app"), "Foto che si girano da sole", 0.6, {}, "waiting", "Le foto dal telefono arrivano ruotate.", "Ho trovato la causa. Serve una libreria in più per leggere l'orientamento."],
-    ["opencode", "s4", "/home/ada/worktrees/email-link", "Link scaduto nelle email", 1.5, { ...about(45), ...pull(51) }, "unread", "Il link nelle email scade troppo presto.", "Ora vale 30 giorni e, se scade, la pagina ne manda uno nuovo."],
-    ["claude", "s5", home("infrastructure"), "Copie di notte in un'altra regione", 3, {}, "", "Porta le copie in una seconda regione.", "Le copie partono alle due di notte e avvisano solo se qualcosa non va."],
-    ["codex", "s6", home("mobile-app"), "Liste salvate senza rete", 25, {}, "", "Le liste devono aprirsi anche senza rete.", "Si aprono subito dal telefono e si aggiornano quando torna la rete."],
-    ["claude", "s7", home("storefront"), "Totale sbagliato con due sconti", 28, { ...about(39), ...pull(46) }, "", "Con due sconti il totale è sbagliato.", "Gli sconti ora si applicano uno dopo l'altro, nell'ordine giusto."],
-    ["pi", "s8", home("infrastructure"), "Certificati in scadenza", 75, {}, "", "Quali certificati scadono presto?", "Due entro marzo: li ho messi in elenco con la data."],
-    ["kimi", "s9", home("storefront"), "Tradurre le email degli ordini", 98, about(33), "", "Traduci le email degli ordini.", "Tradotte tutte e sette, con lo stesso tono."],
-    ["claude", "s10", home("mobile-app"), "Chiusura improvvisa con la fotocamera", 170, {}, "", "L'app si chiude se nego la fotocamera.", "Ora spiega perché le serve e lascia scegliere una foto."],
+    ["claude", "s1", home("storefront"), "Order without an account", 0.1, { ...about(42), ...pull(48) }, "", "", ""],
+    ["codex", "s2", home("storefront"), "Faster product search", 0.3, about(37), "working", "Search takes almost a second: find out why.", "I'll measure where the time goes first, then try an index on name and brand."],
+    ["gemini", "s3", home("mobile-app"), "Photos that turn by themselves", 0.6, {}, "waiting", "Photos from the phone arrive rotated.", "I found the cause. Reading the orientation needs one more library."],
+    ["opencode", "s4", "/home/ada/worktrees/email-link", "Expired link in the emails", 1.5, { ...about(45), ...pull(51) }, "unread", "The link in the emails expires too soon.", "It now lasts 30 days and, once expired, the page sends a new one."],
+    ["claude", "s5", home("infrastructure"), "Nightly backups in another region", 3, {}, "", "Bring the backups to a second region.", "The backups start at two in the morning and only warn when something is wrong."],
+    ["codex", "s6", home("mobile-app"), "Saved lists while offline", 25, {}, "", "The lists must open offline too.", "They open at once from the phone and update when the network is back."],
+    ["claude", "s7", home("storefront"), "Wrong total with two discounts", 28, { ...about(39), ...pull(46) }, "", "With two discounts the total is wrong.", "Discounts now apply one after the other, in the right order."],
+    ["pi", "s8", home("infrastructure"), "Certificates about to expire", 75, {}, "", "Which certificates expire soon?", "Two by March: I listed them with their dates."],
+    ["kimi", "s9", home("storefront"), "Translate the order emails", 98, about(33), "", "Translate the order emails.", "All seven are translated, in the same tone."],
+    ["claude", "s10", home("mobile-app"), "Crash with the camera", 170, {}, "", "The app closes if I deny the camera.", "It now explains why it needs it and lets you pick a photo."],
   ];
   const sessions = chats.map(([engine, sessionId, workspacePath, title, hours, links]) => ({
     engine, sessionId, workspacePath, filePath: "", fileSize: 1, fileMtimeMs: 0, title, preview: title, createdAt: now - (hours + 1) * HOUR, updatedAt: now - hours * HOUR,
@@ -39,13 +39,23 @@ export function demo(now: number) {
   const say = (seq: number, role: string, text: string, kind = "text") => ({ seq, role, text, kind, ts: new Date(now - (10 - seq) * 60_000).toISOString() });
   const messagesOf = new Map<string, object[]>(chats.map(([, id, , , , , state, asked, answered]) => [id, [
     say(1, "user", asked), say(2, "assistant", answered),
-    ...(state === "waiting" ? [{ ...say(3, "question", "shell"), question: { runId: "r3", requestId: "1", questions: [], status: "pending", permission: { toolName: "shell", input: { command: "pnpm add exif-reader", cwd: home("mobile-app"), reason: "Legge l'orientamento scritto nella foto." } } } }] : []),
+    ...(state === "waiting" ? [{ ...say(3, "question", "shell"), question: { runId: "r3", requestId: "1", questions: [], status: "pending", permission: { toolName: "shell", input: { command: "pnpm add exif-reader", cwd: home("mobile-app"), reason: "Reads the orientation written in the photo." } } } }] : []),
   ]]));
   messagesOf.set("s1", [
-    say(1, "user", "Chi compra deve poter ordinare senza creare un account. Chi ne ha uno tiene lo storico."),
-    say(2, "assistant", ["Ora un ordine può non avere un utente: basta un indirizzo email.", "", "- `Order.userId` può essere vuoto, con una migrazione per gli ordini esistenti.", "- Il link nell'email di conferma si apre senza accesso, per 30 giorni.", "- Chi si iscrive dopo con lo stesso indirizzo ritrova i suoi ordini.", "", "| Controllo | Esito |", "| --- | --- |", "| Test | 214 passati |", "| Ordine con account | come prima |", "| Ordine senza account | funziona |"].join("\n")),
-    say(3, "user", "E dopo 30 giorni il link smette di funzionare?"),
-    say(4, "assistant", "Sì. La pagina chiede l'indirizzo email e manda un link nuovo; quello vecchio resta spento."),
+    say(1, "user", "Buyers must be able to order without creating an account. Those who have one keep their history."),
+    say(2, "assistant", ["An order can now have no user: an email address is enough.", "", "- `Order.userId` can be empty, with a migration for the existing orders.", "- The link in the confirmation email opens without signing in, for 30 days.", "- Those who sign up later with the same address find their orders.", "", "| Check | Result |", "| --- | --- |", "| Tests | 214 passed |", "| Order with an account | as before |", "| Order without an account | works |"].join("\n")),
+    say(3, "user", "And after 30 days the link stops working?"),
+    say(4, "assistant", "Yes. The page asks for the email address and sends a new link; the old one stays off."),
+  ]);
+
+  // An agent that makes a worktree by itself and goes on in it.
+  const ran = (seq: number, command: string, result: string) => ({ ...say(seq, "tool", command, "tool"), args: { command }, result });
+  messagesOf.set("s2", [
+    say(1, "user", "Search takes almost a second: find out why."),
+    say(2, "assistant", "I'll work in a separate copy, so your changes stay as they are."),
+    ran(3, "git worktree add -b perf/search-index ../worktrees/search-index main", "Preparing worktree (new branch 'perf/search-index')\n"),
+    ran(4, "cd /home/ada/worktrees/search-index && pnpm test search", "12 passed\n"),
+    say(5, "assistant", "I'll measure where the time goes first, then try an index on name and brand."),
   ]);
 
   const issue = (number: number, title: string, area: string, issueType: string, extra: object = {}) => ({
@@ -54,45 +64,45 @@ export function demo(now: number) {
     parent: null, blockedBy: [] as number[], subTotal: 0, subDone: 0, issueType, ...extra,
   });
   const issues: Issue[] = [
-    issue(42, "Ordinare senza creare un account", "ordini", "Feature", { assignees: ["ada"], comments: 3 }),
-    issue(37, "La ricerca impiega quasi un secondo", "ricerca", "Bug", { assignees: ["luca"], comments: 1 }),
-    issue(45, "Il link nelle email scade troppo presto", "email", "Bug", { assignees: ["ada"] }),
-    issue(50, "Mostrare i prezzi senza decimali nel riepilogo", "ordini", "Task"),
-    issue(52, "Avviso quando un prodotto torna disponibile", "email", "Feature", { comments: 2 }),
-    issue(54, "Il carrello si taglia sui telefoni piccoli", "telefono", "Bug"),
-    issue(49, "Pagare con un solo tocco", "ordini", "Feature", { blockedBy: [42], comments: 4 }),
-    issue(53, "Filtri che restano dopo aver aperto un prodotto", "ricerca", "Feature", { blockedBy: [37] }),
-    issue(39, "Totale sbagliato con due sconti", "ordini", "Bug", { closed: true, assignees: ["ada"] }),
-    issue(33, "Tradurre le email degli ordini", "email", "Task", { closed: true }),
+    issue(42, "Order without creating an account", "orders", "Feature", { assignees: ["ada"], comments: 3 }),
+    issue(37, "Search takes almost a second", "search", "Bug", { assignees: ["luca"], comments: 1 }),
+    issue(45, "The link in the emails expires too soon", "email", "Bug", { assignees: ["ada"] }),
+    issue(50, "Show prices without decimals in the summary", "orders", "Task"),
+    issue(52, "Notify when a product is back in stock", "email", "Feature", { comments: 2 }),
+    issue(54, "The cart is cut off on small phones", "phone", "Bug"),
+    issue(49, "Pay with one tap", "orders", "Feature", { blockedBy: [42], comments: 4 }),
+    issue(53, "Keep the filters after opening a product", "search", "Feature", { blockedBy: [37] }),
+    issue(39, "Wrong total with two discounts", "orders", "Bug", { closed: true, assignees: ["ada"] }),
+    issue(33, "Translate the order emails", "email", "Task", { closed: true }),
   ];
-  const comments = new Map<number, object[]>([[42, [{ author: "luca", createdAt: new Date(now - 30 * HOUR).toISOString(), body: "Chi si iscrive dopo deve ritrovare gli ordini già fatti." }]]]);
+  const comments = new Map<number, object[]>([[42, [{ author: "luca", createdAt: new Date(now - 30 * HOUR).toISOString(), body: "Those who sign up later must find the orders they already made." }]]]);
   const issueOf = (number: number) => issues.find((one) => one.number === number)!;
 
   const day = (add: number) => new Date(now + add * 24 * HOUR).toLocaleDateString("sv");
   const task = (id: number, text: string, dueDay: string | null, dueTime: string | null = null, extra: object = {}) =>
     ({ id, text, notes: "", dueDay, dueTime, remindBefore: dueTime ? 10 : null, issue: null, createdAt: now, doneAt: null as number | null, notifiedAt: null, ...extra });
   let tasks = [
-    task(1, "Rispondere ad Ada sul rimborso", day(-1)), task(2, "Provare un ordine senza account", day(0), "23:30", { notes: "Anche dal telefono." }),
-    task(3, "Rileggere le email degli ordini", day(0)), task(4, "Scegliere la nuova icona", day(1), "10:00"), task(5, "Chiamare il corriere", day(1)),
-    task(6, "Pulire le vecchie copie", null), task(7, "Leggere la guida di Tailwind", null), task(8, "Spostare le copie di notte", day(0), null, { doneAt: now - HOUR }),
+    task(1, "Answer Ada about the refund", day(-1)), task(2, "Try an order without an account", day(0), "23:30", { notes: "From the phone too." }),
+    task(3, "Read the order emails again", day(0)), task(4, "Choose the new icon", day(1), "10:00"), task(5, "Call the courier", day(1)),
+    task(6, "Clean up the old backups", null), task(7, "Read the Tailwind guide", null), task(8, "Move the nightly backups", day(0), null, { doneAt: now - HOUR }),
   ];
 
   const target = (id: string, label: string) => ({ id, label, path: `/home/ada/.${id}/skills`, readonly: false, available: true });
   const targets = [target("claude", "Claude Code"), target("codex", "Codex"), target("opencode", "OpenCode"), target("pi", "Pi")];
   let skills = ([
-    ["revisione", "Rilegge le modifiche e segnala solo i problemi veri.", ["claude", "codex"]], ["test", "Scrive prima il test, poi il codice che lo fa passare.", ["claude"]],
-    ["note-di-versione", "Racconta cosa è cambiato con parole semplici.", ["claude", "opencode"]], ["ricerca", "Cerca nelle fonti ufficiali e riporta i collegamenti.", ["claude", "codex", "pi"]],
-    ["grafici", "Sceglie il grafico giusto per i numeri che riceve.", []],
+    ["review", "Reads the changes again and reports only real problems.", ["claude", "codex"]], ["test", "Writes the test first, then the code that makes it pass.", ["claude"]],
+    ["release-notes", "Tells what changed in plain words.", ["claude", "opencode"]], ["research", "Searches the official sources and reports the links.", ["claude", "codex", "pi"]],
+    ["charts", "Picks the right chart for the numbers it gets.", []],
   ] as [string, string, string[]][]).map(([name, description, on]) => ({
     id: name, key: name, name, description, directory: name, readmeUrl: null, repoOwner: null, repoName: null, repoBranch: null, installedAt: now, managed: true, sourceKind: "managed", readonly: false,
     targets: on, targetStates: Object.fromEntries(targets.map(({ id }) => [id, on.includes(id) ? "synced" : "off"])),
   }));
   const hub: Record<string, () => unknown> = {
     installed: () => ({ targets, skills, generatedAt: now }),
-    arriving: () => ({ available: true, error: null, usage: { revisione: { count: 31, lastUsedAt: now - HOUR }, test: { count: 12, lastUsedAt: now - 30 * HOUR } }, off: [], account: null, plugins: [],
-      bundled: { on: true, skills: [["docx", "Documenti Word"], ["pdf", "Legge e scrive PDF"], ["xlsx", "Fogli di calcolo"]].map(([name, description]) => ({ name, description, directory: name })) } }),
+    arriving: () => ({ available: true, error: null, usage: { review: { count: 31, lastUsedAt: now - HOUR }, test: { count: 12, lastUsedAt: now - 30 * HOUR } }, off: [], account: null, plugins: [],
+      bundled: { on: true, skills: [["docx", "Word documents"], ["pdf", "Reads and writes PDFs"], ["xlsx", "Spreadsheets"]].map(([name, description]) => ({ name, description, directory: name })) } }),
     updates: () => ({ updates: {}, checkedAt: now, cached: false }),
-    skill_content: () => ({ directory: "", path: "", markdown: "# Come lavora\n\nLegge prima il progetto, poi propone.\n", truncated: false }),
+    skill_content: () => ({ directory: "", path: "", markdown: "# How it works\n\nReads the project first, then proposes.\n", truncated: false }),
   };
 
   const page = (name: string, title: string, session: string, project: string, hours: number) => ({
@@ -100,15 +110,17 @@ export function demo(now: number) {
     versions: [{ n: 1, at: now - hours * HOUR }], current: 1, hasScripts: false, made: true, placeholder: false, missing: false, publishedUrl: null,
   });
 
+  const pages = [page("order-summary", "Order summary", "claude/s1", "storefront", 2), page("search-times", "Search times", "codex/s2", "storefront", 5), page("backup-map", "Backup map", "claude/s5", "infrastructure", 30)];
   const answers: Record<string, unknown> = {
     git_heads: Object.fromEntries([["storefront", "feat/checkout"], ["mobile-app", "main"], ["infrastructure", "main"]].map(([name, branch]) => [home(name), branch])),
     usage_session_total: [],
-    artifact_list: [page("riepilogo-ordini", "Riepilogo degli ordini", "claude/s1", "storefront", 2), page("tempi-ricerca", "Tempi della ricerca", "codex/s2", "storefront", 5), page("mappa-copie", "Mappa delle copie", "claude/s5", "infrastructure", 30)],
+    artifact_list: pages,
+    artifact_track: (({ path }) => pages.find((item) => item.path === path)) as (args: { path: string }) => unknown as Answer,
     git_github_issues: () => ({ repo: "acme/storefront", issues: structuredClone(issues), relations: true, openTotal: null, openPartial: false, openMore: false }),
     git_github_issue_search: [],
     git_github_issue: (({ number }) => ({
       number, author: "ada", createdAt: new Date(now - 90 * HOUR).toISOString(), comments: comments.get(number) ?? [],
-      body: "Oggi chi compra si ferma quando gli chiediamo di iscriversi.\n\n## Cosa serve\n- Basta un indirizzo email\n- Il link nell'email apre l'ordine\n- Chi ha un account non nota differenze",
+      body: "Today buyers stop when we ask them to sign up.\n\n## What is needed\n- An email address is enough\n- The link in the email opens the order\n- Those with an account notice no difference",
     })) as (args: { number: number }) => unknown as Answer,
     git_github_issue_update: ((({ number, update }: { number: number; update: { title?: string; state?: string; labels?: string[]; assignees?: string[]; issueType?: string } }) => {
       const one = issueOf(number);

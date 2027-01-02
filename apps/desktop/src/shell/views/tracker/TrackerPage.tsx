@@ -13,7 +13,6 @@ import { ipc, type GithubIssue, type Workspace } from "@thock/ipc/ipc";
 import { openLink } from "@thock/workbench/features/site/open-link";
 import { ActionFeedbackIcon, useActionFeedback } from "@thock/ui/components/base/action-feedback";
 import { PanelPage } from "@thock/ui/kit/panel-page";
-import { ProjectIcon } from "@thock/ui/kit/project-icons";
 import { clockOptions } from "@thock/ui/kit/clock";
 import { Button } from "@thock/ui/shadcn/button";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@thock/ui/shadcn/select";
@@ -96,14 +95,12 @@ function ProjectPicker({ projects, path, onProject }: { projects: Workspace[]; p
         className="h-8 max-w-full min-w-0 border-transparent bg-transparent px-2 text-sm font-medium shadow-none hover:bg-hover dark:bg-transparent dark:hover:bg-hover"
       >
         <span className="flex min-w-0 items-center gap-2">
-          <ProjectIcon icon={project?.icon} className="text-muted-foreground" />
           <span className="truncate">{project?.name ?? t("views.tracker.chooseProject")}</span>
         </span>
       </SelectTrigger>
       <SelectContent position="popper" align="start">
         {projects.map((w) => (
           <SelectItem key={w.id} value={w.path}>
-            <ProjectIcon icon={w.icon} className="text-muted-foreground" />
             {w.name}
           </SelectItem>
         ))}

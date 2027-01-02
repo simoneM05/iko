@@ -11,13 +11,11 @@ import Link from "@thock/ui/icons/link";
 import ListChecks from "@thock/ui/icons/list-checks";
 import Cpu from "@thock/ui/icons/cpu";
 import Pencil from "@thock/ui/icons/pencil";
-import Smile from "@thock/ui/icons/smile-plus";
 import Pin from "@thock/ui/icons/pin";
 import PinOff from "@thock/ui/icons/pin-off";
 import Trash2 from "@thock/ui/icons/trash-2";
 import { ContextMenu, type ContextMenuEntry, type ContextMenuItems } from "@thock/ui/components/context-menu";
 import { EngineIcon } from "@thock/ui/components/foundations/icons/engine-icon";
-import { PROJECT_ICON_NAMES, ProjectIcon } from "@thock/ui/kit/project-icons";
 import { useCliNavOrder } from "@thock/ipc/cli-nav-order";
 import RefreshCw from "@thock/ui/icons/refresh-cw";
 import { filterEngineOptions, orderEngineOptions } from "../../../features/chat/components/engine-options";
@@ -59,7 +57,6 @@ interface WorkspaceMenuEntriesOptions {
   onSetAlias?: (workspaceId: string) => void;
   onSetArchived?: (workspaceId: string, archived: boolean) => void;
   onSetPinned?: (workspaceId: string, pinned: boolean) => void;
-  onSetIcon?: (workspaceId: string, icon: string | null) => void;
   onNewWorktree?: (workspaceId: string) => void;
   onDeleteWorktree?: (workspaceId: string) => void;
   /** Starts choosing many conversations. */
@@ -80,7 +77,6 @@ function buildWorkspaceMenuEntries({
   onSetAlias,
   onSetArchived,
   onSetPinned,
-  onSetIcon,
   onNewWorktree,
   onDeleteWorktree,
   onSelectMany,
@@ -96,24 +92,6 @@ function buildWorkspaceMenuEntries({
       label: t("chat.setWorkspaceAlias"),
       icon: <Pencil className="size-4" aria-hidden />,
       onSelect: () => onSetAlias(id),
-    });
-  }
-  if (onSetIcon && workspace && !isWorktree) {
-    const current = workspace.icon ?? "folder";
-    project.push({
-      id: "set-icon",
-      label: t("chat.setWorkspaceIcon"),
-      icon: <Smile className="size-4" aria-hidden />,
-      submenu: {
-        as: "icons",
-        items: PROJECT_ICON_NAMES.map((name) => ({
-          id: name,
-          label: t(`projectIcon.names.${name}`),
-          icon: <ProjectIcon icon={name} size={18} className="text-current" />,
-          checked: name === current,
-          onSelect: () => onSetIcon(id, name === "folder" ? null : name),
-        })),
-      },
     });
   }
   if (onSetPinned && workspace && !isWorktree && !menu.archived) {
@@ -243,7 +221,6 @@ export function WorkspaceContextMenu({
   onSetAlias,
   onSetArchived,
   onSetPinned,
-  onSetIcon,
   onNewWorktree,
   onDeleteWorktree,
   onSelectMany,
@@ -254,8 +231,6 @@ export function WorkspaceContextMenu({
   onSetAlias?: (workspaceId: string) => void;
   onSetArchived?: (workspaceId: string, archived: boolean) => void;
   onSetPinned?: (workspaceId: string, pinned: boolean) => void;
-  /** null = the plain folder. */
-  onSetIcon?: (workspaceId: string, icon: string | null) => void;
   onNewWorktree?: (workspaceId: string) => void;
   onDeleteWorktree?: (workspaceId: string) => void;
   /** Starts choosing many conversations. */
@@ -285,7 +260,6 @@ export function WorkspaceContextMenu({
     onSetAlias,
     onSetArchived,
     onSetPinned,
-    onSetIcon,
     onNewWorktree,
     onDeleteWorktree,
     onSelectMany,

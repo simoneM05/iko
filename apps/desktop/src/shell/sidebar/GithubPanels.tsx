@@ -11,7 +11,7 @@ import { setUiPref, useUiPrefs } from "@thock/ui/kit/ui-prefs";
 import { openLink } from "@thock/workbench/features/site/open-link";
 import { GhConfirm, UseGhButton, useGhLogin } from "../views/tracker/GhLogin";
 import { errorKey } from "../views/tracker/errors";
-import { NEEDS_GH, useMine } from "./mine";
+import { NEEDS_GH, useMine } from "@thock/workbench/mine";
 
 /** The states worth a colour; the word is always there too. */
 const STATE_TONE: Partial<Record<GithubPullState, string>> = {

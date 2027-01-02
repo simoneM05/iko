@@ -12,8 +12,14 @@ import { Icon, kx } from "@thock/ui/kit/primitives";
 import { useUiPrefs } from "@thock/ui/kit/ui-prefs";
 import { PickBox } from "@thock/workbench/features/select/PickBox";
 import { pickRow, usePicked } from "./choosing";
+import { folderKey, useLooking, type Look } from "@thock/workbench/looking";
+import type { ProjectPlace } from "@thock/workbench/project-places";
+import { Stats } from "@thock/git/features/git/panel/Stats";
+import { useGitStore } from "@thock/git/features/git/store";
 import { useGlide } from "./glide";
 import { chatsInScope, scopedRepo } from "./scope";
+import { useWorkSums } from "@thock/git/features/git/panel/use-work-sums";
+import { WorktreeStats, type WorktreeActions } from "./WorktreeStats";
 
 /** What one "show more" adds, and how many show at once inside a project. */
 const STEP = 50;
@@ -34,6 +40,8 @@ function useMinuteClock(): number {
 const phase = () => `${-Math.round(performance.now() % 7200)}ms`;
 
 interface RowActions {
+  /** What its worktree offers; without it the row only names it. */
+  worktreeActions?: WorktreeActions;
   onSelect: (id: string, mode?: OpenMode) => void;
   onMenu: (event: MouseEvent, threadId: string) => void;
 }
@@ -48,6 +56,7 @@ export function ChatList({
   activeThreadId,
   waitingIds,
   branches,
+  places,
   ...actions
 }: RowActions & {
   sections: AiChatRepoSection[];
@@ -55,15 +64,18 @@ export function ChatList({
   waitingIds: ReadonlySet<string>;
   /** The branch each project's folder is on, by path. */
   branches: Readonly<Record<string, string>>;
+  places: readonly ProjectPlace[];
 }) {
+  const worktrees = useMemo(() => new Map(places.filter((place) => place.worktree).map((place) => [folderKey(place.path), place])), [places]);
   const { t } = useTranslation();
   const { sidebarScope, sidebarChatDays } = useUiPrefs();
   const now = useMinuteClock();
   const inside = scopedRepo(sections, sidebarScope);
   const scene = inside?.repo.id ?? "";
+  const agents = useLooking((s) => s.agents);
   const [more, setMore] = useState({ scene, extra: 0 });
   const extra = more.scene === scene ? more.extra : 0;
-  const chats = useMemo(() => newestFirst(chatsInScope(sections, scene)), [sections, scene]);
+  const chats = useMemo(() => newestFirst(chatsInScope(sections, scene, agents)), [sections, scene, agents]);
   const rows = shownChats(chats, {
     perProject: ({ threadLimit = 5 }) => (inside ? Math.max(threadLimit, STEP) : threadLimit),
     days: sidebarChatDays,
@@ -97,7 +109,10 @@ export function ChatList({
             chat={chat}
             state={chatState(chat.thread, waitingIds)}
             alone={inside !== null}
-            branch={chat.repo.worktree ? (chat.repo.worktree.branch ?? chat.repo.label) : chat.repo.path && branches[chat.repo.path]}
+            // One not sent yet may still get a branch of its own.
+            branch={part === "draft" && !chat.repo.worktree ? undefined : ((chat.repo.path && branches[chat.repo.path]) || (chat.repo.worktree && (chat.repo.worktree.branch ?? chat.repo.label)))}
+            agent={chat.thread.id != null ? agents[chat.thread.id] : undefined}
+            place={worktrees.get(folderKey((chat.thread.id != null && agents[chat.thread.id]?.path) || chat.repo.path || ""))}
             open={chat.thread.id != null && chat.thread.id === activeThreadId}
             {...actions}
           />
@@ -120,8 +135,11 @@ function ChatRow({
   chat: { thread, repo, parent },
   state,
   alone,
-  branch,
+  branch: own,
+  agent,
+  place: copy,
   open,
+  worktreeActions,
   onSelect,
   onMenu,
 }: RowActions & {
@@ -130,6 +148,10 @@ function ChatRow({
   /** Inside one project: its name would be the same on every row. */
   alone: boolean;
   branch?: string;
+  /** The worktree its agent went to: that is where the work is. */
+  agent?: Look;
+  /** The worktree it works in, when it is known. */
+  place?: ProjectPlace;
   open: boolean;
 }) {
   const { t } = useTranslation();
@@ -138,8 +160,25 @@ function ChatRow({
   const picked = usePicked(thread);
   const choosing = picked !== null;
   const project = parent ?? repo;
+  // Its agent may have renamed it since.
+  const now = useGitStore((s) => (agent ? s.statusByWorkspace[agent.path]?.branch : undefined));
+  const branch = agent ? (now ?? agent.branch ?? agent.path.split(/[\\/]/).pop()) : own;
   const folder = thread.folder?.split("/").pop();
   const place = [!alone && project.label, folder].filter(Boolean).join("/");
+  const usable = copy && !copy.missing && worktreeActions ? { place: copy, actions: worktreeActions } : undefined;
+  const sums = useWorkSums(usable?.place.path);
+  // What changed there: when the row appears, and when its agent starts or ends.
+  const read = useRef(() => {});
+  const seen = useRef(state);
+  read.current = () => {
+    usable?.actions.onRead(usable.place, seen.current !== state);
+    seen.current = state;
+  };
+  const copyPath = usable?.place.path;
+  useEffect(() => {
+    if (copyPath !== undefined) read.current();
+  }, [copyPath, state]);
+  const marked = choosing ? picked === true : open;
   const pull = numberOf(thread.pullUrl) ?? repo.worktree?.prNumber;
   const issue = numberOf(thread.issueUrl);
   const bright = open || state === "waiting" || state === "unread";
@@ -161,10 +200,10 @@ function ChatRow({
     }, [id, thread.label]),
   );
   return (
-    <li data-glide={keyOf({ thread, repo, parent })}>
+    <li data-glide={keyOf({ thread, repo, parent })} className="group/chat relative">
       <Item
         size="tall"
-        tone={color ? "own" : (choosing ? picked === true : open) ? "selected" : "plain"}
+        tone={color ? "own" : marked ? "selected" : "plain"}
         aria-current={open ? "true" : undefined}
         {...(choosing && { role: "checkbox", "aria-checked": picked === true, "aria-disabled": picked === "no" || undefined })}
         data-nav-row="conversation"
@@ -193,11 +232,13 @@ function ChatRow({
         onMouseEnter={(e) => {
           const label = e.currentTarget.querySelector<HTMLElement>("[data-row-label]");
           const cut = label ? label.scrollWidth > label.clientWidth : false;
-          const where = [project.label, branch, repo.worktree && "worktree", thread.folder, pull && t("shell.pull", { number: pull }), issue && t("shell.issue", { number: issue })].filter(Boolean).join(" · ");
-          e.currentTarget.title = [cut && thread.label, where, thread.updatedAt && relativeTime(thread.updatedAt)].filter(Boolean).join("\n");
+          const facts = [project.label, branch, thread.folder, pull && t("shell.pull", { number: pull }), issue && t("shell.issue", { number: issue })].filter(Boolean).join(" · ");
+          e.currentTarget.title = [cut && thread.label, facts, thread.updatedAt && relativeTime(thread.updatedAt)].filter(Boolean).join("\n");
         }}
         className={kx(
           color && "k-chat-tint",
+          // Also with the pointer on the numbers that lie over the row.
+          !color && !open && !choosing && "group-hover/chat:bg-hover",
           arrived.current && "k-row-flash",
           picked === "no" && "cursor-default opacity-50",
         )}
@@ -233,12 +274,15 @@ function ChatRow({
           <ItemFacts>
             {place && <ItemFact icon="project" text={place} first />}
             {branch && <ItemFact icon="branch" text={branch} />}
-            {repo.worktree && !(pull && issue) && <span className="shrink-0 opacity-70">worktree</span>}
             {pull && <ItemFact icon="pullRequest" text={`#${pull}`} says={t("shell.pull", { number: pull })} />}
-            {issue && <ItemFact icon="issue" text={`#${issue}`} says={t("shell.issue", { number: issue })} />}
+            {/* With the numbers there is no room for both: the pull request says more. */}
+            {issue && !(sums && pull) && <ItemFact icon="issue" text={`#${issue}`} says={t("shell.issue", { number: issue })} />}
+            {/* The room of the numbers, which lie over it. */}
+            {sums && <span aria-hidden className="invisible ml-auto flex"><Stats {...sums} /></span>}
           </ItemFacts>
         )}
       </Item>
+      {usable && sums && !choosing && <WorktreeStats place={usable.place} sums={sums} onOpen={usable.actions.onChanges} />}
     </li>
   );
 }

@@ -1082,7 +1082,7 @@ pub async fn git_commit(path: String, message: String) -> Result<String, String>
 }
 /// Push/pull run over the network; credential failures should read as
 /// actionable guidance, not a libgit2 error dump.
-fn map_remote_error(e: git2::Error) -> String {
+pub(crate) fn map_remote_error(e: git2::Error) -> String {
     let message = e.message().to_string();
     let lower = message.to_lowercase();
     if e.code() == git2::ErrorCode::Auth
@@ -1102,15 +1102,19 @@ fn map_remote_error(e: git2::Error) -> String {
 /// store…), then ssh-agent. Without this callback libgit2 fails every
 /// auth-required remote with "remote authentication required but no callback
 /// set".
-fn remote_callbacks(config: git2::Config) -> git2::RemoteCallbacks<'static> {
+pub(crate) fn remote_callbacks(config: git2::Config) -> git2::RemoteCallbacks<'static> {
     let mut callbacks = git2::RemoteCallbacks::new();
+    // libgit2 asks again after every key a server refuses, without end: the
+    // agent offers all its keys at once, so a few times are enough.
+    let mut agent_tries = 0;
     callbacks.credentials(move |url, username_from_url, allowed| {
         if allowed.contains(git2::CredentialType::USER_PASS_PLAINTEXT) {
             if let Ok(cred) = git2::Cred::credential_helper(&config, url, username_from_url) {
                 return Ok(cred);
             }
         }
-        if allowed.contains(git2::CredentialType::SSH_KEY) {
+        if allowed.contains(git2::CredentialType::SSH_KEY) && agent_tries < 3 {
+            agent_tries += 1;
             let username = username_from_url.unwrap_or("git");
             if let Ok(cred) = git2::Cred::ssh_key_from_agent(username) {
                 return Ok(cred);
@@ -1134,7 +1138,16 @@ fn remote_callbacks(config: git2::Config) -> git2::RemoteCallbacks<'static> {
 /// discovery matches the git CLI; without it HTTPS push/pull on a stock
 /// macOS machine finds no helper and fails authentication.
 fn remote_config(repo: &Repository) -> Result<git2::Config, String> {
-    let mut config = repo.config().map_err(|e| e.to_string())?;
+    with_apple_config(repo.config().map_err(|e| e.to_string())?)
+}
+
+/// The same outside a repository: what the user set for every one.
+pub(crate) fn user_config() -> Result<git2::Config, String> {
+    with_apple_config(git2::Config::open_default().map_err(|e| e.to_string())?)
+}
+
+#[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
+fn with_apple_config(mut config: git2::Config) -> Result<git2::Config, String> {
     #[cfg(target_os = "macos")]
     {
         const APPLE_SYSTEM_CONFIG: &str =
@@ -1160,7 +1173,7 @@ fn remote_config(repo: &Repository) -> Result<git2::Config, String> {
 /// any credential callback runs. Spelled with `.git` there is no redirect and
 /// the request authenticates normally. Returns `None` for anything already
 /// canonical, non-http(s), or ambiguous (trailing slash, query, fragment).
-fn add_dot_git(url: &str) -> Option<String> {
+pub(crate) fn add_dot_git(url: &str) -> Option<String> {
     let (scheme, rest) = url.split_once("://")?;
     if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
         return None;
@@ -1229,12 +1242,6 @@ impl Drop for CanonicalRemoteUrl {
     }
 }
 
-fn push_options(config: git2::Config) -> git2::PushOptions<'static> {
-    let mut opts = git2::PushOptions::new();
-    opts.remote_callbacks(remote_callbacks(config));
-    opts
-}
-
 fn fetch_options(config: git2::Config) -> git2::FetchOptions<'static> {
     let mut opts = git2::FetchOptions::new();
     opts.remote_callbacks(remote_callbacks(config));
@@ -1242,35 +1249,57 @@ fn fetch_options(config: git2::Config) -> git2::FetchOptions<'static> {
 }
 
 #[cfg_attr(feature = "tauri", tauri::command)]
-pub async fn git_push(path: String) -> Result<(), String> {
-    thock_core::process::runtime_handle().spawn_blocking(move || git_push_blocking(&path))
+pub async fn git_push(path: String, branch: Option<String>) -> Result<(), String> {
+    thock_core::process::runtime_handle().spawn_blocking(move || git_push_blocking(&path, branch.as_deref()))
         .await
         .map_err(|e| e.to_string())?
 }
 
 /// Sync body of `git_push`. A branch pushed for the first time gets the remote
 /// one as its upstream, so that from then on the panel can count what waits.
-fn git_push_blocking(path: &str) -> Result<(), String> {
+/// Without `branch`, the one this folder is on.
+pub(crate) fn git_push_blocking(path: &str, branch: Option<&str>) -> Result<(), String> {
     let repo = open_repo(path)?;
-    let branch = current_branch_name(&repo)?;
-    {
-        // Rewrite a `.git`-less http remote to its canonical form before the
-        // remote handle caches the URL; the guard restores it on drop.
-        let _canonical = CanonicalRemoteUrl::new(&repo)?;
-        let mut remote = repo
-            .find_remote("origin")
-            .map_err(|e| format!("no origin remote: {e}"))?;
-        let config = remote_config(&repo)?;
-        let mut opts = push_options(config);
-        remote
-            .push(
-                &[format!("refs/heads/{branch}:refs/heads/{branch}")],
-                Some(&mut opts),
-            )
-            .map_err(map_remote_error)?;
+    let branch = match branch {
+        Some(name) => name.to_string(),
+        None => current_branch_name(&repo)?,
+    };
+    push_refs(&repo, &format!("refs/heads/{branch}:refs/heads/{branch}"), None)?;
+    track_origin(&repo, &branch)
+}
+
+/// Sends one refspec to `origin`. `lease`: what the remote must still have
+/// there, compared in the same connection that writes it.
+pub(crate) fn push_refs(repo: &Repository, refspec: &str, lease: Option<git2::Oid>) -> Result<(), String> {
+    // Rewrite a `.git`-less http remote to its canonical form before the
+    // remote handle caches the URL; the guard restores it on drop.
+    let _canonical = CanonicalRemoteUrl::new(repo)?;
+    let mut remote = repo
+        .find_remote("origin")
+        .map_err(|e| format!("no origin remote: {e}"))?;
+    let mut callbacks = remote_callbacks(remote_config(repo)?);
+    // A server that refuses a ref (a protected branch) still ends the push
+    // without an error of its own.
+    callbacks.push_update_reference(|name, refused| match refused {
+        None => Ok(()),
+        Some(why) => Err(git2::Error::from_str(&format!("the remote refused {name}: {why}"))),
+    });
+    if let Some(expected) = lease {
+        callbacks.push_negotiation(move |updates| {
+            if updates.iter().all(|update| update.src() == expected) {
+                return Ok(());
+            }
+            Err(git2::Error::from_str("the remote has commits not read yet: fetch first"))
+        });
     }
+    let mut opts = git2::PushOptions::new();
+    opts.remote_callbacks(callbacks);
+    remote.push(&[refspec], Some(&mut opts)).map_err(map_remote_error)
+}
+
+fn track_origin(repo: &Repository, branch: &str) -> Result<(), String> {
     let mut local = repo
-        .find_branch(&branch, git2::BranchType::Local)
+        .find_branch(branch, git2::BranchType::Local)
         .map_err(|e| e.to_string())?;
     if local.upstream().is_err() {
         // The push is done: a config that cannot be written must not make it
@@ -1283,7 +1312,7 @@ fn git_push_blocking(path: &str) -> Result<(), String> {
 }
 
 /// Reads what is new on `origin` without touching the files or the branch.
-fn git_fetch_blocking(path: &str) -> Result<(), String> {
+pub(crate) fn git_fetch_blocking(path: &str) -> Result<(), String> {
     let repo = open_repo(path)?;
     let _canonical = CanonicalRemoteUrl::new(&repo)?;
     let mut remote = repo
@@ -1304,7 +1333,7 @@ pub async fn git_fetch(path: String) -> Result<(), String> {
 
 /// Files the fast-forward would touch that also carry local modifications —
 /// the conflict list for a safe (non-force) checkout failure.
-fn ff_conflicting_files(repo: &Repository, target: git2::Oid) -> Vec<String> {
+pub(crate) fn ff_conflicting_files(repo: &Repository, target: git2::Oid) -> Vec<String> {
     let Ok(head_tree) = repo.head().and_then(|h| h.peel_to_tree()) else {
         return Vec::new();
     };
@@ -1344,10 +1373,46 @@ fn ff_conflicting_files(repo: &Repository, target: git2::Oid) -> Vec<String> {
         .collect()
 }
 
-/// Sync body of `git_pull` (network fetch + merge analysis).
-fn git_pull_blocking(path: &str) -> Result<(), String> {
+/// Whether the project's folder or one of its worktrees is on the branch:
+/// moving it from here would leave those files behind.
+fn in_use(repo: &Repository, branch: &str) -> bool {
+    let on_it = |git_dir: &Path| {
+        std::fs::read_to_string(git_dir.join("HEAD"))
+            .is_ok_and(|head| head.trim() == format!("ref: refs/heads/{branch}"))
+    };
+    let worktrees = std::fs::read_dir(repo.commondir().join("worktrees"));
+    on_it(repo.commondir()) || worktrees.is_ok_and(|dirs| dirs.flatten().any(|dir| on_it(&dir.path())))
+}
+
+/// Moves a branch no folder is on to `target`, only forward.
+fn move_forward(repo: &Repository, branch: &str, target: git2::Oid) -> Result<(), String> {
+    let local = repo
+        .find_branch(branch, git2::BranchType::Local)
+        .map_err(|e| format!("unknown branch {branch}: {e}"))?;
+    let tip = local.get().peel_to_commit().map_err(|e| e.to_string())?.id();
+    if tip == target || repo.graph_descendant_of(tip, target).unwrap_or(false) {
+        return Ok(());
+    }
+    if !repo.graph_descendant_of(target, tip).map_err(|e| e.to_string())? {
+        return Err(format!("{branch} and the remote both have new commits: check it out and merge"));
+    }
+    if in_use(repo, branch) {
+        return Err(format!("{branch} is checked out in another folder: pull it there"));
+    }
+    let commit = repo.find_commit(target).map_err(|e| e.to_string())?;
+    repo.branch(branch, &commit, true).map(|_| ()).map_err(|e| e.message().to_string())
+}
+
+/// Sync body of `git_pull` (network fetch + merge analysis). `other`: a branch
+/// no folder has checked out.
+pub(crate) fn git_pull_blocking(path: &str, other: Option<&str>) -> Result<(), String> {
     let repo = open_repo(path)?;
-    let branch = current_branch_name(&repo)?;
+    let current = current_branch_name(&repo);
+    let other = other.filter(|name| current.as_deref() != Ok(name));
+    let branch = match other {
+        Some(name) => name.to_string(),
+        None => current?,
+    };
     // See git_push: normalize a `.git`-less http remote before find_remote
     // caches the URL; the guard restores the original on drop.
     let _canonical = CanonicalRemoteUrl::new(&repo)?;
@@ -1365,6 +1430,9 @@ fn git_pull_blocking(path: &str) -> Result<(), String> {
     let fetch_commit = repo
         .reference_to_annotated_commit(&fetch_head)
         .map_err(|e| e.to_string())?;
+    if other.is_some() {
+        return move_forward(&repo, &branch, fetch_commit.id());
+    }
     let (analysis, _) = repo
         .merge_analysis(&[&fetch_commit])
         .map_err(|e| e.to_string())?;
@@ -1403,13 +1471,13 @@ fn git_pull_blocking(path: &str) -> Result<(), String> {
 }
 
 #[cfg_attr(feature = "tauri", tauri::command)]
-pub async fn git_pull(path: String) -> Result<(), String> {
-    thock_core::process::runtime_handle().spawn_blocking(move || git_pull_blocking(&path))
+pub async fn git_pull(path: String, branch: Option<String>) -> Result<(), String> {
+    thock_core::process::runtime_handle().spawn_blocking(move || git_pull_blocking(&path, branch.as_deref()))
         .await
         .map_err(|e| e.to_string())?
 }
 
-fn current_branch_name(repo: &Repository) -> Result<String, String> {
+pub(crate) fn current_branch_name(repo: &Repository) -> Result<String, String> {
     repo.head()
         .ok()
         .filter(|h| h.is_branch())
@@ -1486,7 +1554,7 @@ pub async fn git_heads(paths: Vec<String>) -> Result<std::collections::HashMap<S
 /// Local branch name git creates for `origin/release/1.0`: the remote name
 /// (the longest configured one that prefix-matches — remote names may contain
 /// slashes) is stripped, the rest is the local name.
-fn local_name_for_remote_branch(repo: &Repository, remote_shorthand: &str) -> Option<String> {
+pub(crate) fn local_name_for_remote_branch(repo: &Repository, remote_shorthand: &str) -> Option<String> {
     let remotes = repo.remotes().ok()?;
     let remote = remotes
         .iter()
@@ -2291,7 +2359,7 @@ mod tests {
             }
             let old_index = local.index().unwrap().write_tree().unwrap();
             commit_file(&origin, "shared.txt", "remote\n");
-            let error = git_pull_blocking(local_path.to_str().unwrap()).unwrap_err();
+            let error = git_pull_blocking(local_path.to_str().unwrap(), None).unwrap_err();
             assert_eq!(local.head().unwrap().target(), Some(old_head), "{error}");
             assert_eq!(local.index().unwrap().write_tree().unwrap(), old_index);
             assert_eq!(
@@ -2339,7 +2407,7 @@ mod tests {
         std::fs::write(local_path.join("local.txt"), "unstaged\n").unwrap();
         std::fs::write(local_path.join("new.txt"), "untracked\n").unwrap();
         commit_file(&origin, "shared.txt", "remote\n");
-        git_pull_blocking(local_path.to_str().unwrap()).unwrap();
+        git_pull_blocking(local_path.to_str().unwrap(), None).unwrap();
         assert_eq!(
             local.head().unwrap().target(),
             origin.head().unwrap().target()
@@ -2365,7 +2433,7 @@ mod tests {
                 .id,
             staged_blob
         );
-        git_pull_blocking(local_path.to_str().unwrap()).unwrap();
+        git_pull_blocking(local_path.to_str().unwrap(), None).unwrap();
     }
 
     #[test]
@@ -2962,14 +3030,14 @@ mod tests {
         repo.remote("origin", remote.0.to_str().unwrap()).unwrap();
         commit_file(&repo, "a.txt", "1\n");
         assert!(git_status_blocking(one.0.to_str().unwrap()).unwrap().ahead.is_none());
-        git_push_blocking(one.0.to_str().unwrap()).unwrap();
+        git_push_blocking(one.0.to_str().unwrap(), None).unwrap();
         let status = git_status_blocking(one.0.to_str().unwrap()).unwrap();
         assert_eq!((status.ahead, status.behind), (Some(0), Some(0)));
 
         let mut clone = git2::build::RepoBuilder::new();
         let other = clone.branch(&status.branch).clone(remote.0.to_str().unwrap(), &two.0.join("c")).unwrap();
         commit_file(&other, "a.txt", "2\n");
-        git_push_blocking(two.0.join("c").to_str().unwrap()).unwrap();
+        git_push_blocking(two.0.join("c").to_str().unwrap(), None).unwrap();
 
         git_fetch_blocking(one.0.to_str().unwrap()).unwrap();
         let status = git_status_blocking(one.0.to_str().unwrap()).unwrap();

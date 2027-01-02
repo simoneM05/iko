@@ -41,7 +41,7 @@ function pictureOf(login: string): Promise<string | null> {
   return asked;
 }
 
-export const AuthorAvatar = memo(function AuthorAvatar({ name, email }: { name: string; email: string }) {
+export const AuthorAvatar = memo(function AuthorAvatar({ name, email, size = SIZE }: { name: string; email: string; size?: number }) {
   const login = githubLogin(email);
   const [picture, setPicture] = useState<string | null>(null);
   useEffect(() => {
@@ -53,10 +53,10 @@ export const AuthorAvatar = memo(function AuthorAvatar({ name, email }: { name: 
       stale = true;
     };
   }, [login]);
-  if (picture) return <img src={picture} alt="" width={SIZE} height={SIZE} className="size-[17px] shrink-0 rounded-full" />;
+  if (picture) return <img src={picture} alt="" width={size} height={size} className="shrink-0 rounded-full" />;
   const tone = [...email].reduce((sum, letter) => (sum * 31 + letter.codePointAt(0)!) >>> 0, 0) % PASTELS.length;
   return (
-    <span aria-hidden className={kx("grid size-[17px] shrink-0 place-items-center rounded-full text-[8px] leading-none font-semibold text-[#171717]", PASTELS[tone])}>
+    <span aria-hidden style={{ width: size, height: size, fontSize: Math.round(size * 0.4 + 1) }} className={kx("grid shrink-0 place-items-center rounded-full leading-none font-semibold text-[#171717]", PASTELS[tone])}>
       {initials(name)}
     </span>
   );

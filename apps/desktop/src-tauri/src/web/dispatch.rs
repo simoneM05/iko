@@ -375,12 +375,6 @@ struct IdArgs {
 }
 
 #[derive(Deserialize)]
-struct SetWorkspaceIconArgs {
-    id: String,
-    icon: Option<String>,
-}
-
-#[derive(Deserialize)]
 struct SetWorkspacePinnedArgs {
     id: String,
     pinned: bool,
@@ -580,6 +574,50 @@ struct GitCommitFileArgs {
     id: String,
     file: String,
     context: Option<u32>,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GitRemoteArgs {
+    path: String,
+    branch: Option<String>,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GitRebaseArgs {
+    path: String,
+    onto: String,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GitRebaseStepsArgs {
+    path: String,
+    steps: Vec<thock_git::rewrite::RebaseStep>,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GitAmendArgs {
+    path: String,
+    message: Option<String>,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GitResetArgs {
+    path: String,
+    id: String,
+    mode: thock_git::rewrite::ResetMode,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GitRenameBranchArgs {
+    path: String,
+    name: String,
+    next: String,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GitFileLogArgs {
+    path: String,
+    file: String,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1131,10 +1169,6 @@ pub(crate) async fn dispatch(
             )
             .await)
         }
-        "set_workspace_icon" => {
-            let a: SetWorkspaceIconArgs = parse_args(&raw)?;
-            ser(crate::history::reader::set_workspace_icon(app.state(), a.id, a.icon).await)
-        }
         "remove_workspace" => {
             let a: IdArgs = parse_args(&raw)?;
             ser(crate::history::reader::remove_workspace(app.state(), a.id).await)
@@ -1453,12 +1487,12 @@ pub(crate) async fn dispatch(
             ser(crate::git::git_commit(a.path, a.message).await)
         }
         "git_push" => {
-            let a: PathArgs = parse_args(&raw)?;
-            ser(crate::git::git_push(a.path).await)
+            let a: GitRemoteArgs = parse_args(&raw)?;
+            ser(crate::git::git_push(a.path, a.branch).await)
         }
         "git_pull" => {
-            let a: PathArgs = parse_args(&raw)?;
-            ser(crate::git::git_pull(a.path).await)
+            let a: GitRemoteArgs = parse_args(&raw)?;
+            ser(crate::git::git_pull(a.path, a.branch).await)
         }
         "git_fetch" => {
             let a: PathArgs = parse_args(&raw)?;
@@ -1483,6 +1517,78 @@ pub(crate) async fn dispatch(
         "git_branch_at" => {
             let a: GitBranchAtArgs = parse_args(&raw)?;
             ser(thock_git::history::git_branch_at(a.path, a.name, a.id).await)
+        }
+        "git_cherry_pick" => {
+            let a: GitIdArgs = parse_args(&raw)?;
+            ser(thock_git::rewrite::git_cherry_pick(a.path, a.id).await)
+        }
+        "git_revert" => {
+            let a: GitIdArgs = parse_args(&raw)?;
+            ser(thock_git::rewrite::git_revert(a.path, a.id).await)
+        }
+        "git_update_from" => {
+            let a: GitCheckoutArgs = parse_args(&raw)?;
+            ser(thock_git::rewrite::git_update_from(a.path, a.branch).await)
+        }
+        "git_rebase" => {
+            let a: GitRebaseArgs = parse_args(&raw)?;
+            ser(thock_git::rewrite::git_rebase(a.path, a.onto).await)
+        }
+        "git_rebase_steps" => {
+            let a: GitRebaseStepsArgs = parse_args(&raw)?;
+            ser(thock_git::rewrite::git_rebase_steps(a.path, a.steps).await)
+        }
+        "git_amend" => {
+            let a: GitAmendArgs = parse_args(&raw)?;
+            ser(thock_git::rewrite::git_amend(a.path, a.message).await)
+        }
+        "git_reword" => {
+            let a: GitCommitArgs = parse_args(&raw)?;
+            ser(thock_git::rewrite::git_reword(a.path, a.message).await)
+        }
+        "git_reset" => {
+            let a: GitResetArgs = parse_args(&raw)?;
+            ser(thock_git::rewrite::git_reset(a.path, a.id, a.mode).await)
+        }
+        "git_add_branch" => {
+            let a: GitBranchAtArgs = parse_args(&raw)?;
+            ser(thock_git::refs::git_add_branch(a.path, a.name, a.id).await)
+        }
+        "git_delete_branch" => {
+            let a: GitCreateBranchArgs = parse_args(&raw)?;
+            ser(thock_git::refs::git_delete_branch(a.path, a.name).await)
+        }
+        "git_rename_branch" => {
+            let a: GitRenameBranchArgs = parse_args(&raw)?;
+            ser(thock_git::refs::git_rename_branch(a.path, a.name, a.next).await)
+        }
+        "git_delete_remote_branch" => {
+            let a: GitCreateBranchArgs = parse_args(&raw)?;
+            ser(thock_git::refs::git_delete_remote_branch(a.path, a.name).await)
+        }
+        "git_force_push" => {
+            let a: PathArgs = parse_args(&raw)?;
+            ser(thock_git::refs::git_force_push(a.path).await)
+        }
+        "git_add_tag" => {
+            let a: GitBranchAtArgs = parse_args(&raw)?;
+            ser(thock_git::refs::git_add_tag(a.path, a.name, a.id).await)
+        }
+        "git_delete_tag" => {
+            let a: GitCreateBranchArgs = parse_args(&raw)?;
+            ser(thock_git::refs::git_delete_tag(a.path, a.name).await)
+        }
+        "git_push_tag" => {
+            let a: GitCreateBranchArgs = parse_args(&raw)?;
+            ser(thock_git::refs::git_push_tag(a.path, a.name).await)
+        }
+        "git_file_log" => {
+            let a: GitFileLogArgs = parse_args(&raw)?;
+            ser(thock_git::refs::git_file_log(a.path, a.file).await)
+        }
+        "git_reflog" => {
+            let a: PathArgs = parse_args(&raw)?;
+            ser(thock_git::refs::git_reflog(a.path).await)
         }
         "git_stash_list" => {
             let a: PathArgs = parse_args(&raw)?;

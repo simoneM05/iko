@@ -397,8 +397,8 @@
   --color-done: var(--k-done); --color-done-bg: var(--k-done-bg);
   --color-error: var(--k-error); --color-error-bg: var(--k-error-bg);
   --color-warning: var(--k-warning); --color-warning-bg: var(--k-warning-bg);
-  --color-diff-add: var(--k-diff-add); --color-diff-add-word: var(--k-diff-add-word); --color-diff-add-mark: var(--k-diff-add-mark);
-  --color-diff-del: var(--k-diff-del); --color-diff-del-word: var(--k-diff-del-word); --color-diff-del-mark: var(--k-diff-del-mark);
+  --color-diff-add: var(--k-diff-add); --color-diff-add-word: var(--k-diff-add-word); --color-diff-add-mark: var(--k-diff-add-mark); --color-diff-add-number: color-mix(in srgb, var(--k-diff-add-mark) 10%, transparent);
+  --color-diff-del: var(--k-diff-del); --color-diff-del-word: var(--k-diff-del-word); --color-diff-del-mark: var(--k-diff-del-mark); --color-diff-del-number: color-mix(in srgb, var(--k-diff-del-mark) 10%, transparent);
   --font-code: var(--k-font-code);
   /* Text sizes follow the size preference (Settings › Interface, --ui-font-scale
    * is 1 at the default); control heights and spacing stay fixed. */
@@ -484,6 +484,8 @@
 [data-drag="grabbing"] * { cursor: grabbing !important; }
 [data-drag="row"] * { cursor: row-resize !important; }
 [data-drag="col"] * { cursor: col-resize !important; }
+[data-drag="nwse"] * { cursor: nwse-resize !important; }
+[data-drag="nesw"] * { cursor: nesw-resize !important; }
 .k-slide-left { animation: k-slide-left var(--k-dur-slow) var(--k-ease) backwards; }
 /* Pressed controls sink a little: feedback before the click lands. */
 .k-root .k-press { transition-property: color, background-color, border-color, transform; }
@@ -578,20 +580,6 @@
   --color-accent-600: var(--k-accent-text);
   --font-ui: var(--k-font-ui);
   --font-inter: var(--k-font-ui);
-}
-
-/* A project's tile (project-icons.tsx). The letter is drawn here, so it is not
-   part of the row's text. */
-.k-project-mark {
-  background-color: color-mix(in oklab, var(--k-project-color) 24%, transparent);
-  color: color-mix(in oklab, var(--k-project-color) 70%, var(--k-fg-1));
-}
-.k-project-mark > [data-letter]::before {
-  content: attr(data-letter);
-  display: block;
-  font-size: calc(12px * var(--ui-font-scale, 1));
-  font-weight: 700;
-  line-height: 1;
 }
 
 /* The color the user gave a chat (features/chat/chat-color.ts): close in lightness

@@ -30,6 +30,8 @@ interface LookingStore {
   gone: Record<string, Look>;
   /** By conversation: the agent's worktree the user said no to. */
   dismissed: Record<string, string>;
+  /** By conversation: the worktree its agent works in, when it is another one. */
+  agents: Record<string, Look>;
   /** The conversation whose list the palette asked to open. */
   asked: string | null;
 }
@@ -44,7 +46,7 @@ const readLooks = () =>
       : null,
   ) ?? {};
 
-export const useLooking = create<LookingStore>(() => ({ looks: readLooks(), opened: new Set(), lists: {}, failed: {}, gone: {}, dismissed: {}, asked: null }));
+export const useLooking = create<LookingStore>(() => ({ looks: readLooks(), opened: new Set(), lists: {}, failed: {}, gone: {}, dismissed: {}, agents: {}, asked: null }));
 
 const without = <T,>(record: Record<string, T>, key: string): Record<string, T> => {
   const { [key]: _, ...rest } = record;
@@ -98,6 +100,14 @@ export function refreshWorktrees(project: string): Promise<void> {
   ).finally(() => reading.delete(project));
   reading.set(project, task);
   return task;
+}
+
+/** Lets the backend read a worktree of `project` that Kitsubi does not list yet.
+ *  Asked once in each run. Rejects when git does not know it (any more). */
+export async function openWorktree(project: string, path: string): Promise<void> {
+  if (useLooking.getState().opened.has(path)) return;
+  const { path: real } = await ipc.gitLookAtWorktree(project, path);
+  useLooking.setState((s) => ({ opened: new Set([...s.opened, path, real]) }));
 }
 
 const isGone = (error: unknown) => /WORKTREE_(MISSING|NOT_LISTED)/.test(errorText(error));

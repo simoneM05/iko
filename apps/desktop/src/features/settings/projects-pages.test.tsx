@@ -9,7 +9,6 @@ const ipc = vi.hoisted(() => ({
   updateAppSettings: vi.fn(),
   listWorkspaces: vi.fn(),
   setWorkspaceGroup: vi.fn(),
-  setWorkspaceIcon: vi.fn(),
   setWorkspacePinned: vi.fn(),
   setWorkspaceDefaultEngine: vi.fn(),
   removeWorkspace: vi.fn(),
@@ -32,11 +31,10 @@ vi.mock("@thock/ipc/transport", async (original) => ({ ...(await original<object
 vi.mock("@thock/ipc/events", async (original) => ({ ...(await original<object>()), listenSessionsChanged: vi.fn(async () => () => {}) }));
 
 import i18n from "@thock/i18n";
-import { PROJECT_ICON_NAMES } from "@thock/ui/kit/project-icons";
 import { useChatStore } from "@thock/chat/features/chat/store";
 import { ArchivedSessionsSection } from "@thock/settings/features/settings/ArchivedSessionsSection";
 import { GrantedRootsSection } from "@thock/settings/features/settings/GrantedRootsSection";
-import { PROJECT_COLORS, whenText } from "@thock/settings/features/settings/project-look";
+import { projectColor, whenText } from "@thock/settings/features/settings/project-look";
 import { WorkspacesSection } from "@thock/settings/features/settings/WorkspacesSection";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -64,7 +62,7 @@ beforeEach(async () => {
   window.location.hash = "#/settings";
   useChatStore.setState({
     ...initial,
-    workspaces: [project("shop", { groupId: "g1", icon: "shopping-cart" }), project("site", { groupId: "g1" }), project("tree", { kind: "worktree", parentId: "shop" }), project("loose")],
+    workspaces: [project("shop", { groupId: "g1" }), project("site", { groupId: "g1" }), project("tree", { kind: "worktree", parentId: "shop" }), project("loose")],
     workspaceGroups: [{ id: "g1", name: "Lavoro", sortOrder: 0 }, { id: "g2", name: "Casa", sortOrder: 1 }],
     sessions: [
       chat("1", "/p/shop", "Vecchia", 9, { pinned: true }), chat("2", "/p/shop/api", "Pagina ordine", 1), chat("3", "/p/tree", "Ramo", 3),
@@ -119,8 +117,10 @@ const drag = (from: HTMLElement, over: HTMLElement) => act(async () => {
 const drop = () => act(async () => pointer(window, "pointerup", 40, 40));
 
 describe("projects", () => {
-  it("has a colour for every project icon", () => {
-    expect(Object.keys(PROJECT_COLORS).sort()).toEqual([...PROJECT_ICON_NAMES].sort());
+  it("a project has a colour of its own, always the same; what is in none has the plain one", () => {
+    expect(projectColor("shop")).toBe(projectColor("shop"));
+    expect(new Set(["a", "b", "c", "d", "e"].map(projectColor)).size).toBeGreaterThan(1);
+    expect(["a", "b", "c", "d", "e"].map(projectColor)).not.toContain(projectColor(null));
   });
 
   it("says when in words", () => {
@@ -248,14 +248,12 @@ describe("projects", () => {
     expect(groupOrder()).toEqual(["g1", "g2"]);
   });
 
-  it("the card names, colours, moves and pins the project", async () => {
+  it("the card names, moves and pins the project", async () => {
     await show(<WorkspacesSection />);
     await open("shop");
     const card = one('[role="dialog"]');
     expect(card.textContent).toContain("/p/shop");
-    await click(button("Razzo", card));
-    expect(ipc.setWorkspaceIcon).toHaveBeenCalledWith("shop", "rocket");
-    await click(button("Casa", card.querySelectorAll("section")[2]));
+    await click(button("Casa", card.querySelectorAll("section")[1]));
     expect(workspace("shop")?.groupId).toBe("g2");
     await click(button("Fissa in alto", card));
     expect(workspace("shop")?.pinned).toBe(true);

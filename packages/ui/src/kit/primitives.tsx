@@ -3,7 +3,7 @@
  * Heights follow the 24/28/32 scale; every icon-only control carries an
  * aria-label and a tooltip that names the action and its shortcut.
  */
-import { forwardRef, type ButtonHTMLAttributes } from "react";
+import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { buttonVariants } from "../shadcn/button";
 import { cn } from "../shadcn/utils";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../shadcn/tooltip";
@@ -117,6 +117,8 @@ export interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement>
   shortcut?: string;
   size?: "sm" | "md";
   active?: boolean;
+  /** In the place of the icon, for one that changes (`ActionFeedbackIcon`). */
+  children?: ReactNode;
   /** Where the tooltip opens; "left" for controls on the window's right edge. */
   tooltipSide?: "top" | "right" | "bottom" | "left";
 }
@@ -124,7 +126,7 @@ export interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement>
 /** Icon-only control: shadcn/ui button (icon sizes) plus a Radix tooltip that
  *  names the action and shows its keycaps. */
 export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconButton(
-  { icon, label, shortcut, size = "md", active, tooltipSide = "bottom", className, type = "button", ...rest },
+  { icon, label, shortcut, size = "md", active, tooltipSide = "bottom", className, type = "button", children, ...rest },
   ref,
 ) {
   return (
@@ -143,7 +145,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
           )}
           {...rest}
         >
-          <Icon name={icon} />
+          {children ?? <Icon name={icon} />}
         </button>
       </TooltipTrigger>
       <TooltipContent side={tooltipSide}>

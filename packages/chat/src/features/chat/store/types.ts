@@ -135,8 +135,6 @@ export interface ChatStore {
   addWorkspaces: (paths: string[]) => Promise<string[]>;
   reorderWorkspaces: (ids: string[]) => Promise<void>;
   setWorkspacePinned: (id: string, pinned: boolean) => Promise<void>;
-  /** Icon name from project-icons (null = default folder). */
-  setWorkspaceIcon: (id: string, icon: string | null) => Promise<void>;
   removeWorkspace: (id: string) => Promise<void>;
   /** A chat on screen was opened while its turn ran, so without what came
    *  before: read it now. Nothing to do when it is there. */

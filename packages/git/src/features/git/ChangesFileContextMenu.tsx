@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import FileText from "@thock/ui/icons/file-text";
 import FolderOpen from "@thock/ui/icons/folder-open";
 import Globe from "@thock/ui/icons/globe";
+import History from "@thock/ui/icons/history";
 import Link from "@thock/ui/icons/link";
 import { ContextMenu, type ContextMenuEntry } from "@thock/ui/components/context-menu";
 import { copyText } from "@thock/ipc/clipboard";
@@ -59,10 +60,13 @@ export function useChangesFileMenu(repoPath: string, visible: boolean) {
 export function ChangesFileContextMenu({
   menu,
   run,
+  onHistory,
   onClose,
 }: {
   menu: ChangesFileMenuState;
   run: (key: string, action: () => Promise<unknown>) => void;
+  /** The commits that changed the file. */
+  onHistory?: (path: string) => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -95,6 +99,7 @@ export function ChangesFileContextMenu({
           },
         ]
       : []),
+    ...(onHistory ? [{ id: "history", label: t("gitPanel.fileHistory"), icon: <History className="size-4" aria-hidden />, onSelect: () => onHistory(menu.path) }] : []),
     ...artifactPublishEntries(path, t, { disabled: menu.deleted }),
     {
       id: "copy-path",

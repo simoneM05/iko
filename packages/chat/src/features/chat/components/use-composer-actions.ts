@@ -9,6 +9,7 @@ import { askSideQuestion, nothingToAskAbout, reopenSideQuestions } from "../side
 import { compactRefusal } from "../compaction";
 import { useSplitStore } from "../split/store";
 import { openPanelPage } from "@thock/workbench/panel-page";
+import { moveDraft, sendInNewWorktree } from "../new-worktree";
 import { recordPrompt } from "../prompt-history";
 import { composePrompt, historyText, mentionToken, sentWith, type AttachmentRef } from "../attachment-refs";
 import { forgetCitedChats } from "../handoff/cited-chat";
@@ -135,15 +136,27 @@ export function useComposerActions({
         useSplitStore.getState().clearChat(active);
         return;
       }
-      recordPrompt(historyText(value, refs));
-      setDraft(sessionKey, "");
-      clearImages();
+      const leave = () => {
+        recordPrompt(historyText(value, refs));
+        setDraft(sessionKey, "");
+        clearImages();
+      };
+      const lead = texts.some((text) => text.summary) ? t("chat.freshStart.lead") : undefined;
+      const message = composePrompt(value, refs, texts, lead);
+      const inNewWorktree = appCommand === null && sendInNewWorktree(active, value, t, (there) => {
+        // What was written since stays in the field, there.
+        const { drafts } = useChatStore.getState();
+        if ((drafts[sessionKey] ?? "").trim() === value.trim()) leave();
+        moveDraft(active, there.workspacePath);
+        if (sendAt !== undefined) queueMessage(message, images, there, sendAt, how);
+        else void send(message, images, undefined, there);
+      });
+      if (inNewWorktree) return;
+      leave();
       if (appCommand === "mcp") {
         openPanelPage("mcp", active.engine);
         return;
       }
-      const lead = texts.some((text) => text.summary) ? t("chat.freshStart.lead") : undefined;
-      const message = composePrompt(value, refs, texts, lead);
       // A turn is in flight: park the message in the session's queue; the
       // store drains it FIFO when the turn ends.
       if (streaming || sendAt !== undefined) {

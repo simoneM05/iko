@@ -1,7 +1,7 @@
 import { create } from "zustand";
 
 /** The pages of the left panel that something else in the app can ask for. */
-export type PanelPageId = "skills" | "mcp" | "tasks" | "tracker" | "artifacts";
+export type PanelPageId = "skills" | "mcp" | "tasks" | "tracker" | "git" | "artifacts";
 
 interface PanelPageState {
   page: PanelPageId | null;

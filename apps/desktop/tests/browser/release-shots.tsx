@@ -30,7 +30,6 @@ const answers: Record<string, unknown> = {
   autostart_get: false,
   git_status: { branch: "feat/checkout", staged: [], unstaged: [], untracked: [], ahead: 0, behind: 0 },
   git_branches: [{ name: "main", isRemote: false }, { name: "feat/checkout", isRemote: false }],
-  git_heads: {},
   memory_list: { memory: null, user: null, pending: [] },
   list_built_in_agents: { agents: [], divisions: [] },
   git_log: { more: false, webUrl: null, commits: [] },
@@ -125,11 +124,15 @@ answers["plugin:event|listen"] = ({ event, handler }: { event: string; handler: 
   return handler;
 };
 if (q.has("panels")) Object.assign(answers, (await import("./panels-data")).panelAnswers(now, (event, payload) => listeners.get(event)?.forEach((id) => callbacks.get(id)?.({ event, id, payload }))));
+const right = demo ? (await import("./right-data")).rightData(now, (event, payload) => listeners.get(event)?.forEach((id) => callbacks.get(id)?.({ event, id, payload }))) : null;
+Object.assign(answers, right?.answers);
 let lastCallback = 0;
+/** Git takes its time, as with a real remote. */
+const SLOW = new Set(["git_push", "git_pull", "git_commit", "git_checkout", "git_delete_branch", "git_fetch"]);
 Object.assign(window, {
   __TAURI_INTERNALS__: {
     // Lists answer empty, anything else null: no command reaches a system.
-    invoke: async (cmd: string, args?: { engine?: string }) => (cmd === "list_engines" ? engines : cmd === "list_engine_models" ? catalog(args?.engine ?? "") : cmd in answers ? (typeof answers[cmd] === "function" ? (answers[cmd] as (args: unknown) => unknown)(args) : answers[cmd]) : /list|detect|branches/.test(cmd) ? [] : null),
+    invoke: async (cmd: string, args?: { engine?: string }) => (SLOW.has(cmd) && (await new Promise((done) => setTimeout(done, 900))), cmd === "list_engines" ? engines : cmd === "list_engine_models" ? catalog(args?.engine ?? "") : cmd in answers ? (typeof answers[cmd] === "function" ? (answers[cmd] as (args: unknown) => unknown)(args) : answers[cmd]) : /list|detect|branches/.test(cmd) ? [] : null),
     transformCallback: (callback: (event: unknown) => void) => {
       callbacks.set(++lastCallback, callback);
       return lastCallback;
@@ -162,6 +165,7 @@ const { useCodexSignIn } = await import("@thock/chat/features/chat/codex-sign-in
 const { askSideQuestion } = await import("@thock/chat/features/chat/side-question");
 const { raise } = await import("@thock/workbench/features/agent-requests");
 const { openPanelPage } = await import("@thock/workbench/panel-page");
+const { useMine } = await import("@thock/workbench/mine");
 
 const workspace = (id: string, name: string, extra: object = {}) => ({
   id, name, path: `/home/ada/${name}`, lastOpenedAt: now, sortOrder: null, groupId: null, ...extra,
@@ -185,8 +189,19 @@ const sessions = [
   session("claude", "s6", "mobile-app", "Crash when the camera is denied", 50),
   session("claude", "s7", "infrastructure", "Nightly backups to a second region", 30),
 ];
+/** A pull request opened from a chat of the demo, or the news of its checks. */
+const openedPull = (sessionId: string, state: string) => {
+  const url = "https://github.com/acme/storefront/pull/52";
+  const { pulls } = answers.git_github_mine as { pulls: { items: unknown[] } };
+  pulls.items = [{ number: 52, title: "Filter the stores by city", repo: "acme/storefront", state, url, updatedAt: new Date().toISOString() }, ...pulls.items.filter((each) => (each as { url: string }).url !== url)];
+  useChatStore.setState((s) => ({ sessions: s.sessions.map((each) => (each.sessionId === sessionId ? { ...each, pullUrl: url } : each)) }));
+  void useMine.getState().read();
+};
 if (demo) {
+  const { pulls } = answers.git_github_mine as { pulls: { items: unknown[] } };
+  for (const [number, state] of [[48, "approved"], [51, "checksFailed"]] as const) pulls.items.push({ number, title: "", repo: "acme/storefront", state, url: `https://github.com/acme/storefront/pull/${number}`, updatedAt: new Date(now).toISOString() });
   workspaces.splice(0, workspaces.length, ...demo.workspaces);
+  Object.assign(answers, (await import("./right-data")).worktreeAnswers(workspaces, (event, payload) => listeners.get(event)?.forEach((id) => callbacks.get(id)?.({ event, id, payload })), openedPull));
   sessions.splice(0, sessions.length, ...demo.sessions);
 }
 // ?crowd what a sidebar looks like after months of work.
@@ -293,15 +308,35 @@ if (q.has("thread")) {
     { type: "tool", id: "x3", name: "Bash", args: { command: "node scripts/by-order.mjs --more-than 1" } },
   ];
 }
+const [{ useTerminalStore }, { useSites }, { terminalSession }] = await Promise.all([import("@thock/terminal/features/terminal/store"), import("@thock/workbench/features/site/store"), import("@thock/terminal/features/terminal/blocks/session")]);
 // ?css=<url> adds a stylesheet after the app's own (design proposals).
 if (q.get("css")) { const l = document.createElement("link"); l.rel = "stylesheet"; l.href = q.get("css")!; document.head.append(l); }
 useChatStore.setState({ init: async () => {} } as never);
+if (demo) {
+  // The start is not run here; only the events of a chat sent in the demo are.
+  const { handleEngineEvents } = await import("../../../../packages/chat/src/features/chat/store/engine-events");
+  const { upsertSessionMetaInto } = await import("../../../../packages/chat/src/features/chat/store/engine-events");
+  const nothing = () => undefined;
+  void (await import("@thock/ipc/events")).listenEngineEvents((events) => handleEngineEvents(events, {
+    set: useChatStore.setState, get: useChatStore.getState, upsertSessionMeta: (meta: never) => upsertSessionMetaInto(useChatStore.setState as never, meta),
+    drainQueue: nothing, resumeAfterLimit: nothing, markUnseenIfBackground: nothing, refreshSessionUsage: nothing, refreshSubagentStatus: nothing, cancelSubagentStatusRefresh: nothing, turnSettled: nothing,
+  } as never));
+}
+// App starts the keyboard shortcuts in the real app.
+(await import("@thock/workbench/features/shortcuts/runtime")).startShortcutRuntime();
 createRoot(document.getElementById("root")!).render(
   <MemoryRouter initialEntries={[q.get("route") ?? "/"]}>
     {q.has("bar") ? <TasksWindow /> : <AppShell />}
     {q.get("route")?.startsWith("/settings") && <settingsModule.default />}
   </MemoryRouter>,
 );
+// ?branch=… opens the window of that branch.
+if (q.get("branch")) {
+  const wait = setInterval(() => {
+    const row = [...document.querySelectorAll<HTMLElement>("[data-git-row]")].find((each) => each.textContent?.includes(q.get("branch")!));
+    if (row) { clearInterval(wait); row.click(); }
+  }, 300);
+}
 if (q.get("panel")) openPanelPage(q.get("panel") as Parameters<typeof openPanelPage>[0]);
 setTimeout(() => {
   useChatStore.setState({
@@ -321,6 +356,13 @@ setTimeout(() => {
     },
     actionError: null,
   } as never);
+  if (right) {
+    void useMine.getState().read();
+    useTerminalStore.setState(right.terminals);
+    // Their shells answer already, so each tab has the name of its command.
+    for (const [folder, tabs] of Object.entries(right.terminals.tabsByWorkspace)) for (const { id } of tabs) terminalSession(id, folder);
+    useSites.setState({ byProject: right.sites });
+  }
   useUsageLimitsStore.setState({
     byEngine: {
       claude: {

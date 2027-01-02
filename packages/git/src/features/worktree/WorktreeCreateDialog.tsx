@@ -349,6 +349,29 @@ export function WorktreeCreateDialog({
 }) {
   const { t } = useTranslation();
   const form = useWorktreeCreateForm(parent, onClose);
+  const [more, setMore] = useState(false);
+
+  if (!more) {
+    // Almost always a name is enough: what is written stays when the rest is asked for.
+    const name = form.branchName.trim();
+    const problem = form.newBranchInvalid ? t("worktree.invalidBranchName") : form.newBranchClash ? t("worktree.branchConflict", { branch: name }) : undefined;
+    return (
+      <ModalShell label={t("worktree.createTitle")} onClose={onClose} title={t("worktree.createTitle")} description={t("worktree.fromBase", { project: parent.name, base: form.base ?? "…" })}>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            form.submit();
+          }}
+        >
+          <Input autoFocus size="small" aria-label={t("worktree.branchLabel")} placeholder={t("worktree.branchLabel")} value={form.branchName} onChange={form.setBranchName} isInvalid={problem !== undefined} hint={problem} />
+          <div className="mt-4 flex items-center justify-between gap-2">
+            <Button variant="ghost" size="lg" onClick={() => setMore(true)}>{t("worktree.moreOptions")}</Button>
+            <Button type="submit" variant="primary" size="lg" disabled={!form.canSubmit}>{t("worktree.createSubmit")}</Button>
+          </div>
+        </form>
+      </ModalShell>
+    );
+  }
 
   return (
     <ModalShell

@@ -9,6 +9,10 @@ import { sessionTitle } from "@thock/ipc/session-title";
 import { useChatStore } from "@thock/chat/features/chat/store";
 import { pendingInteractions } from "@thock/chat/features/chat/pending-interactions";
 import { useChatTabs } from "@thock/chat/features/chat/use-chat-tabs";
+import { useProjectPlaces } from "@thock/chat/features/chat/use-project-places";
+import { useWorks } from "@thock/chat/features/chat/use-works";
+import { useWorkFolder } from "@thock/chat/features/chat/work-folder";
+import { openChanges } from "@thock/chat/features/chat/open-changes";
 import { useChatSidebar } from "@thock/chat/features/chat/use-chat-sidebar";
 import {
   useChatPageLifecycle,
@@ -36,10 +40,19 @@ import { TabSwitcher } from "./TabSwitcher";
 import "@thock/chat/features/chat/panel-tabs";
 import { changedFiles } from "@thock/git/features/git/changed-files";
 import { useGitStore } from "@thock/git/features/git/store";
+import { followFolder, stopReading, useReading, type Reading } from "@thock/git/features/git/panel/reading";
+import { GitWindow } from "@thock/git/features/git/panel/GitWindow";
+import { useWorktreeStore } from "@thock/git/features/worktree/store";
+import { errorText } from "@thock/ipc/errors";
+import { openPlace, type ProjectPlace } from "@thock/workbench/project-places";
 import { useTerminalStore } from "@thock/terminal/features/terminal/store";
+import { MenuHost } from "@thock/ui/components/menu-host";
 import { IconButton } from "@thock/ui/kit/primitives";
 import { ProjectSidebar } from "./sidebar/ProjectSidebar";
-import { newChatProject } from "./sidebar/scope";
+import { newChatProject, scopedRepo } from "./sidebar/scope";
+import type { CloneSource } from "./sidebar/clone-source";
+import { useCloning } from "./sidebar/cloning";
+import { AddProjectDialog } from "./sidebar/AddProjectDialog";
 import { COLUMN, LeftPanel, STRIP } from "./panel/LeftPanel";
 import { Strip } from "./panel/Strip";
 import { ArtifactList } from "./panel/ArtifactList";
@@ -59,7 +72,7 @@ import { PaneSwitches } from "./pane/PaneSwitches";
 import { PanelHost } from "./pane/PanelHost";
 import { ensureShell } from "./pane/ensure-shell";
 import { LOOKING_PANES } from "./pane/look/LookStrip";
-import { useLookUpkeep } from "./pane/look/use-look";
+import { useAgentPlaces, useLookUpkeep } from "./pane/look/use-look";
 import { HandoffHost } from "@thock/chat/features/chat/handoff/HandoffHost";
 import { EDGE } from "./pane/panel-places";
 import { usePanels, usePanelsStore } from "./pane/use-panels";
@@ -76,6 +89,9 @@ import { needsWindowControls } from "@thock/workbench/features/settings/titlebar
 // The pages of the left panel: loaded and mounted only while one is open.
 const TasksPage = lazy(() => import("@/features/tasks/page/TasksPage").then((m) => ({ default: m.TasksPage })));
 const TrackerPage = lazy(() => import("./views/tracker/TrackerPage").then((m) => ({ default: m.TrackerPage })));
+const GitPage = lazy(() => import("@thock/git/features/git/panel/GitPage").then((m) => ({ default: m.GitPage })));
+const GitReader = lazy(() => import("@thock/git/features/git/panel/GitReader").then((m) => ({ default: m.GitReader })));
+const FolderReading = lazy(() => import("@thock/git/features/git/panel/FolderReading").then((m) => ({ default: m.FolderReading })));
 const SkillsPage = lazy(() => import("@thock/agents/features/skills/SkillsPage").then((m) => ({ default: m.SkillsPage })));
 const McpPage = lazy(() => import("@thock/mcp/features/mcp/McpPage").then((m) => ({ default: m.McpPage })));
 
@@ -123,6 +139,16 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
   // the Home sits in the sheet, in place of it.
   const [view, setView] = useState<ShellView>("conversation");
   const homeOpen = view === "home";
+  // What is read stays until it is closed, whatever the left panel shows.
+  const readFolder = useReading((s) => s.folder);
+  const reading = useReading((s) => s.now);
+  // The page of Git keeps up to date what is read from it; without the page,
+  // the folder of the branch does.
+  useEffect(() => {
+    const { now } = useReading.getState();
+    if (!now) return;
+    useReading.setState({ folder: view === "git" ? null : now.branch.path ?? now.repo.home });
+  }, [view]);
   const pageOpen = PAGE_WIDTH[view] !== undefined;
   const leaveView = useCallback(() => setView("conversation"), []);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -228,7 +254,44 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
     () => sidebar.sections ?? [{ id: null, name: "", repos: sidebar.repos }],
     [sidebar.sections, sidebar.repos],
   );
+  const projects = useMemo(() => sidebarSections.flatMap(({ repos }) => repos), [sidebarSections]);
+  const [askingProject, setAskingProject] = useState(false);
+  const [addingProject, setAddingProject] = useState(false);
+  // A folder just added: its chat opens once the project is listed.
+  const [added, setAdded] = useState<string | null>(null);
+  useEffect(() => {
+    const project = added && projects.find(({ path }) => path === added);
+    if (!project || !project.id) return;
+    setAdded(null);
+    sidebar.handleNewSessionInWorkspace(project.id);
+  }, [added, projects, sidebar.handleNewSessionInWorkspace]);
+  const stopAsking = useCallback(() => setAskingProject(false), []);
+  // The question is in the column of the chats: without it, nothing is asked.
+  const chatsShown = view === "conversation" && (narrow ? drawerOpen : !collapsed);
+  useEffect(() => {
+    if (!chatsShown) setAskingProject(false);
+  }, [chatsShown]);
+  const showChats = useCallback(() => {
+    leaveView();
+    if (narrow) setDrawerOpen(true);
+    else if (collapsed) toggleCollapsed();
+  }, [leaveView, narrow, collapsed, toggleCollapsed]);
+  const addProject = useCallback(() => setAddingProject(true), []);
+  const cloneProject = useCallback((source: CloneSource) => {
+    const before = useChatStore.getState().active;
+    void useCloning.getState().start(source, async (path) => {
+      const [project] = await useChatStore.getState().addWorkspaces([path]);
+      // Meanwhile the user may have gone to another chat: that one stays.
+      if (project && useChatStore.getState().active === before) setAdded(project);
+    });
+  }, []);
   const newConversation = useCallback(() => {
+    // Which project, unless there is only one it can be.
+    if (projects.length > 1 && !scopedRepo(sidebarSections, readUiPrefs().sidebarScope)) {
+      showChats();
+      setAskingProject(true);
+      return;
+    }
     leaveView();
     closeDrawer();
     // Inside a project, a new chat is one of its own.
@@ -236,7 +299,7 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
     const project = newChatProject(sidebarSections, readUiPrefs().sidebarScope, openId ?? null);
     if (project) sidebar.handleNewSessionInWorkspace(project);
     else void sidebar.handleNewSession();
-  }, [sidebar.handleNewSession, sidebar.handleNewSessionInWorkspace, sidebarSections, active, closeDrawer]);
+  }, [sidebar.handleNewSession, sidebar.handleNewSessionInWorkspace, sidebarSections, projects, active, closeDrawer, showChats]);
   // An artifact opens in the conversation that made it, where it can be
   // changed by asking; if that is gone, in a new one that mentions the file.
   const openArtifact = useCallback(
@@ -283,6 +346,10 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
     });
   }, [sidebar.startNewChat, composerInputRef, leavePage, closeDrawer]);
   const waitingIds = useWaitingIds();
+  // Git of every project, and over the conversation what is read of it.
+  const places = useProjectPlaces();
+  const works = useWorks();
+  useAgentPlaces();
 
   const activeThreadId = active?.sessionId ? `${active.engine}/${active.sessionId}` : null;
   const activeSession = activeThreadId ? sessionById.get(activeThreadId) : undefined;
@@ -292,6 +359,29 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
   // What Git, Files and Terminal show: another worktree, if the user chose it.
   const looked = useLookedFolder(chat, active?.workspacePath ?? null) ?? undefined;
   const looksElsewhere = useLooking((s) => chat !== undefined && s.looks[chat] !== undefined);
+  // The window goes with the chat on screen: its work, in place of the one before.
+  const workFolder = useWorkFolder(active);
+  useEffect(() => {
+    if (workFolder) followFolder(workFolder);
+    else stopReading();
+  }, [chat, workFolder]);
+  // A copy asked for from a page: what follows (its progress, then its new
+  // chat) is beside the chats, so the page makes room.
+  const making = useWorktreeStore((s) => s.pending.at(-1));
+  const makingChat = making?.openSessionAfter ? making.creationId : undefined;
+  useEffect(() => {
+    if (makingChat) leavePage();
+  }, [makingChat, leavePage]);
+  const worktreeActions = {
+    // Only to write its numbers on the row: nothing to say when it fails.
+    onRead: (place: ProjectPlace, again: boolean) =>
+      void openPlace(place).then(() => useGitStore.getState().refresh(place.path, again)).catch(() => undefined),
+    onChanges: (place: ProjectPlace) =>
+      void openPlace(place).then(() => {
+        if (pageOpen || homeOpen) leavePage();
+        openChanges(place.path);
+      }, (error: unknown) => reportActionError(errorText(error))),
+  };
   useLookUpkeep(chat, active?.workspacePath, looked, looksElsewhere || LOOKING_PANES.some((id) => panels.isShown(id)));
   const gitStatus = useGitStore((s) => (looked ? s.statusByWorkspace[looked] : undefined));
   const changes = useMemo(() => {
@@ -377,7 +467,7 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
     active: active ?? null,
     sections: sidebarSections,
     onNewConversation: newConversation,
-    onAddProject: () => void sidebar.handleAddWorkspace(),
+    onAddProject: addProject,
     onOpenPane: showPane,
     onLookAtWorktree: () => void chooseWorktree(),
     onSelectConversation: selectConversation,
@@ -438,6 +528,7 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
   const chats = (
     <ProjectSidebar
         sections={sidebarSections}
+        places={places}
         // A conversation not used yet has a row too.
         activeThreadId={activeThreadId ?? (active && sessionKey(active.engine, null, active.workspacePath))}
         waitingIds={waitingIds}
@@ -447,16 +538,26 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
         }}
         onThreadAction={sidebar.handleThreadAction}
         onCopyThreadId={sidebar.handleCopyThreadId}
+        here={projects.find(({ path, worktrees }) => [path, ...(worktrees ?? []).map((each) => each.path)].includes(active?.workspacePath ?? ""))?.id}
+        asking={askingProject}
+        onStopAsking={stopAsking}
+        onNew={newConversation}
         onNewInProject={newInProject}
-        onAddProject={() => void sidebar.handleAddWorkspace()}
+        onClone={cloneProject}
+        onAddProject={addProject}
         onSetProjectAlias={sidebar.handleWorkspaceAlias}
         onSetProjectArchived={sidebar.handleSetWorkspaceArchived}
         onSetProjectPinned={sidebar.handleSetWorkspacePinned}
         onNewWorktree={sidebar.handleNewWorktree}
         onDeleteWorktree={sidebar.handleDeleteWorktree}
+        worktreeActions={worktreeActions}
         onReorderProjects={sidebar.handleReorderWorkspaces}
     />
   );
+  const readInGit = (what: Reading) => {
+    closeDrawer();
+    useReading.setState({ now: what, folder: null });
+  };
   const column =
     view === "tasks" ? (
       <TasksPage onClose={leavePage} onOpenIssue={showIssue} />
@@ -466,6 +567,8 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
       <SkillsPage onClose={leavePage} />
     ) : view === "mcp" ? (
       <McpPage onClose={leavePage} />
+    ) : view === "git" ? (
+      <GitPage places={places} works={works} onRead={readInGit} />
     ) : view === "artifacts" ? (
       <ArtifactList sessionById={sessionById} onOpen={openArtifact} />
     ) : (
@@ -523,8 +626,19 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
           </LeftPanel>
 
           {/* Panels kept beside the conversation take their room from it. */}
-          <div style={{ marginRight: "var(--k-dock, 0px)" }} className="flex min-h-0 min-w-0 flex-1 flex-col p-2" data-tauri-drag-region {...(narrow && drawerOpen && { inert: "" })}>
+          <div style={{ marginRight: "var(--k-dock, 0px)" }} className="relative flex min-h-0 min-w-0 flex-1 flex-col p-2" data-tauri-drag-region {...(narrow && drawerOpen && { inert: "" })}>
             {/* The card stands off the background by its tone alone: no edge. */}
+            {(reading || readFolder) && (
+              // Beside the card and not in it, where its shadow would be cut.
+              <div className="pointer-events-none absolute inset-2 z-20">
+                <GitWindow key="git" side={view === "git" ? "left" : "right"}>
+                  <Suspense fallback={null}>
+                    {reading && <GitReader reading={reading} works={works} onClose={stopReading} />}
+                    {readFolder && <FolderReading key={readFolder} path={readFolder} places={places} works={works} />}
+                  </Suspense>
+                </GitWindow>
+              </div>
+            )}
             {/* Pressing on the conversation puts away the page over it. */}
             <div onPointerDownCapture={pageOpen ? leavePage : undefined} className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[var(--k-radius-sheet)] bg-sheet shadow-[var(--k-shadow-card)]">
             {/* The sheet: the conversation. The panels are glass over it (PanelHost). */}
@@ -541,7 +655,7 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
                     waitingIds={waitingIds}
                     onSelectConversation={selectConversation}
                     onNewConversation={newConversation}
-                    onAddProject={() => void sidebar.handleAddWorkspace()}
+                    onAddProject={addProject}
                     onOpenUsage={() => navigate("/settings?page=usage")}
                     onOpenArtifact={openArtifact}
                   />
@@ -571,10 +685,25 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
           </div>
 
           </div>
+          <AddProjectDialog
+            open={addingProject}
+            onClose={() => setAddingProject(false)}
+            onFolder={async () => {
+              const path = await sidebar.handleAddWorkspace();
+              setAdded(path);
+              return path !== null;
+            }}
+            onClone={(source) => {
+              // Its progress is over the chats.
+              showChats();
+              cloneProject(source);
+            }}
+          />
           <ChatPageDialogs dialog={dialog} onClose={() => setDialog(null)} />
           <PanelHost panels={panels} workspacePath={active?.workspacePath ?? null} lookedPath={looked ?? null} chat={chat} browserProject={browserProject ?? undefined} left={narrow ? null : 2 * EDGE + STRIP + (collapsed ? 0 : COLUMN)} corner={cornerControls} />
           <HandoffHost onOpenConversation={selectConversation} onShowConversation={showConversation} />
           <TabSwitcher />
+          <MenuHost fallback={() => null} />
         </div>
       </EngineLoginContext.Provider>
     </SplitDragProvider>

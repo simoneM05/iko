@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import type { GitStatus } from "@thock/ipc";
+import { ipc, type GitStatus } from "@thock/ipc";
 import { errorText } from "@thock/ipc/errors";
 import type { ChangedFile } from "./changed-files";
 import { useGitStore } from "./store";
@@ -129,6 +129,8 @@ export interface CommitPlan {
   toUnstage: string[];
   /** Send it right after. */
   push: boolean;
+  /** Into the last commit, and not in a new one. */
+  amend: boolean;
 }
 
 /** Mutations, their busy/error bookkeeping, and the commit-confirmation flow.
@@ -190,7 +192,8 @@ export function useChangesActions(
         if (plan.toStage.length > 0) {
           await useGitStore.getState().stage(gitWorkspacePath, plan.toStage);
         }
-        await useGitStore.getState().commit(gitWorkspacePath, plan.message);
+        if (plan.amend) await useGitStore.getState().change(gitWorkspacePath, () => ipc.gitAmend(gitWorkspacePath, plan.message || undefined));
+        else await useGitStore.getState().commit(gitWorkspacePath, plan.message);
         setCommitMsg("");
         // The commit is done: a push that fails says so and can be retried.
         if (plan.push) await useGitStore.getState().push(gitWorkspacePath);
@@ -206,9 +209,9 @@ export function useChangesActions(
     runCommitPlan(plan);
   }, [pendingCommitPlan, runCommitPlan]);
 
-  const handleCommitSelected = useCallback((push: boolean) => {
+  const handleCommitSelected = useCallback((push: boolean, amend = false) => {
     const message = commitMsg.trim();
-    if (!message || selectedFiles.size === 0 || !status) return;
+    if ((!message && !amend) || selectedFiles.size === 0 || !status) return;
 
     const stagedSet = new Set(status.staged.map((f) => f.path));
     // A checked file commits in full: anything still sitting in the
@@ -231,7 +234,7 @@ export function useChangesActions(
       }
     }
 
-    const plan = { message, toStage, toUnstage, push };
+    const plan = { message, toStage, toUnstage, push, amend };
     if (toUnstage.length > 0) {
       setPendingCommitPlan(plan);
       return;

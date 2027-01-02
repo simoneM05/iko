@@ -30,7 +30,7 @@ export function panelWidth(view: ShellView, { collapsed, win, corner }: { collap
 
 /**
  * The panel on the left, floating over the window's background: the strip,
- * then the chats, the artifacts, or a page for which it grows over the
+ * then the chats, Git, the artifacts, or a page for which it grows over the
  * conversation. Its place in the layout is the one it has without a page, so
  * the conversation is not laid out again; what it holds has its final width
  * from the start, and only the edge moves.
@@ -113,7 +113,7 @@ export function LeftPanel({ view, collapsed, narrow, shown, corner, strip, onBac
           {strip}
           <div className="relative min-w-0 flex-1 overflow-hidden border-l border-line-subtle">
             <div
-              key={page ? view : view === "artifacts" ? "artifacts" : "chats"}
+              key={page ? view : view === "artifacts" || view === "git" ? view : "chats"}
               style={{ width: column }}
               className={kx("k-fade absolute inset-y-0 left-0 transition-[visibility] duration-[420ms]", folded && "invisible")}
             >

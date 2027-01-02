@@ -12,6 +12,7 @@ use crate::git::{
     diff_line_counts, diff_patch_text, ensure_image_size, image_data_url, open_repo,
     repo_write_gate, GitFileEntry, GitImageDiff,
 };
+use crate::rewrite::resolve;
 
 /// Commits one request may return.
 const MAX_PAGE: usize = 1000;
@@ -71,17 +72,17 @@ pub struct CommitFiles {
     pub total: usize,
 }
 
-fn text(e: git2::Error) -> String {
+pub(crate) fn text(e: git2::Error) -> String {
     e.message().to_string()
 }
 
-fn find_commit<'r>(repo: &'r Repository, id: &str) -> Result<Commit<'r>, String> {
+pub(crate) fn find_commit<'r>(repo: &'r Repository, id: &str) -> Result<Commit<'r>, String> {
     let oid = Oid::from_str(id).map_err(text)?;
     repo.find_commit(oid).map_err(text)
 }
 
 /// Branches and tags by the commit they point at, the current branch first.
-fn refs_by_commit(repo: &Repository) -> HashMap<Oid, Vec<CommitRef>> {
+pub(crate) fn refs_by_commit(repo: &Repository) -> HashMap<Oid, Vec<CommitRef>> {
     let mut out: HashMap<Oid, Vec<CommitRef>> = HashMap::new();
     let head = repo.head().ok();
     let head_name = head.as_ref().and_then(|h| h.name()).map(str::to_string);
@@ -117,7 +118,7 @@ fn refs_by_commit(repo: &Repository) -> HashMap<Oid, Vec<CommitRef>> {
 }
 
 /// Commits a push would send: reachable from HEAD and not from the upstream.
-fn unpushed(repo: &Repository) -> HashSet<Oid> {
+pub(crate) fn unpushed(repo: &Repository) -> HashSet<Oid> {
     let walk = || -> Option<HashSet<Oid>> {
         let head = repo.head().ok()?;
         let upstream = repo.branch_upstream_name(head.name()?).ok()?;
@@ -156,7 +157,7 @@ fn matches(commit: &Commit, query: &str) -> bool {
         || has(&String::from_utf8_lossy(commit.author().name_bytes()))
 }
 
-fn commit_info(
+pub(crate) fn commit_info(
     commit: &Commit,
     refs: &mut HashMap<Oid, Vec<CommitRef>>,
     unpushed: &HashSet<Oid>,
@@ -232,20 +233,64 @@ fn stashed_new_files<'r>(commit: &Commit<'r>) -> Option<Tree<'r>> {
     stash.then(|| third.tree().ok()).flatten()
 }
 
+/// The main branch here and on the remote.
+fn main_branches(repo: &Repository) -> Vec<String> {
+    let main = ["main", "master"]
+        .into_iter()
+        .find(|name| repo.find_branch(name, git2::BranchType::Local).is_ok())
+        .or_else(|| ["main", "master"].into_iter().find(|name| repo.find_reference(&format!("refs/remotes/origin/{name}")).is_ok()));
+    main.map(|name| vec![name.to_string(), format!("origin/{name}")]).unwrap_or_default()
+}
+
+/// Where `tip` left the nearest of `bases`.
+fn left_at(repo: &Repository, tip: Oid, bases: &[String]) -> Option<Oid> {
+    let mut nearest: Option<Oid> = None;
+    for base in bases {
+        let Ok(base) = resolve(repo, base) else { continue };
+        let Ok(at) = repo.merge_base(tip, base.id()) else { continue };
+        if nearest.is_none_or(|old| repo.graph_descendant_of(at, old).unwrap_or(false)) {
+            nearest = Some(at);
+        }
+    }
+    nearest
+}
+
+/// What `id` names: a commit, `branch:<name>` (all a branch has more than the
+/// main one) or `compare:<with>...<name>` (all `name` has more than `with`).
+/// The older side, None for the first commit, and the newer one.
+fn sides<'r>(repo: &'r Repository, id: &str) -> Result<(Option<Commit<'r>>, Commit<'r>), String> {
+    let (tip, bases) = if let Some(name) = id.strip_prefix("branch:") {
+        let bases = main_branches(repo).into_iter().filter(|base| base != name).collect();
+        (resolve(repo, name)?, bases)
+    } else if let Some(pair) = id.strip_prefix("compare:") {
+        let (with, name) = pair.split_once("...").ok_or("invalid comparison")?;
+        resolve(repo, with)?;
+        (resolve(repo, name)?, vec![with.to_string()])
+    } else {
+        let commit = find_commit(repo, id)?;
+        let parent = match commit.parent_count() {
+            0 => None,
+            _ => Some(commit.parent(0).map_err(text)?),
+        };
+        return Ok((parent, commit));
+    };
+    // Nothing in common (or no main branch at all): all of it is new.
+    let base = left_at(repo, tip.id(), &bases).map(|at| repo.find_commit(at).map_err(text)).transpose()?;
+    Ok((base, tip))
+}
+
 /// What a commit changed against its first parent (everything, for the first
-/// one), and the new files of a stash. `only`: one file, under its old and new
-/// name.
+/// one), and the new files of a stash; or what a branch changed (see `sides`).
+/// `only`: one file, under its old and new name.
 fn commit_diffs<'r>(
     repo: &'r Repository,
-    commit: &Commit<'r>,
+    id: &str,
     only: Option<&str>,
     context: Option<u32>,
 ) -> Result<Vec<Diff<'r>>, String> {
-    let tree = commit.tree().map_err(text)?;
-    let parent = match commit.parent_count() {
-        0 => None,
-        _ => Some(commit.parent(0).and_then(|p| p.tree()).map_err(text)?),
-    };
+    let (base, tip) = sides(repo, id)?;
+    let tree = tip.tree().map_err(text)?;
+    let parent = base.map(|base| base.tree().map_err(text)).transpose()?;
     let mut diff = repo.diff_tree_to_tree(parent.as_ref(), Some(&tree), None).map_err(text)?;
     diff.find_similar(Some(DiffFindOptions::new().renames(true))).map_err(text)?;
     let mut diffs = match only {
@@ -272,7 +317,7 @@ fn commit_diffs<'r>(
             }
         }
     };
-    if let Some(new_files) = stashed_new_files(commit) {
+    if let Some(new_files) = stashed_new_files(&tip) {
         let mut opts = DiffOptions::new();
         if let Some(file) = only {
             opts.disable_pathspec_match(true).pathspec(file);
@@ -284,10 +329,9 @@ fn commit_diffs<'r>(
 
 fn files_blocking(path: &str, id: &str) -> Result<CommitFiles, String> {
     let repo = open_repo(path)?;
-    let commit = find_commit(&repo, id)?;
     let mut files = Vec::new();
     let mut total = 0;
-    for mut diff in commit_diffs(&repo, &commit, None, None)? {
+    for mut diff in commit_diffs(&repo, id, None, None)? {
         let counts = diff_line_counts(&mut diff);
         for delta in diff.deltas() {
             total += 1;
@@ -318,8 +362,7 @@ fn files_blocking(path: &str, id: &str) -> Result<CommitFiles, String> {
 
 fn diff_blocking(path: &str, id: &str, file: &str, context: Option<u32>) -> Result<String, String> {
     let repo = open_repo(path)?;
-    let commit = find_commit(&repo, id)?;
-    let diffs = commit_diffs(&repo, &commit, Some(file), context)?;
+    let diffs = commit_diffs(&repo, id, Some(file), context)?;
     diffs.iter().map(diff_patch_text).collect()
 }
 
@@ -328,7 +371,6 @@ fn images_blocking(path: &str, id: &str, file: &str) -> Result<GitImageDiff, Str
         return Err(format!("not an image file: {file}"));
     }
     let repo = open_repo(path)?;
-    let commit = find_commit(&repo, id)?;
     let read = |oid: Oid| -> Result<Option<String>, String> {
         if oid.is_zero() {
             return Ok(None);
@@ -338,7 +380,7 @@ fn images_blocking(path: &str, id: &str, file: &str) -> Result<GitImageDiff, Str
         Ok(Some(image_data_url(file, blob.content())))
     };
     let mut sides = GitImageDiff { old: None, new: None };
-    let diffs = commit_diffs(&repo, &commit, Some(file), None)?;
+    let diffs = commit_diffs(&repo, id, Some(file), None)?;
     for diff in &diffs {
         if let Some(delta) = diff.deltas().next() {
             sides = GitImageDiff { old: read(delta.old_file().id())?, new: read(delta.new_file().id())? };
@@ -366,7 +408,7 @@ fn branch_at_blocking(path: &str, name: &str, id: &str) -> Result<(), String> {
     repo.set_head(&format!("refs/heads/{name}")).map_err(text)
 }
 
-async fn blocking<T: Send + 'static>(
+pub(crate) async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
     thock_core::process::runtime_handle().spawn_blocking(work).await.map_err(|e| e.to_string())?
@@ -667,5 +709,39 @@ pub(crate) mod tests {
         assert_eq!(s.read("a.txt").as_deref(), Some("mine\n"));
         assert!(s.repo.find_branch("back", git2::BranchType::Local).is_err());
         assert_eq!(s.repo.head().unwrap().shorthand(), Some("main"));
+    }
+
+    /// A branch against the main one, and against any other.
+    #[test]
+    fn a_branch_tells_all_it_has_more_than_another() {
+        let s = Scratch::new();
+        s.write("a.txt", "1\n");
+        let base = s.commit("base", 100, &[]);
+        s.repo.branch("side", &s.repo.find_commit(base).unwrap(), false).unwrap();
+        s.write("a.txt", "main\n");
+        s.commit("main 1", 200, &[]);
+        crate::git::git_checkout_blocking(s.path(), "side").unwrap();
+        s.write("b.txt", "1\n");
+        s.commit("side 1", 300, &[]);
+        s.write("b.txt", "1\n2\n");
+        let tip = s.commit("side 2", 400, &[]);
+        s.repo.reference("refs/remotes/origin/side", tip, true, "").unwrap();
+
+        let paths = |id: &str| -> Vec<(String, Option<usize>)> {
+            files_blocking(s.path(), id).unwrap().files.into_iter().map(|f| (f.path, f.additions)).collect()
+        };
+        let side = vec![("b.txt".to_string(), Some(2))];
+        for id in ["branch:side", "branch:origin/side", "compare:main...side", "compare:main...origin/side"] {
+            assert_eq!(paths(id), side, "{id}");
+        }
+        assert_eq!(paths("compare:side...main"), [("a.txt".to_string(), Some(1))]);
+        assert!(paths("compare:side...side").is_empty());
+        assert!(diff_blocking(s.path(), "branch:side", "b.txt", None).unwrap().contains("+2"));
+        for unknown in ["branch:none", "compare:none...side", "compare:side", "zz"] {
+            assert!(files_blocking(s.path(), unknown).is_err(), "{unknown}");
+        }
+        // What main has more than the remote one: what waits for a push.
+        s.repo.reference("refs/remotes/origin/main", base, true, "").unwrap();
+        assert_eq!(paths("branch:main"), [("a.txt".to_string(), Some(1))]);
     }
 }

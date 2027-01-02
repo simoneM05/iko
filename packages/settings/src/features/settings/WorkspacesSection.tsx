@@ -126,7 +126,6 @@ export function WorkspacesSection() {
 
   const actions: ProjectActions = {
     rename: (project, name) => void attempt({ project: project.id }, () => store().setWorkspaceAlias(project.id, name)),
-    setIcon: (project, icon) => void attempt({ project: project.id }, () => store().setWorkspaceIcon(project.id, icon)),
     setPinned: (project, pinned) => void attempt({ project: project.id }, () => store().setWorkspacePinned(project.id, pinned)),
     setGroup,
     setEngine: (project, engine) => void attempt({ project: project.id }, () => store().setWorkspaceDefaultEngine(project.id, engine)),

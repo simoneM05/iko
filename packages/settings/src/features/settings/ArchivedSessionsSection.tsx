@@ -3,7 +3,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { INK, Lead, LIT, OFF, OFF_HOVER, PILL, PILL_QUIET, Quiet, TILE_GRID, toneStyle } from "@thock/ui/components/application/settings/page-kit";
 import { EngineIcon } from "@thock/ui/components/foundations/icons/engine-icon";
-import { ProjectIcon } from "@thock/ui/kit/project-icons";
+import Folder from "@thock/ui/icons/folder";
 import { RadioGroup, RadioGroupOption } from "@thock/ui/shadcn/radio-group";
 import { cn } from "@thock/ui/shadcn/utils";
 import { errorText } from "@thock/ipc/errors";
@@ -24,7 +24,6 @@ const STEP = 60;
 interface Origin {
   key: string;
   name: string;
-  icon: string | null;
   color: string;
 }
 
@@ -62,7 +61,7 @@ const ArchivedChat = memo(function ArchivedChat({ session, title, origin, when, 
           )}
         >
           <span className="flex w-full items-center gap-2 text-small text-muted-foreground">
-            <ProjectIcon icon={origin.icon} size={18} className={cn("shrink-0", INK)} />
+            <Folder aria-hidden size={18} className={cn("shrink-0", INK)} />
             <span className="min-w-0 flex-1 truncate">{origin.name}</span>
             <PickBox picked={picked} />
           </span>
@@ -75,7 +74,7 @@ const ArchivedChat = memo(function ArchivedChat({ session, title, origin, when, 
   return (
     <li style={toneStyle(origin.color)} className={cn("flex min-h-[148px] flex-col rounded-2xl px-4 pt-4 pb-3.5", OFF)}>
       <span className="flex items-center gap-2 text-small text-muted-foreground">
-        <ProjectIcon icon={origin.icon} size={18} className={cn("shrink-0", INK)} />
+        <Folder aria-hidden size={18} className={cn("shrink-0", INK)} />
         <span className="min-w-0 flex-1 truncate" title={origin.name}>{origin.name}</span>
         <EngineIcon engine={session.engine} size={14} className="shrink-0 opacity-70" />
       </span>
@@ -151,8 +150,8 @@ export function ArchivedSessionsSection() {
       let origin = byKey.get(key);
       if (!origin) {
         origin = project
-          ? { key, name: project.name, icon: project.icon, color: project.color }
-          : { key, name: folderName(session.workspacePath) || t("settings.archivedUnknownWorkspace"), icon: null, color: projectColor(null) };
+          ? { key, name: project.name, color: project.color }
+          : { key, name: folderName(session.workspacePath) || t("settings.archivedUnknownWorkspace"), color: projectColor(null) };
         byKey.set(key, origin);
       }
       return { session, origin };
@@ -268,7 +267,7 @@ export function ArchivedSessionsSection() {
           }}
           className="mb-4 flex flex-wrap gap-1.5"
         >
-          {[{ key: ALL, name: t("pages.projects.archive.all"), icon: null, color: projectColor(null) }, ...origins].map(({ key, name, icon, color }) => (
+          {[{ key: ALL, name: t("pages.projects.archive.all"), color: projectColor(null) }, ...origins].map(({ key, name, color }) => (
             <RadioGroupOption
               key={key}
               value={key}
@@ -279,7 +278,7 @@ export function ArchivedSessionsSection() {
                 key === filter ? [LIT, "text-foreground"] : [OFF, OFF_HOVER, "text-muted-foreground hover:text-foreground"],
               )}
             >
-              {key === ALL ? null : <ProjectIcon icon={icon} size={16} className="shrink-0" />}
+              {key === ALL ? null : <Folder aria-hidden size={16} className="shrink-0" />}
               <span className="truncate">{name}</span>
             </RadioGroupOption>
           ))}

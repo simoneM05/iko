@@ -42,11 +42,31 @@ const FILES: Record<string, string> = {
   "src/checkout/Cart.tsx": "export function Cart() { return null; }\n",
   "src/email/link.ts": "export const link = (key: string) => `/o/${key}`;\n",
   "src/email/confirm.html": "<p>The link works for 30 days.</p>\n",
-  "src/search.ts": "export const search = () => [];\n",
+  "src/search.ts": "import { db } from \"./db\";\n\nexport const search = (text: string) =>\n  db.products.find({ name: { like: `%${text}%` } });\n",
   "test/order.test.ts": "test('guest order', () => {});\n",
-  "package.json": '{ "name": "storefront" }\n',
+  "package.json": `${JSON.stringify({ name: "storefront", private: true, type: "module", scripts: { dev: "vite", build: "vite build", test: "vitest run", "db:migrate": "drizzle-kit migrate" }, dependencies: { "drizzle-orm": "^0.44.0", react: "^19.1.0", "react-dom": "^19.1.0" }, devDependencies: { typescript: "^5.8.0", vite: "^7.0.0", vitest: "^3.2.0" } }, null, 2)}\n`,
   "README.md": "# Storefront\n\nWho has no account gets a **link** that works for 30 days.\n\n- one\n- two\n",
 };
+/** The files of the other projects of the demo. */
+const OTHERS: Record<string, Record<string, string>> = {
+  "mobile-app": {
+    "ios/Info.plist": "<plist version=\"1.0\"></plist>\n",
+    "src/camera/Preview.tsx": "export function Preview({ uri }: { uri: string }) {\n  return <Image source={{ uri }} />;\n}\n",
+    "src/camera/rotate.ts": "export const upright = (turn: number) => (360 - turn) % 360;\n",
+    "src/App.tsx": "export function App() {\n  return <Tabs />;\n}\n",
+    "package.json": "{\n  \"name\": \"mobile-app\",\n  \"private\": true\n}\n",
+  },
+  infrastructure: {
+    "modules/backup/main.tf": "resource \"aws_s3_bucket\" \"backup\" {\n  bucket = \"nightly-backup\"\n}\n",
+    "main.tf": "module \"backup\" {\n  source = \"./modules/backup\"\n}\n",
+    "README.md": "# Infrastructure\n",
+  },
+};
+/** The project a path is in, and its files. */
+function filesOf(path: string): { root: string; files: Record<string, string> } {
+  const [root, name] = /^.*?\/(?:(mobile-app|infrastructure|email-link)|worktrees\/[^/]+|[^/]+-worktrees\/[^/]+)(?=\/|$)/.exec(path) ?? [ROOT, ""];
+  return { root, files: OTHERS[name ?? ""] ?? FILES };
+}
 const change = (path: string, status: string, additions: number, deletions: number) => ({ path, status, additions, deletions });
 const patch = (file: string) => `diff --git a/${file} b/${file}
 --- a/${file}
@@ -85,7 +105,7 @@ const RUNS: { command: string; ms: number; exit: number | null; out: string }[][
 export function panelAnswers(now: number, emit: (event: string, payload: unknown) => void): Record<string, unknown> {
   let opened = 0;
   const play = async (id: string, nonce: string) => {
-    const mark = (body: string) => `\x1b]${body};kitsubi=${nonce}\x07`;
+    const mark = (body: string) => `\x1b]${body};iko=${nonce}\x07`;
     const say = (data: string) => emit("terminal://output", [{ id, data }]);
     const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
     await wait(50);
@@ -102,15 +122,19 @@ export function panelAnswers(now: number, emit: (event: string, payload: unknown
     ({ id: id.repeat(20), summary, body: "", author, email: `${author.split(" ")[0].toLowerCase()}@example.com`, authoredAt: now - hours * H, committedAt: now - hours * H, parents: parents.map((p) => p.repeat(20)), refs, unpushed: local });
   return {
     list_dir: ({ path }: { path: string }) => {
-      const at = path === ROOT ? "" : `${path.slice(ROOT.length + 1)}/`;
+      const { root, files } = filesOf(path);
+      const at = path === root ? "" : `${path.slice(root.length + 1)}/`;
       const names = new Map<string, boolean>();
-      for (const file of Object.keys(FILES)) if (file.startsWith(at)) {
+      for (const file of Object.keys(files)) if (file.startsWith(at)) {
         const [name, ...rest] = file.slice(at.length).split("/");
         names.set(name, rest.length > 0);
       }
       return [...names].map(([name, isDir]) => ({ name, isDir, size: 10, mtimeMs: 0 })).sort((a, b) => Number(b.isDir) - Number(a.isDir) || a.name.localeCompare(b.name));
     },
-    read_file: ({ path }: { path: string }) => ({ kind: "text", text: FILES[path.slice(ROOT.length + 1)] ?? "", dataUrl: null, truncated: false }),
+    read_file: ({ path }: { path: string }) => {
+      const { root, files } = filesOf(path);
+      return { kind: "text", text: files[path.slice(root.length + 1)] ?? "", dataUrl: null, truncated: false };
+    },
     git_tree_status: { repositories: [{ path: ROOT, branch: "guest-checkout", changed: 4, untracked: 1 }], fileColors: {} },
     search_names: ({ query }: { query: string }) => Object.keys(FILES).filter((file) => file.includes(query)).map((rel) => ({ rel, matches: [[rel.indexOf(query), rel.indexOf(query) + query.length]] })),
     search_text: ({ query }: { query: string }) => ({

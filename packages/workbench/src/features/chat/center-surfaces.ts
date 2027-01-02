@@ -15,10 +15,12 @@
  * caricato non può essere in vista, quindi non serve chiuderla.
  */
 
-const surfaces = new Map<string, () => void>();
+/** `by` is the surface that takes the place; none when it is the chat. */
+type Dismiss = (by?: string) => void;
+const surfaces = new Map<string, Dismiss>();
 
 /** Registra (o sostituisce, stesso id) la funzione che chiude una superficie. */
-export function registerCenterSurface(id: string, dismiss: () => void): () => void {
+export function registerCenterSurface(id: string, dismiss: Dismiss): () => void {
   surfaces.set(id, dismiss);
   return () => {
     if (surfaces.get(id) === dismiss) surfaces.delete(id);
@@ -29,6 +31,6 @@ export function registerCenterSurface(id: string, dismiss: () => void): () => vo
  *  sta per prendersi il centro (es. l'editor dei file che apre un file). */
 export function dismissCenterSurfaces(options?: { except?: string }): void {
   for (const [id, dismiss] of Array.from(surfaces.entries())) {
-    if (id !== options?.except) dismiss();
+    if (id !== options?.except) dismiss(options?.except);
   }
 }

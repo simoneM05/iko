@@ -81,6 +81,8 @@ function render() {
   act(() => {
     root.render(<WorktreeCreateDialog parent={PARENT} onClose={() => undefined} />);
   });
+  // It opens with the name alone; the base can be chosen under "More options".
+  act(() => document.body.querySelector<HTMLButtonElement>("form button:not([type=submit])")!.click());
 }
 
 describe("WorktreeCreateDialog default base", () => {

@@ -135,10 +135,10 @@ describe("History and Stash tabs", () => {
     vi.spyOn(ipc, "gitStashList").mockResolvedValue([{ id: "s1", message: "half done", branch: "dev", createdAt: 0 }]);
     vi.spyOn(ipc, "gitCommitFiles").mockResolvedValue({ files: [], total: 0 });
     await open("Stash");
-    await click("Take back");
+    await click("Pop");
     expect(stashApply).toHaveBeenLastCalledWith("/repo", "s1", true);
     await click("half done");
-    await click("Apply and keep");
+    await click("Apply");
     expect(stashApply).toHaveBeenLastCalledWith("/repo", "s1", false);
     await click("Delete");
     expect(stashDrop).not.toHaveBeenCalled();
@@ -151,7 +151,7 @@ describe("History and Stash tabs", () => {
     vi.spyOn(ipc, "gitStashList").mockResolvedValue([{ id: "s1", message: "half done", createdAt: 0 }]);
     stashApply.mockRejectedValue("STASH_BLOCKED");
     await open("Stash");
-    await click("Take back");
+    await click("Pop");
     expect(container.textContent).toContain("nothing was touched");
   });
 });

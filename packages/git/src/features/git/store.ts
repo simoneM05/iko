@@ -49,18 +49,31 @@ interface GitStore {
   unstage: (workspacePath: string, files: string[]) => Promise<void>;
   discard: (workspacePath: string, files: string[]) => Promise<void>;
   commit: (workspacePath: string, message: string) => Promise<string>;
-  push: (workspacePath: string) => Promise<void>;
-  pull: (workspacePath: string) => Promise<void>;
+  /** With `branch`, a branch no folder has checked out. */
+  push: (workspacePath: string, branch?: string) => Promise<void>;
+  /** With `branch`, a branch no folder has checked out. */
+  pull: (workspacePath: string, branch?: string) => Promise<void>;
   /** Reads what is new on the remote; files and branch stay as they are. */
   fetch: (workspacePath: string) => Promise<void>;
   checkout: (workspacePath: string, branch: string) => Promise<void>;
   /** A new branch from a commit, checked out. */
   branchAt: (workspacePath: string, name: string, commit: string) => Promise<void>;
+  /** A new branch from a commit; the folder stays on its own. */
+  addBranch: (workspacePath: string, name: string, commit: string) => Promise<void>;
+  deleteBranch: (workspacePath: string, name: string) => Promise<void>;
+  /** A new commit that undoes another one. */
+  revert: (workspacePath: string, commit: string) => Promise<void>;
+  /** The same changes of a commit, on the branch of this folder. */
+  cherryPick: (workspacePath: string, commit: string) => Promise<void>;
+  /** Merges what another branch has into the one of this folder. */
+  updateFrom: (workspacePath: string, branch: string) => Promise<void>;
   /** Puts these files aside, or all of them when there are none. */
   stashSave: (workspacePath: string, message: string, files: string[]) => Promise<void>;
   /** Brings a stash back; `drop` removes it once it is back. */
   stashApply: (workspacePath: string, id: string, drop: boolean) => Promise<void>;
   stashDrop: (workspacePath: string, id: string) => Promise<void>;
+  /** Any other command that changes the repository. */
+  change: (workspacePath: string, action: () => Promise<unknown>) => Promise<void>;
   createBranch: (workspacePath: string, name: string) => Promise<void>;
   /** `git init`; resolves once status has refreshed out of the non-repo state. */
   init: (workspacePath: string) => Promise<void>;
@@ -181,10 +194,24 @@ export const useGitStore = create<GitStore>((set, get) => {
       runMutation(workspacePath, () => ipc.gitDiscard(workspacePath, files)) as Promise<void>,
     commit: (workspacePath, message) =>
       runMutation(workspacePath, () => ipc.gitCommit(workspacePath, message)) as Promise<string>,
-    push: (workspacePath) =>
-      runMutation(workspacePath, () => ipc.gitPush(workspacePath)) as Promise<void>,
-    pull: (workspacePath) =>
-      runMutation(workspacePath, () => ipc.gitPull(workspacePath)) as Promise<void>,
+    push: (workspacePath, branch) =>
+      runMutation(workspacePath, () => ipc.gitPush(workspacePath, branch)) as Promise<void>,
+    pull: (workspacePath, branch) =>
+      runMutation(workspacePath, () => ipc.gitPull(workspacePath, branch)) as Promise<void>,
+    addBranch: async (workspacePath, name, commit) => {
+      await runMutation(workspacePath, () => ipc.gitAddBranch(workspacePath, name, commit));
+      await get().loadBranches(workspacePath);
+    },
+    deleteBranch: async (workspacePath, name) => {
+      await runMutation(workspacePath, () => ipc.gitDeleteBranch(workspacePath, name));
+      await get().loadBranches(workspacePath);
+    },
+    revert: (workspacePath, commit) =>
+      runMutation(workspacePath, () => ipc.gitRevert(workspacePath, commit)) as Promise<void>,
+    cherryPick: (workspacePath, commit) =>
+      runMutation(workspacePath, () => ipc.gitCherryPick(workspacePath, commit)) as Promise<void>,
+    updateFrom: (workspacePath, branch) =>
+      runMutation(workspacePath, () => ipc.gitUpdateFrom(workspacePath, branch)) as Promise<void>,
     fetch: async (workspacePath) => {
       await runMutation(workspacePath, () => ipc.gitFetch(workspacePath));
       await get().loadBranches(workspacePath);
@@ -199,6 +226,9 @@ export const useGitStore = create<GitStore>((set, get) => {
       runMutation(workspacePath, () => ipc.gitStashApply(workspacePath, id, drop)) as Promise<void>,
     stashDrop: (workspacePath, id) =>
       runMutation(workspacePath, () => ipc.gitStashDrop(workspacePath, id)) as Promise<void>,
+    change: async (workspacePath, action) => {
+      await runMutation(workspacePath, action);
+    },
     checkout: async (workspacePath, branch) => {
       await runMutation(workspacePath, () => ipc.gitCheckout(workspacePath, branch));
       await get().loadBranches(workspacePath);

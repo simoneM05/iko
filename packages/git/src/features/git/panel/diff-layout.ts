@@ -1,7 +1,7 @@
 import type { DiffRow } from "./diff-rows";
 
-export const LINE_HEIGHT = 20;
-const HEIGHT: Record<DiffRow["kind"], number> = { line: LINE_HEIGHT, gap: 30, label: 28, cut: 30 };
+export const LINE_HEIGHT = 22;
+export const HEIGHT: Record<DiffRow["kind"], number> = { line: LINE_HEIGHT, gap: 36, label: 28, cut: 30 };
 
 /** Where each row starts, then where the last one ends. */
 export function rowOffsets(rows: DiffRow[]): number[] {

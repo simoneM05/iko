@@ -12,7 +12,7 @@ import { linesItem, type HandoffItem } from "@thock/workbench/handoff";
 import type { DiffSource } from "../diff-source";
 import { DiffLine } from "../DiffLine";
 import { IMAGE_FILE_RE, ImageDiffBody } from "../DiffView";
-import { indexAt, LINE_HEIGHT, placeAt, rowsBetween, scrollFor, type Place } from "./diff-layout";
+import { HEIGHT, indexAt, LINE_HEIGHT, placeAt, rowsBetween, scrollFor, type Place } from "./diff-layout";
 import { LARGE_LINES, linesOf, type DiffRow } from "./diff-rows";
 import { Stats, StatusLetter } from "./Stats";
 import { useDiffContents, type DiffContent } from "./use-diff-contents";
@@ -281,7 +281,7 @@ function Lines({ path, content, from, to, onExpand }: {
       {/* As wide as its longest line, drawn or not. */}
       <div className="min-w-full font-code text-code" style={{ width: `calc(${width}ch + 64px)`, tabSize: 8, paddingTop: offsets[first] }}>
         {rows.slice(first, end).map((row, i) => (
-          <div key={first + i} data-diff-row={first + i} data-diff-file={path}>
+          <div key={first + i} data-diff-row={first + i} data-diff-file={path} style={{ height: HEIGHT[row.kind] }}>
             {row.kind === "line" ? <DiffLine line={row.line} compact /> : <Between row={row} onExpand={onExpand} />}
           </div>
         ))}
@@ -295,10 +295,10 @@ function Between({ row, onExpand }: { row: Exclude<DiffRow, { kind: "line" }>; o
   const { t, i18n } = useTranslation();
   const [busy, setBusy] = useState(false);
   const look = "sticky left-0 flex w-max items-center pl-12 font-sans text-[12.5px] text-muted-foreground select-none";
-  if (row.kind === "label") return <p className={look} style={{ height: 28 }}>{t(row.label === "staged" ? "git.staged" : "git.unstaged")}</p>;
-  if (row.kind === "cut") return <p className={look} style={{ height: 30 }}>{t("git.diffTooLarge")}</p>;
+  if (row.kind === "label") return <p className={look} style={{ height: HEIGHT.label }}>{t(row.label === "staged" ? "git.staged" : "git.unstaged")}</p>;
+  if (row.kind === "cut") return <p className={look} style={{ height: HEIGHT.cut }}>{t("git.diffTooLarge")}</p>;
   const text = t("gitPanel.unchanged", { count: row.count, shown: row.count.toLocaleString(i18n.language) });
-  if (row.stuck) return <p className={look} style={{ height: 30 }}>{text}</p>;
+  if (row.stuck) return <p className={look} style={{ height: HEIGHT.gap }}>{text}</p>;
   return (
     <PlainButton
       disabled={busy}
@@ -308,7 +308,7 @@ function Between({ row, onExpand }: { row: Exclude<DiffRow, { kind: "line" }>; o
         void onExpand(row).finally(() => setBusy(false));
       }}
       className={kx(look, "rounded-md pr-3 hover:text-foreground disabled:opacity-60")}
-      style={{ height: 30 }}
+      style={{ height: HEIGHT.gap }}
     >
       {text}
     </PlainButton>

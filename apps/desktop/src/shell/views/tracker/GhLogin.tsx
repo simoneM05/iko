@@ -16,7 +16,7 @@ import {
   DropdownMenuTrigger,
 } from "@thock/ui/shadcn/dropdown-menu";
 import { cn } from "@thock/ui/shadcn/utils";
-import { useMine } from "../../sidebar/mine";
+import { useMine } from "@thock/workbench/mine";
 import { recall, remember } from "./prefs";
 
 /** One for the whole window: allowed or taken away in one place, it is so in all. */

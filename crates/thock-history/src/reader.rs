@@ -1762,38 +1762,6 @@ pub async fn reorder_workspaces(
 
 /// Worktree children follow their parent row, so only top-level workspaces
 /// (parent_id IS NULL) can be pinned.
-/// A plausible icon name: lowercase letters, digits and dashes, short.
-fn valid_icon(icon: &str) -> bool {
-    (1..=32).contains(&icon.len()) && icon.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-}
-
-fn set_workspace_icon_blocking(db: &crate::db::Db, id: &str, icon: Option<&str>) -> Result<(), String> {
-    if icon.is_some_and(|i| !valid_icon(i)) {
-        return Err("invalid icon name".into());
-    }
-    let changed = db
-        .0
-        .lock()
-        .execute("UPDATE workspaces SET icon=?2 WHERE id=?1", rusqlite::params![id, icon])
-        .map_err(|e| e.to_string())?;
-    if changed == 0 {
-        return Err("workspace not found".into());
-    }
-    Ok(())
-}
-
-pub async fn set_workspace_icon(
-    state: &crate::HistoryState,
-    id: String,
-    icon: Option<String>,
-) -> Result<(), String> {
-    let db = Arc::clone(&state.db);
-    thock_core::process::runtime_handle()
-        .spawn_blocking(move || set_workspace_icon_blocking(&db, &id, icon.as_deref()))
-        .await
-        .map_err(|e| e.to_string())?
-}
-
 fn set_workspace_pinned_blocking(db: &crate::db::Db, id: &str, pinned: bool) -> Result<(), String> {
     let conn = db.0.lock();
     let changed = conn

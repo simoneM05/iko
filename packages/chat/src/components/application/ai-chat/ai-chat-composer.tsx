@@ -11,8 +11,8 @@ import {
   type ReactNode,
 } from "react";
 import { useNavigate } from "react-router-dom";
+import { Icon } from "@thock/ui/kit/primitives";
 import { useTranslation } from "react-i18next";
-import GitBranch from "@thock/ui/icons/git-branch";
 import Globe from "@thock/ui/icons/globe";
 import Coins from "@thock/ui/icons/coins";
 import { Dropdown, DropdownTrigger } from "@thock/ui/components/base/dropdown/dropdown";
@@ -542,6 +542,8 @@ export function StatusBar({
   branchRepoName,
   onBranchSelect,
   onBranchCreate,
+  place,
+  work,
   permissionMenu,
   singleUse,
   effortMenu,
@@ -569,6 +571,10 @@ export function StatusBar({
   branchRepoName?: string;
   onBranchSelect?: (name: string) => void;
   onBranchCreate?: (name: string) => void;
+  /** The copy a chat works in, instead of the branches to choose from. */
+  place?: ReactNode;
+  /** What its work has come to (WorkTray). */
+  work?: ReactNode;
   /** Slot for the permission-mode picker (PermissionMenu). */
   permissionMenu?: ReactNode;
   /** Slot for the single-use choice (SingleUseButton). */
@@ -611,7 +617,8 @@ export function StatusBar({
       <div className="flex min-w-0 items-center gap-1">
         {permissionMenu}
         {singleUse}
-        {branch &&
+        {place}
+        {!place && branch &&
           (onBranchSelect ? (
             <BranchMenu
               branches={branches ?? []}
@@ -622,10 +629,11 @@ export function StatusBar({
             />
           ) : (
             <span className="flex min-w-0 items-center gap-1.5 px-1.5 text-[12.5px] leading-5 text-muted-foreground">
-              <GitBranch className="size-3.5 shrink-0" aria-hidden />
+              <Icon name="branch" className="size-3.5 shrink-0" />
               <span className="truncate">{branch}</span>
             </span>
           ))}
+        {work}
       </div>
       <div className="flex shrink-0 items-center gap-1">
         <ProxyQuickToggle />

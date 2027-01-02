@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Icon } from "@thock/ui/kit/primitives";
 import GitBranch from "@thock/ui/icons/git-branch";
 import Plus from "@thock/ui/icons/plus";
 import Search from "@thock/ui/icons/search";
@@ -81,7 +82,7 @@ export function BranchMenu({
         title={isOpen ? undefined : repoName ? `${repoName} · ${shown}` : currentName}
         className={cx(TRAY_BUTTON, "max-w-full overflow-hidden")}
       >
-        <GitBranch className="size-3.5 shrink-0" aria-hidden />
+        <Icon name="branch" className="size-3.5 shrink-0" />
         {repoName && (
           <>
             <span className="min-w-0 truncate">{repoName}</span>

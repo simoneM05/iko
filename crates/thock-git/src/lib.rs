@@ -7,11 +7,14 @@
 //! [`GitState`], gestito dall'app come stato Tauri a sé.
 
 pub mod avatar;
+pub mod clone;
 pub mod git;
 pub mod git_worktree;
 pub mod gh_login;
 pub mod history;
 pub mod issues;
+pub mod refs;
+pub mod rewrite;
 pub mod stash;
 
 use std::sync::Arc;
@@ -26,6 +29,8 @@ pub struct GitState {
     /// Creazioni di worktree in corso per creationId: il comando di
     /// annullamento segnala attraverso questo registro.
     pub worktree_creations: git_worktree::CreationRegistry,
+    /// Repositories being copied, by the id the window gave them.
+    pub clones: git_worktree::CreationRegistry,
 }
 
 // Alias nascosti: i file vengono dall'app e usano `crate::db::…`,

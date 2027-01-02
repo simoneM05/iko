@@ -25,7 +25,7 @@ const ERROR_KEY_BY_KIND: Record<string, string> = {
 
 /** Failure reason: when the repo exists but can't be opened (ownership check etc.) pass the backend's categorized text
  *  to errorText for localization; everything else is categorized by errorKind. */
-function failureReason(t: TFunction, pending: PendingCreation): string {
+export function failureReason(t: TFunction, pending: PendingCreation): string {
   if (pending.stage === "canceled") return t("common.cancel");
   if (pending.errorKind === "repo_open_failed" && pending.error) return errorText(pending.error);
   if (pending.errorKind) return t(ERROR_KEY_BY_KIND[pending.errorKind] ?? "worktree.errorUnknown");

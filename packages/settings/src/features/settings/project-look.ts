@@ -8,9 +8,9 @@ import { useChatStore } from "@thock/chat/features/chat/store";
 import { ownerWorkspacePath } from "@thock/chat/features/chat/session-owner";
 import type { SessionMeta, Workspace } from "@thock/ipc";
 import { sessionTitle } from "@thock/ipc/session-title";
-import { PROJECT_COLORS, projectColor } from "@thock/ui/kit/project-icons";
+import { projectColor } from "@thock/ui/kit/project-color";
 
-export { PROJECT_COLORS, projectColor };
+export { projectColor };
 
 export const folderName = (path: string) => path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
 
@@ -38,7 +38,6 @@ export interface Project {
   name: string;
   /** The folder's own name, back when the given one is emptied. */
   folder: string;
-  icon: string | null;
   color: string;
   pinned: boolean;
   /** Put aside in the sidebar. */
@@ -88,8 +87,7 @@ export function useProjects(): Projects {
         path: w.path,
         name: workspaceAliases[w.id]?.trim() || w.name,
         folder: w.name,
-        icon: w.icon ?? null,
-        color: projectColor(w.icon),
+        color: projectColor(w.id),
         pinned: w.pinned ?? false,
         archived: archivedWorkspaces.includes(w.id),
         groupId: w.groupId && groups.has(w.groupId) ? w.groupId : "",

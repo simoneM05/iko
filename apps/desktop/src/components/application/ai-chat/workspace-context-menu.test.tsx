@@ -110,19 +110,4 @@ describe("workspace menu", () => {
     await act(async () => item("settings.engines.claude").click());
     expect(useChatStore.getState().actionError).toBe(i18n.t("chat.workspaceEngineSaveFailed"));
   });
-
-  it("changes the icon from the menu; the folder means no icon", async () => {
-    useChatStore.setState({ workspaces: [{ ...row, icon: "rocket" }] });
-    const onSetIcon = vi.fn();
-    const show = (key: number) => act(() => root.render(<WorkspaceContextMenu key={key} menu={menu} onClose={() => {}} onSetIcon={onSetIcon} />));
-    show(1);
-    await openSide("chat.setWorkspaceIcon");
-    expect(item("projectIcon.names.rocket").getAttribute("aria-current")).toBe("true");
-    await act(async () => item("projectIcon.names.globe").click());
-    expect(onSetIcon).toHaveBeenLastCalledWith(menu.workspaceId, "globe");
-    show(2);
-    await openSide("chat.setWorkspaceIcon");
-    await act(async () => item("projectIcon.names.folder").click());
-    expect(onSetIcon).toHaveBeenLastCalledWith(menu.workspaceId, null);
-  });
 });

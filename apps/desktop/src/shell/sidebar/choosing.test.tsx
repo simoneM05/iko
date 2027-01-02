@@ -51,7 +51,7 @@ describe("choosing many conversations in the list", () => {
         <TooltipProvider>
           <ProjectSidebar
             sections={sections} activeThreadId="codex/a" waitingIds={new Set()} onThreadSelect={onSelect} onThreadAction={noop} onCopyThreadId={noop}
-            onNewInProject={noop} onAddProject={noop} onSetProjectAlias={noop}
+            onNewInProject={noop} onAddProject={noop} asking={false} onStopAsking={noop} onNew={noop} onClone={noop} onSetProjectAlias={noop}
             onSetProjectArchived={noop} onSetProjectPinned={noop} onNewWorktree={noop} onDeleteWorktree={noop}
           />
         </TooltipProvider>,

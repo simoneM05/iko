@@ -221,6 +221,7 @@ pub fn run() {
                 db: Arc::clone(&db),
                 sink: Arc::clone(&sink),
                 worktree_creations: git_worktree::CreationRegistry::default(),
+                clones: git_worktree::CreationRegistry::default(),
             });
             app.manage(terminal::TerminalState {
                 terminals: terminal::TerminalRegistry::default(),
@@ -606,7 +607,6 @@ pub fn run() {
             history::reader::add_workspace,
             history::reader::reorder_workspaces,
             history::reader::set_workspace_pinned,
-            history::reader::set_workspace_icon,
             history::reader::remove_workspace,
             history::reader::set_workspace_group,
             // files
@@ -677,6 +677,10 @@ pub fn run() {
             thock_git::issues::read::git_github_choices,
             // The sidebar's pull requests and issues (desktop-only: they need the gh login).
             thock_git::issues::mine::git_github_mine,
+            // "Add project" (desktop-only: it writes a new folder on this computer).
+            thock_git::issues::repos::github_repos,
+            thock_git::clone::project_clone,
+            thock_git::clone::project_clone_cancel,
             // gh login for the Tracker (desktop-only: not in web/dispatch.rs).
             thock_git::gh_login::gh_login_get,
             thock_git::gh_login::gh_login_set,
@@ -697,6 +701,24 @@ pub fn run() {
             thock_git::history::git_commit_diff,
             thock_git::history::git_commit_images,
             thock_git::history::git_branch_at,
+            thock_git::rewrite::git_cherry_pick,
+            thock_git::rewrite::git_revert,
+            thock_git::rewrite::git_update_from,
+            thock_git::rewrite::git_rebase,
+            thock_git::rewrite::git_rebase_steps,
+            thock_git::rewrite::git_amend,
+            thock_git::rewrite::git_reword,
+            thock_git::rewrite::git_reset,
+            thock_git::refs::git_add_branch,
+            thock_git::refs::git_delete_branch,
+            thock_git::refs::git_rename_branch,
+            thock_git::refs::git_delete_remote_branch,
+            thock_git::refs::git_force_push,
+            thock_git::refs::git_add_tag,
+            thock_git::refs::git_delete_tag,
+            thock_git::refs::git_push_tag,
+            thock_git::refs::git_file_log,
+            thock_git::refs::git_reflog,
             thock_git::stash::git_stash_list,
             thock_git::stash::git_stash_save,
             thock_git::stash::git_stash_apply,

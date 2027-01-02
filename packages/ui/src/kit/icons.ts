@@ -12,6 +12,10 @@ import Layers from "../icons/layers";
 import Folder from "../icons/folder";
 import FolderPlus from "../icons/folder-plus";
 import FolderGit2 from "../icons/folder-git-2";
+import Worktree from "../icons/worktree";
+import Tag from "../icons/tag";
+import ChevronsUp from "../icons/chevrons-up";
+import ChevronsDown from "../icons/chevrons-down";
 import FolderOpen from "../icons/folder-open";
 import SquarePen from "../icons/square-pen";
 import Search from "../icons/search";
@@ -24,6 +28,7 @@ import Cloud from "../icons/cloud";
 import Cpu from "../icons/cpu";
 import Gauge from "../icons/gauge";
 import Eye from "../icons/eye";
+import Lock from "../icons/lock";
 import Shield from "../icons/shield";
 import FileCheck from "../icons/file-check";
 import ShieldCheck from "../icons/shield-check";
@@ -114,6 +119,8 @@ const drawnIcons = {
   archive: Archive,
   restore: History,
   pin: Pin,
+  seeThrough: Eye,
+  locked: Lock,
   singleUse: SquareDashed,
   home: House,
   artifact: Shapes,
@@ -175,8 +182,15 @@ const drawnIcons = {
   discard: Undo2,
   commit: GitCommitHorizontal,
   branch: GitBranch,
-  worktree: FolderGit2,
+  worktree: Worktree,
+  tag: Tag,
+  foldAll: ChevronsUp,
+  unfoldAll: ChevronsDown,
   pullRequest: GitPullRequest,
+  pull: ArrowDown,
+  push: ArrowUp,
+  review: Eye,
+  cloud: Cloud,
   issue: CircleDot,
   // Message
   check: Check,

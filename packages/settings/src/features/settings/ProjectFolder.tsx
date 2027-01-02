@@ -4,9 +4,8 @@ import type { PointerEvent } from "react";
 import { useTranslation } from "react-i18next";
 import FolderPlus from "@thock/ui/icons/folder-plus";
 import Pin from "@thock/ui/icons/pin";
-import { FOCUS, INK, LIT, ON_TONE, toneStyle } from "@thock/ui/components/application/settings/page-kit";
+import { FOCUS, LIT, ON_TONE, toneStyle } from "@thock/ui/components/application/settings/page-kit";
 import { EngineIcon } from "@thock/ui/components/foundations/icons/engine-icon";
-import { ProjectIcon } from "@thock/ui/kit/project-icons";
 import { cn } from "@thock/ui/shadcn/utils";
 import { sessionTitle } from "@thock/ipc/session-title";
 import { useProjectLine, type Project } from "./project-look";
@@ -49,7 +48,6 @@ export function ProjectFolder({ project, onOpen, onGrab }: {
           </span>
         ) : null}
         <span className={cn("absolute inset-x-0 top-[58px] bottom-0 flex flex-col items-start rounded-[14px_14px_18px_18px] px-4 py-3.5 transition-colors duration-200 motion-reduce:transition-none", LIT, FRONT_HOVER)}>
-          <ProjectIcon icon={project.icon} size={26} className={INK} />
           <span className="mt-auto max-w-full truncate text-base leading-[21px] font-semibold" title={name}>{name}</span>
           <span className={cn("max-w-full truncate text-small", ON_TONE)}>{line}</span>
           <span className="absolute top-3.5 right-3.5 flex items-center gap-[9px]">

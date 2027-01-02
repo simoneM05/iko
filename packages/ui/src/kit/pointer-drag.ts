@@ -24,7 +24,7 @@ export interface DragPoint {
 export function pointerDrag(
   start: { clientX: number; clientY: number },
   handlers: {
-    cursor: "grabbing" | "row" | "col";
+    cursor: "grabbing" | "row" | "col" | "nwse" | "nesw";
     /** 0 for handles that do nothing on click. */
     threshold?: number;
     onStart?: () => void;

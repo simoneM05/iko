@@ -12,7 +12,7 @@ vi.mock("@thock/ipc/ipc", () => ({ ipc }));
 vi.mock("@thock/workbench/features/site/open-link", () => ({ openLink }));
 
 import { GithubPanels } from "./GithubPanels";
-import { useMine } from "./mine";
+import { useMine } from "@thock/workbench/mine";
 import { useGhLogin } from "../views/tracker/GhLogin";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

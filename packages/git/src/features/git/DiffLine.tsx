@@ -11,7 +11,7 @@ function diffTextColor(kind: ReturnType<typeof lineKind>, text: string): string 
 }
 
 /** The text between two places, in its syntax colours. */
-function colored({ text, colors = [] }: AnnotatedLine, from: number, to: number): ReactNode[] {
+export function colored({ text, colors = [] }: AnnotatedLine, from: number, to: number): ReactNode[] {
   const out: ReactNode[] = [];
   let at = from;
   for (const [start, end, name] of colors) {
@@ -44,7 +44,7 @@ export const DiffLine = memo(function DiffLine({ line, compact = false }: {
       data-diff-kind={kind ?? "context"}
       className={kx(
         "flex font-code text-code",
-        compact ? "h-5 whitespace-pre" : "whitespace-pre-wrap break-all",
+        compact ? "h-full min-h-5 whitespace-pre" : "whitespace-pre-wrap break-all",
         kind === "add" && "bg-diff-add",
         kind === "del" && "bg-diff-del",
         kind === "hunk" && "bg-accent-soft",

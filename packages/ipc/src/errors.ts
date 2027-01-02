@@ -9,6 +9,8 @@ const GIT_ERROR_PREFIXES: [prefix: string, key: string][] = [
   ["STASH_GONE", "git.stashGone"],
   ["STASH_BLOCKED", "git.stashBlocked"],
   ["STASH_CONFLICTS", "git.stashConflicts"],
+  ["CLONE_EXISTS:", "git.cloneExists"],
+  ["CLONE_BAD_ADDRESS", "git.cloneBadAddress"],
 ];
 
 function gitErrorText(text: string): string | null {

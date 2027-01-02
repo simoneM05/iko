@@ -1,7 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { useGitStore } from "@thock/git/features/git/store";
-import { Icon, Kbd, ThockMark } from "@thock/ui/kit/primitives";
-import { engineDisplayName } from "../../../components/application/ai-chat/session-engine-filter";
+import { Kbd, ThockMark } from "@thock/ui/kit/primitives";
 import { sessionKey, useChatStore } from "../store";
 import { useSingleUse } from "../single-use";
 import { centerColumnClass } from "../chat-column";
@@ -9,16 +7,14 @@ import type { ActiveSession } from "../store";
 
 /**
  * What the conversation column shows before the first message. With a
- * draft open it says where the conversation will run (project, branch,
- * engine) and teaches the three keys that matter, drawn as keycaps; with no
- * project yet it says what is missing first. It never says "select a
- * session" while a new conversation is already open.
+ * draft open it asks what to work on (branch and engine are
+ * under the field) and teaches the three keys that matter, drawn as keycaps; with no project yet it says what is
+ * missing first. It never says "select a session" while a new conversation is
+ * already open.
  */
 export function ConversationWelcome({ active }: { active: ActiveSession | null }) {
   const { t } = useTranslation();
   const workspaces = useChatStore((s) => s.workspaces);
-  const branch = useGitStore((s) => (active ? s.statusByWorkspace[active.workspacePath]?.branch : undefined));
-  const project = workspaces.find((w) => w.path === active?.workspacePath);
   const wide = useChatStore((s) => s.wideLayout);
 
   const singleUse = useSingleUse(active ? sessionKey(active.engine, active.sessionId, active.workspacePath) : "");
@@ -53,22 +49,6 @@ export function ConversationWelcome({ active }: { active: ActiveSession | null }
             {t(singleUse ? "chat.singleUse.title" : "shell.empty.title")}
           </h2>
           {singleUse && <p className="max-w-[52ch] text-read text-fg-2">{t("chat.singleUse.body")}</p>}
-          <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-read text-fg-2">
-            <span>{t("shell.welcome.runsIn")}</span>
-            {project && (
-              <span className="inline-flex items-center gap-1 font-medium text-fg-1">
-                <Icon name="project" size="inline" />
-                {project.name}
-              </span>
-            )}
-            {branch && (
-              <span className="inline-flex items-center gap-1">
-                <Icon name="branch" size="inline" />
-                <span className="font-code text-small">{branch}</span>
-              </span>
-            )}
-            <span>{t("shell.welcome.with", { engine: engineDisplayName(active.engine) })}</span>
-          </p>
         </div>
         <ul className="flex flex-wrap gap-x-6 gap-y-2">
           {hints.map((hint) => (

@@ -25,7 +25,7 @@ import { StatusErrorState } from "../StatusErrorState";
 import { useGitStore } from "../store";
 import { useChangesActions, useChangesSelection, useGitViewMode, useVisibleGitValue } from "../use-changes";
 import { useCommitDraft } from "./commit-drafts";
-import { ComposeBox } from "./ComposeBox";
+import { PanelCompose } from "./PanelCompose";
 import { DiffGlass, type DiffFile, type DiffFocus } from "./DiffGlass";
 import { PanelHeader } from "./PanelHeader";
 import { PanelList, type Reading } from "./PanelList";
@@ -260,7 +260,7 @@ function RepoPanel({ repoPath, nested, visible, onClose }: { repoPath: string; n
             top={
               // A message already written is never hidden.
               query === "" && (dirty || message.trim() !== "") ? (
-                <ComposeBox
+                <PanelCompose
                   message={message}
                   onMessageChange={setMessage}
                   count={taken.length}

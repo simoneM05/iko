@@ -12,6 +12,7 @@ const PLACES: { view: ShellView; icon: IconName; label: string; desktopOnly?: bo
   { view: "conversation", icon: "conversation", label: "shell.openChats" },
   { view: "tasks", icon: "tasks", label: "shell.pane.tasks" },
   { view: "tracker", icon: "tracker", label: "shell.issues" },
+  { view: "git", icon: "branch", label: "shell.pane.changes" },
   // Its preview protocol is the desktop's.
   { view: "artifacts", icon: "artifact", label: "shell.artifacts", desktopOnly: true },
   { view: "skills", icon: "skill", label: "shell.skills" },

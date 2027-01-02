@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { GitImageDiff } from "@thock/ipc";
 import { errorText } from "@thock/ipc/errors";
-import type { DiffSource } from "../diff-source";
+import { slotOf, type DiffSource } from "../diff-source";
 import { IMAGE_FILE_RE } from "../DiffView";
 import { colorRows } from "./color-rows";
 import { rowOffsets } from "./diff-layout";
@@ -44,7 +44,7 @@ interface Kept {
  */
 export function useDiffContents(wanted: DiffSource[], epoch: unknown) {
   const [kept, setKept] = useState<ReadonlyMap<string, Kept>>(new Map());
-  const reading = useRef(new Map<string, symbol>());
+  const reading = useRef(new Set<string>());
   const latest = useRef(wanted);
   latest.current = wanted;
   const alive = useRef(true);
@@ -61,26 +61,26 @@ export function useDiffContents(wanted: DiffSource[], epoch: unknown) {
     for (const source of latest.current) {
       if (reading.current.size >= MAX_READING) break;
       const { path, key } = source;
-      const have = kept.get(path);
-      if (reading.current.has(path) || (have?.key === key && have.epoch === epoch)) continue;
-      const mine = Symbol(path);
-      reading.current.set(path, mine);
+      const slot = slotOf(source);
+      const have = kept.get(slot);
+      if (reading.current.has(slot) || (have?.key === key && have.epoch === epoch)) continue;
+      reading.current.add(slot);
       const settle = (raw: string, content: () => DiffContent) => {
-        reading.current.delete(path);
+        reading.current.delete(slot);
         if (!alive.current) return;
         setKept((prev) => {
           const next = new Map(prev);
-          const old = next.get(path);
+          const old = next.get(slot);
           // Last in the map = last used.
-          next.delete(path);
-          const now = latest.current.find((other) => other.path === path);
+          next.delete(slot);
+          const now = latest.current.find((other) => slotOf(other) === slot);
           if (now && now.key !== key) {
             // Its answer is about a file that is not like that any more.
-            if (old) next.set(path, old);
+            if (old) next.set(slot, old);
             return next;
           }
-          next.set(path, { key, epoch, raw, content: old && old.raw === raw ? old.content : content() });
-          const needed = new Set(latest.current.map((other) => other.path));
+          next.set(slot, { key, epoch, raw, content: old && old.raw === raw ? old.content : content() });
+          const needed = new Set(latest.current.map(slotOf));
           for (const other of next.keys()) {
             if (next.size <= MAX_KEPT) break;
             if (!needed.has(other)) next.delete(other);
@@ -107,10 +107,10 @@ export function useDiffContents(wanted: DiffSource[], epoch: unknown) {
     const lines = await colorRows(source.path, openGap([gap], 0, whole));
     if (!alive.current) return;
     setKept((prev) => {
-      const have = prev.get(source.path);
+      const have = prev.get(slotOf(source));
       if (have?.content.kind !== "lines") return prev;
       const at = have.content.rows.indexOf(gap);
-      return at < 0 ? prev : new Map(prev).set(source.path, { ...have, content: linesContent(have.content.rows.flatMap((row, i) => (i === at ? lines : [row]))) });
+      return at < 0 ? prev : new Map(prev).set(slotOf(source), { ...have, content: linesContent(have.content.rows.flatMap((row, i) => (i === at ? lines : [row]))) });
     });
   }, []);
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ipc, type CommitLog, type GitStatus } from "@thock/ipc";
+import { ipc, type CommitLog } from "@thock/ipc";
 import { errorText } from "@thock/ipc/errors";
 
 const PAGE = 60;
@@ -25,7 +25,8 @@ function useSettled(text: string): string {
  */
 export function useHistory({ repoPath, status, visible, query }: {
   repoPath: string;
-  status: GitStatus | undefined;
+  /** Another one when the repository was read again. */
+  status: unknown;
   visible: boolean;
   query: string;
 }) {
