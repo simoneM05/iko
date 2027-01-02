@@ -32,6 +32,39 @@ export function changelogEntryFor(version: string): ChangelogEntry | undefined {
 
 export const CHANGELOG_DATA: ChangelogEntry[] = [
   {
+    version: "0.9.0-rc.1",
+    date: "2027-01-02",
+    content: {
+      en: `# Git has its own page
+
+![The Git page with the branches by what they need, next to the changes of one](/release-notes/0.9.0-rc.1/hero.webp)
+
+See what every branch needs, read its changes without leaving the chat, and let several agents work on one project at once.
+
+## Every branch in one list
+
+The Git page puts the branches of all your projects in one list, under what each needs next: commit, pull, push or a pull request. Press one to read its files and commits in a window over the chat. You can move it, resize it, pin it or see the chat through it. Stashes, tags, the commit tree and the other commands are there too, in the right-click menus.
+
+## Several agents on one project
+
+Start a second chat while another one is working, and it gets its own copy of the project and its own branch. Nothing to set up. The chat shows \`+3 −2\` for what it changed: press it to read the diff, then press Open PR when it is ready.
+
+## Add a project from GitHub
+
+Add project can now clone one of your GitHub repositories, or any Git link, besides opening a folder.
+
+![The Add project window with a list of GitHub repositories](/release-notes/0.9.0-rc.1/add-project.webp)
+
+The clone goes on in the sidebar while you work, and opens a new chat when it is done.
+
+## Improvements
+
+- **New thread:** with several projects, it asks which one in a small menu in the sidebar. With one, it starts at once.
+- **Projects:** the icons of the projects are gone. A project is a small folder and its name.
+- **New worktree:** the window asks only for a name. The rest is under More options.`,
+    },
+  },
+  {
     version: "0.8.0",
     date: "2027-01-01",
     content: {
